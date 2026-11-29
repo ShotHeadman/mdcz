@@ -62,6 +62,8 @@ interface MovieOutputMember {
   assetLayout: PublicationAssetLayout;
   existingAssets?: DiscoveredAssets;
   existingNfoPath?: string;
+  /** Registered assets of this file that stay valid though this publication does not produce them. */
+  retainedAssets?: AssetRef[];
   scrape?: PreparedMovieFile["scrape"];
 }
 
@@ -149,7 +151,7 @@ export const prepareMovieArtifacts = async (input: {
     return resolveRootRelativePath(root, file.source.relativePath);
   };
   const mediaSources = new Set(input.members.map((file) => resolve(sourcePathOf(file))));
-  const linkAssets = new Map<string, AssetRef>();
+  const linkPaths = new Set<string>();
 
   for (const file of input.members) {
     const { layout } = file;
@@ -157,7 +159,7 @@ export const prepareMovieArtifacts = async (input: {
     const sourcePath = sourcePathOf(file);
     const source = await input.inventory.stats(sourcePath);
     if (!source.isFile()) throw new Error("Publication source is not a file");
-    const fileAssets: AssetRef[] = [];
+    const fileAssets: AssetRef[] = [...(file.retainedAssets ?? [])];
     let size = source.size;
     let modifiedAt = source.mtime;
     const placed = layout.mode === "move" && resolve(sourcePath) !== resolve(layout.targetVideoPath);
@@ -183,7 +185,10 @@ export const prepareMovieArtifacts = async (input: {
       moves.push(move);
       publishedTargets.push(target);
     }
-    if (layout.link && !linkAssets.has(resolve(layout.link.path))) {
+    if (layout.link) {
+      if (linkPaths.has(resolve(layout.link.path)))
+        throw new Error(`Two videos of one movie would be published as the same link: ${layout.link.path}`);
+      linkPaths.add(resolve(layout.link.path));
       const target = toRef(layout.link.path);
       artifacts.push(
         layout.link.kind === "symlink"
@@ -191,7 +196,7 @@ export const prepareMovieArtifacts = async (input: {
           : { targetPath: layout.link.path, data: `${sourcePath}\n` },
       );
       publishedTargets.push(target);
-      linkAssets.set(resolve(layout.link.path), { type: "local", kind: "link", file: target });
+      fileAssets.push({ type: "local", kind: "link", file: target });
     }
     const keepsSource = layout.link !== undefined || transfer !== "move";
     for (const sidecar of layout.sidecars) {
@@ -432,7 +437,7 @@ export const prepareMovieArtifacts = async (input: {
       artifact.removeSourcesAfterCommit = [...(artifact.removeSourcesAfterCommit ?? []), ...obsolete];
   }
 
-  const movieAssets: AssetRef[] = [...locationAssets.values(), ...featureAssets.values(), ...linkAssets.values()];
+  const movieAssets: AssetRef[] = [...locationAssets.values(), ...featureAssets.values()];
   for (const kind of ["thumb", "poster", "fanart", "trailer"] as const) {
     const targetPath = assets[kind];
     const url = input.remoteData?.[`${kind}_source_url`] ?? input.remoteData?.[`${kind}_url`];

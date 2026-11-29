@@ -178,7 +178,10 @@ export const libraryItemAssets = sqliteTable(
   },
   (table) => [
     check("library_item_assets_root_path_check", sql`(${table.rootId} is null) = (${table.relativePath} is null)`),
-    check("library_item_assets_scope_check", sql`(${table.kind} = 'subtitle') = (${table.fileId} is not null)`),
+    check(
+      "library_item_assets_scope_check",
+      sql`(${table.kind} in ('subtitle', 'link')) = (${table.fileId} is not null)`,
+    ),
     foreignKey({
       columns: [table.itemId, table.fileId],
       foreignColumns: [libraryItemFiles.itemId, libraryItemFiles.id],

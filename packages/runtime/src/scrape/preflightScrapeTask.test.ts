@@ -13,26 +13,33 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await fs.rm(root, { recursive: true, force: true });
 });
-const target = (itemId: string, sourcePath: string, targetVideoPath: string, artifactPaths?: readonly string[]) => ({
-  itemId,
-  sourcePath,
-  targetVideoPath,
-  artifactPaths,
-});
+const target = (
+  itemId: string,
+  sourcePath: string,
+  targetPath: string,
+  artifactPaths?: readonly string[],
+  link?: "symlink" | "strm",
+) => ({ itemId, sourcePath, targetPath, artifactPaths, link });
 const group = (...members: ReturnType<typeof target>[]) => ({ members });
 
 describe("inventory target conflicts", () => {
   it("rejects existing and batch-duplicate extensionless movie names without inspecting unrelated entries", async () => {
     await fs.writeFile(join(root, "ABC-123.mkv"), "existing");
+    await fs.mkdir(join(root, "links"));
+    await fs.writeFile(join(root, "links", "GHI-789.strm"), `${join(root, "other version.mp4")}\n`);
     const missing = join(root, "missing");
     await fs.mkdir(missing);
     await fs.symlink(missing, join(root, "unrelated.link"), process.platform === "win32" ? "junction" : "dir");
     await fs.rm(missing, { recursive: true });
     const inventory = new DirectoryInventory();
     const stats = vi.spyOn(fs, "stat");
-    await expect(
-      checkScrapeTargets([group(target("one", join(root, "source.mp4"), join(root, "ABC-123.mp4")))], inventory),
-    ).rejects.toBeInstanceOf(ScrapeTargetConflictError);
+    for (const [sourcePath, targetPath, link] of [
+      [join(root, "source.mp4"), join(root, "ABC-123.mp4")],
+      [join(root, "GHI-789.mp4"), join(root, "links", "GHI-789.strm"), "strm"],
+    ] as const)
+      await expect(
+        checkScrapeTargets([group(target("one", sourcePath, targetPath, undefined, link))], inventory),
+      ).rejects.toBeInstanceOf(ScrapeTargetConflictError);
     await expect(
       checkScrapeTargets(
         [
@@ -82,7 +89,7 @@ describe("inventory target conflicts", () => {
     expect(stats).not.toHaveBeenCalled();
   });
 
-  it("allows in-place alias rescrapes, multipart targets, separate directories, generated sidecars and shared actor photos", async () => {
+  it("allows in-place alias rescrapes, links to their own source, multipart targets, separate directories, generated sidecars and shared actor photos", async () => {
     const source = join(root, "media");
     const alias = join(root, "alias");
     await fs.mkdir(source);
@@ -119,6 +126,8 @@ describe("inventory target conflicts", () => {
       inventory.readNfo(join(alias, "ABC-123-CD1.nfo")),
     ]);
     expect(reads).toHaveBeenCalledTimes(1);
+    await fs.mkdir(join(root, "links"));
+    await fs.writeFile(join(root, "links", "GHI-1.strm"), `${join(alias, "GHI-1.mp4")}\n`);
     await expect(
       checkScrapeTargets(
         [
@@ -127,6 +136,7 @@ describe("inventory target conflicts", () => {
             target("two", join(source, "ABC-123-CD2.mp4"), join(source, "ABC-123-CD2.mp4")),
           ),
           group(target("three", join(source, "other.mp4"), join(root, "other", "ABC-123-CD1.mkv"))),
+          group(target("six", join(source, "GHI-1.mp4"), join(root, "links", "GHI-1.strm"), undefined, "strm")),
           group(
             target("four", join(source, "DEF-1.mp4"), join(root, "actor", "DEF-1.mp4"), [
               join(root, "actor", ".actors", "Actor A.jpg"),

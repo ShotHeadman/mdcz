@@ -1,12 +1,13 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { assignVersionLabels, type VersionCandidate, versionKey } from "./versionLabels";
+import { assignVersionLabels, type VersionCandidate } from "./versionLabels";
 
 const source = join("/downloads");
 const target = join("/library", "ABC-123");
 const candidate = (name: string, overrides: Partial<VersionCandidate> = {}): VersionCandidate => ({
   sourcePath: join(source, name),
-  targetVideoPath: join(target, "ABC-123.mp4"),
+  playedPath: join(target, "ABC-123.mp4"),
+  inPlace: false,
   multipart: false,
   size: 1,
   ...overrides,
@@ -29,10 +30,7 @@ describe("assignVersionLabels", () => {
     },
     {
       name: "never renames the version already in place",
-      candidates: [
-        candidate("in-place", { sourcePath: join(target, "ABC-123.mp4"), height: 1080 }),
-        candidate("b.mp4", { height: 2160 }),
-      ],
+      candidates: [candidate("in-place", { inPlace: true, height: 1080 }), candidate("b.mp4", { height: 2160 })],
       expected: [undefined, "2160p"],
     },
     {
@@ -41,14 +39,8 @@ describe("assignVersionLabels", () => {
       expected: [undefined, "2160p"],
     },
     {
-      name: "labels every new file next to an existing library version",
-      candidates: [candidate("ABC-123 - 800p.mp4", { filenameResolution: "800P" })],
-      occupied: true,
-      expected: ["800p"],
-    },
-    {
       name: "leaves indistinguishable versions for the pre-run refusal",
-      candidates: [candidate("a.mp4"), candidate("b.mkv", { targetVideoPath: join(target, "ABC-123.mkv") })],
+      candidates: [candidate("a.mp4"), candidate("b.mkv", { playedPath: join(target, "ABC-123.mkv") })],
       expected: [undefined, undefined],
     },
     {
@@ -59,8 +51,7 @@ describe("assignVersionLabels", () => {
       ],
       expected: [undefined, undefined],
     },
-  ])("$name", ({ candidates, occupied, expected }) => {
-    const occupiedKeys = new Set(occupied ? [versionKey(join(target, "ABC-123.mp4"))] : []);
-    expect(assignVersionLabels(candidates, occupiedKeys)).toEqual(expected);
+  ])("$name", ({ candidates, expected }) => {
+    expect(assignVersionLabels(candidates)).toEqual(expected);
   });
 });
