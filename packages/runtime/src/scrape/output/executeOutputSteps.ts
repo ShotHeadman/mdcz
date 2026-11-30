@@ -59,7 +59,7 @@ export const downloadCrawlerAssets = async (input: {
   existingAssets?: DiscoveredAssets;
   inventory?: DirectoryInventory;
   imageAlternatives?: Partial<ImageAlternatives>;
-  sources?: Pick<SourceMap, "thumb_url" | "poster_url" | "scene_images">;
+  sources?: Pick<SourceMap, "scene_images">;
   callbacks?: DownloadCallbacks;
   movieBaseName?: string;
   onLog?: (message: string) => void;

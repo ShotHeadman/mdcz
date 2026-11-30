@@ -26,7 +26,7 @@ const createNetworkClient = (searchHtml: string, detailHtmlByUrl: Map<string, st
   }) as unknown as NetworkClient;
 
 describe("Jav321Crawler", () => {
-  it("parses actor names from plain text and linked rows", async () => {
+  it("parses actors and the landscape cover from detail pages", async () => {
     const cases = [
       {
         number: "ABF-075",
@@ -67,6 +67,7 @@ describe("Jav321Crawler", () => {
         ]),
         expectedNumber: "ABF-075",
         expectedActors: ["瀧本雫葉"],
+        expectedThumb: undefined,
       },
       {
         number: "EBWH-241",
@@ -83,6 +84,9 @@ describe("Jav321Crawler", () => {
               <div class="panel-heading"><h3>EBWH-241 title</h3></div>
               <div class="panel-body">
                 <div class="row">
+                  <div class="col-md-3">
+                    <img class="img-responsive" src="http://pics.dmm.co.jp/digital/video/ebwh00241/ebwh00241ps.jpg">
+                  </div>
                   <div class="col-md-9">
                     <b>出演者</b>: <a href="/star/1104926/1">千咲ちな</a> &nbsp; <br>
                     <b>メーカー</b>: <a href="/company/ebody/1">E-BODY</a><br>
@@ -97,6 +101,7 @@ describe("Jav321Crawler", () => {
         ]),
         expectedNumber: "EBWH-241",
         expectedActors: ["千咲ちな"],
+        expectedThumb: "https://pics.dmm.co.jp/digital/video/ebwh00241/ebwh00241pl.jpg",
       },
       {
         number: "ABF-075",
@@ -128,10 +133,11 @@ describe("Jav321Crawler", () => {
         ]),
         expectedNumber: "ABF-075",
         expectedActors: ["Actor A"],
+        expectedThumb: undefined,
       },
     ];
 
-    for (const { number, searchHtml, detailHtmlByUrl, expectedNumber, expectedActors } of cases) {
+    for (const { number, searchHtml, detailHtmlByUrl, expectedNumber, expectedActors, expectedThumb } of cases) {
       const crawler = new Jav321Crawler(withGateway(createNetworkClient(searchHtml, detailHtmlByUrl)));
 
       const response = await crawler.crawl({
@@ -146,6 +152,7 @@ describe("Jav321Crawler", () => {
 
       expect(response.result.data.number).toBe(expectedNumber);
       expect(response.result.data.actors).toEqual(expectedActors);
+      expect(response.result.data.thumb_url).toBe(expectedThumb);
     }
   });
 });
