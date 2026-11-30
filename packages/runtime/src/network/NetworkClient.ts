@@ -130,6 +130,8 @@ export interface ProbeResult {
   height?: number;
   /** Only full GET probes read the page, so only they report why it failed. */
   reason?: FailureReason;
+  /** The whole image, when the server ignored the range and sent all of it; saves fetching it twice. */
+  body?: Uint8Array;
 }
 
 interface RequestBehavior<TResult> {
@@ -705,8 +707,15 @@ export class NetworkClient implements SiteRequestConfigRegistrar {
     }
 
     try {
-      const dimensions = parseImageDimensions(await response.bytes());
-      return dimensions ? { ...result, width: dimensions.width, height: dimensions.height } : result;
+      const bytes = await response.bytes();
+      const dimensions = parseImageDimensions(bytes);
+      if (!dimensions) return result;
+      return {
+        ...result,
+        width: dimensions.width,
+        height: dimensions.height,
+        ...(response.status === 200 ? { body: bytes } : {}),
+      };
     } catch {
       return result;
     }

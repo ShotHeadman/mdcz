@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { unlink } from "node:fs/promises";
+import { unlink, writeFile } from "node:fs/promises";
 import { atomicCopyFile } from "@mdcz/media-store";
 import type { RuntimeDownloadNetworkClient, RuntimeProbeResult } from "../../network";
 import { toErrorMessage } from "../../shared";
@@ -68,7 +68,10 @@ export class ImageDownloadService {
     if (this.canSelectBestImageFromProbe(downloadableCandidates)) {
       for (const candidate of downloadableCandidates) {
         throwIfAborted(signal);
-        const downloaded = await this.downloadValidatedImageCandidate(candidate.url, outputPath, { signal });
+        const downloaded = await this.downloadValidatedImageCandidate(candidate.url, outputPath, {
+          signal,
+          body: candidate.body,
+        });
         if (downloaded.status === "downloaded") {
           return downloaded.path;
         }
@@ -89,12 +92,17 @@ export class ImageDownloadService {
   async downloadValidatedImageCandidate(
     url: string,
     outputPath: string,
-    options: { timeoutMs?: number; minBytes?: number; signal?: AbortSignal } = {},
+    options: { timeoutMs?: number; minBytes?: number; signal?: AbortSignal; body?: Uint8Array } = {},
   ): Promise<DownloadValidatedImageResult> {
     throwIfAborted(options.signal);
     const temporaryPath = `${outputPath}.${randomUUID()}.part`;
     try {
-      const downloadResult = await this.downloadFile(url, temporaryPath, options);
+      let downloadResult: SafeDownloadResult = { status: "downloaded", path: temporaryPath };
+      if (options.body) {
+        await writeFile(temporaryPath, options.body);
+      } else {
+        downloadResult = await this.downloadFile(url, temporaryPath, options);
+      }
       if (downloadResult.status !== "downloaded") return downloadResult;
       const validation = await validateImage(downloadResult.path, options.minBytes);
       if (validation.valid) {
@@ -184,7 +192,10 @@ export class ImageDownloadService {
         }
 
         const tempPath = `${outputPath}.candidate-${rank + 1}.part`;
-        const downloaded = await this.downloadValidatedImageCandidate(candidate.url, tempPath, { signal });
+        const downloaded = await this.downloadValidatedImageCandidate(candidate.url, tempPath, {
+          signal,
+          body: candidate.body,
+        });
         if (downloaded.status !== "downloaded") {
           continue;
         }
