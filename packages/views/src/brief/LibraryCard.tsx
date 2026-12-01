@@ -245,12 +245,12 @@ function UpdateLibrary({ cell, libraries, port, onChange, onConfirmed }: BriefCa
                   options={choiceOptions(t, "library", key, CHOICES[key] ?? [])}
                   onChange={(value) => onChange({ [key]: value }, [key])}
                 />
-              ) : key === "directWrite" ? (
+              ) : key === "directWrite" || key === "copyFailedStrm" ? (
                 <div className="flex items-center pt-1">
                   <Switch
                     id={id}
                     checked={Boolean(params[key])}
-                    onCheckedChange={(checked) => onChange({ directWrite: checked }, ["directWrite"])}
+                    onCheckedChange={(checked) => onChange({ [key]: checked }, [key])}
                   />
                 </div>
               ) : (

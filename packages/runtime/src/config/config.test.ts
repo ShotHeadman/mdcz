@@ -154,6 +154,7 @@ describe("runtime config helpers", () => {
         discovery: "events",
         cloudPath: "",
         directWrite: false,
+        copyFailedStrm: false,
         scanIntervalMinutes: 30,
       },
     });

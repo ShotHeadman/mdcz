@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path";
 import { assertFoldersHoldNoOtherMovie } from "@mdcz/runtime/publication";
 import { type AggregationResult, listPosterBadgeDefinitions, PosterWatermarkService } from "@mdcz/runtime/scrape";
+import { ScrapeFailureError } from "@mdcz/runtime/scrape/scrapeFailure";
 import { defaultConfiguration } from "@mdcz/shared/config";
 import { Website } from "@mdcz/shared/enums";
 import sharp from "sharp";
@@ -796,6 +797,242 @@ describe("buildServer scrape integration", () => {
     expect(await readFile(stub, "utf8")).toBe(`${placement === "move" ? join(root, target) : target}\n`);
     expect(await readFile(join(dirname(stub), "ABC-123.nfo"), "utf8")).toContain("Runtime Title ABC-123");
     if (placement === "move") await expect(stat(join(root, "ABC-123.strm"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it.each([
+    {
+      name: "copies a failed .strm preserving relative path without creating an NFO or copying subtitles",
+      placement: "copy" as const,
+      copyFailedStrm: true,
+      directWrite: false,
+      useDirectorySource: true,
+      relativePath: "nested/MISS-404.strm",
+      fileContent: "https://cloud.invalid/MISS-404.mp4\n",
+      createSubtitle: true,
+      createSiblingVideo: false,
+      failureMode: "not_found" as const,
+      existingTarget: false,
+      shouldCopy: true,
+    },
+    {
+      name: "resolves relative .strm targets on no_number failure under directWrite",
+      placement: "copy" as const,
+      copyFailedStrm: true,
+      directWrite: true,
+      useDirectorySource: false,
+      relativePath: "sub/unrecognized-video.strm",
+      fileContent: "cloud/raw.mp4\n",
+      createSubtitle: false,
+      createSiblingVideo: false,
+      failureMode: "no_number" as const,
+      existingTarget: false,
+      shouldCopy: true,
+    },
+    {
+      name: "skips copy when copyFailedStrm is disabled",
+      placement: "copy" as const,
+      copyFailedStrm: false,
+      directWrite: false,
+      useDirectorySource: false,
+      relativePath: "MISS-404.strm",
+      fileContent: "https://cloud.invalid/MISS-404.mp4\n",
+      createSubtitle: false,
+      createSiblingVideo: false,
+      failureMode: "not_found" as const,
+      existingTarget: false,
+      shouldCopy: false,
+    },
+    {
+      name: "skips copy for failed non-.strm videos",
+      placement: "copy" as const,
+      copyFailedStrm: true,
+      directWrite: false,
+      useDirectorySource: false,
+      relativePath: "MISS-404.mp4",
+      fileContent: "video",
+      createSubtitle: false,
+      createSiblingVideo: false,
+      failureMode: "not_found" as const,
+      existingTarget: false,
+      shouldCopy: false,
+    },
+    {
+      name: "skips copy when placement is not copy",
+      placement: "move" as const,
+      copyFailedStrm: true,
+      directWrite: false,
+      useDirectorySource: false,
+      relativePath: "MISS-404.strm",
+      fileContent: "https://cloud.invalid/MISS-404.mp4\n",
+      createSubtitle: false,
+      createSiblingVideo: false,
+      failureMode: "not_found" as const,
+      existingTarget: false,
+      shouldCopy: false,
+    },
+    {
+      name: "skips copy for generated sidecar .strm files",
+      placement: "copy" as const,
+      copyFailedStrm: true,
+      directWrite: false,
+      useDirectorySource: false,
+      relativePath: "MISS-404.strm",
+      fileContent: "https://cloud.invalid/MISS-404.mp4\n",
+      createSubtitle: false,
+      createSiblingVideo: true,
+      failureMode: "not_found" as const,
+      existingTarget: false,
+      shouldCopy: false,
+    },
+    {
+      name: "skips copy when the scrape task is stopped (status skipped)",
+      placement: "copy" as const,
+      copyFailedStrm: true,
+      directWrite: false,
+      useDirectorySource: false,
+      relativePath: "SKIP-123.strm",
+      fileContent: "https://cloud.invalid/SKIP-123.mp4\n",
+      createSubtitle: false,
+      createSiblingVideo: false,
+      failureMode: "stopped" as const,
+      existingTarget: false,
+      shouldCopy: false,
+    },
+    {
+      name: "skips without overwriting or hiding the scrape error when target already exists",
+      placement: "copy" as const,
+      copyFailedStrm: true,
+      directWrite: false,
+      useDirectorySource: false,
+      relativePath: "nested/EXISTS-404.strm",
+      fileContent: "https://cloud.invalid/new.mp4\n",
+      createSubtitle: false,
+      createSiblingVideo: false,
+      failureMode: "not_found" as const,
+      existingTarget: true,
+      shouldCopy: true,
+    },
+  ])("handles failed .strm copy fallback: $name", async (scenario) => {
+    const root = await createTempRoot("failed-strm-source");
+    const output = await createTempRoot("failed-strm-output");
+    const sourceFile = join(root, scenario.relativePath);
+    await mkdir(dirname(sourceFile), { recursive: true });
+    await writeFile(sourceFile, scenario.fileContent, "utf8");
+    if (scenario.createSubtitle) {
+      await writeFile(sourceFile.replace(/\.strm$/u, ".srt"), "subtitle", "utf8");
+    }
+    if (scenario.createSiblingVideo) {
+      await writeFile(sourceFile.replace(/\.strm$/u, ".mp4"), "video", "utf8");
+    }
+    const targetFile = join(output, scenario.relativePath);
+    if (scenario.existingTarget) {
+      await mkdir(dirname(targetFile), { recursive: true });
+      await writeFile(targetFile, "existing-target-strm\n", "utf8");
+    }
+
+    const gated =
+      scenario.failureMode === "stopped" ? createGatedAggregation("https://unused.example/image.png") : null;
+    const scrapeAggregation =
+      gated?.aggregation ??
+      ({
+        async aggregate() {
+          throw new ScrapeFailureError("not_found", "Simulated not found");
+        },
+      } satisfies NonNullable<ScrapeServiceResources["aggregationService"]>);
+
+    const { fastify } = await createTestServer({ scrapeAggregation });
+    const token = await loginAsAdmin(fastify);
+    const headers = { authorization: `Bearer ${token}` };
+    const { rootId, libraryId } = await createTestLibrary(fastify, token, root, {
+      placement: scenario.placement,
+      outputPath: output,
+      copyFailedStrm: scenario.copyFailedStrm,
+      directWrite: scenario.directWrite,
+    });
+
+    const started = await fastify.inject({
+      method: "POST",
+      url: "/trpc/scrape.start",
+      headers,
+      payload: scenario.useDirectorySource
+        ? { executionMode: "batch", libraryId, source: { kind: "directory", scanDir: root, recursive: true } }
+        : { executionMode: "batch", refs: [{ rootId, relativePath: scenario.relativePath }], libraryId },
+    });
+    expect(started.statusCode).toBe(200);
+    const taskId = started.json().result.data.runId;
+
+    if (gated) {
+      await gated.firstCallStarted;
+      const stopping = fastify.inject({
+        method: "POST",
+        url: "/trpc/scrape.stop",
+        headers,
+        payload: { taskId },
+      });
+      gated.releaseFirstCall();
+      expect((await stopping).statusCode).toBe(200);
+    }
+
+    await waitForScrapeRunStatus(fastify, token, taskId, scenario.failureMode === "stopped" ? "stopped" : "failed");
+
+    const historyResponse = await fastify.inject({
+      method: "GET",
+      url: `/trpc/scrape.history?input=${encodeURIComponent(JSON.stringify({ taskId }))}`,
+      headers,
+    });
+    const result = historyResponse.json().result.data.results[0];
+    expect(result).toMatchObject({
+      rootId,
+      relativePath: scenario.relativePath,
+      status: scenario.failureMode === "stopped" ? "skipped" : "failed",
+      outputRootId: null,
+      outputRelativePath: null,
+      nfoRelativePath: null,
+    });
+    if (scenario.failureMode === "not_found" && !scenario.createSiblingVideo) {
+      expect(result.error).toContain("Simulated not found");
+    }
+
+    await expect(readFile(sourceFile, "utf8")).resolves.toBe(scenario.fileContent);
+
+    if (scenario.shouldCopy) {
+      const expectedContent = scenario.existingTarget
+        ? "existing-target-strm\n"
+        : scenario.failureMode === "no_number"
+          ? `${join(dirname(sourceFile), scenario.fileContent.trim())}\n`
+          : scenario.fileContent;
+      await expect(readFile(targetFile, "utf8")).resolves.toBe(expectedContent);
+      const outputFiles = (await readdir(output, { recursive: true, withFileTypes: true }))
+        .filter((entry) => entry.isFile())
+        .map((entry) => entry.name);
+      expect(outputFiles.some((name) => name.endsWith(".nfo"))).toBe(false);
+      expect(outputFiles.some((name) => name.endsWith(".srt"))).toBe(false);
+    } else {
+      await expect(stat(targetFile)).rejects.toMatchObject({ code: "ENOENT" });
+    }
+
+    const pendingItems = (await fastify.inject({ method: "GET", url: "/trpc/pending.list", headers })).json().result
+      .data.items;
+    if (scenario.failureMode === "stopped") {
+      expect(pendingItems).toEqual([]);
+    } else {
+      expect(pendingItems).toEqual([
+        expect.objectContaining({ ref: { rootId, relativePath: scenario.relativePath }, libraryId }),
+      ]);
+    }
+
+    const librariesResponse = await fastify.inject({ method: "GET", url: "/trpc/libraries.list", headers });
+    expect(librariesResponse.json().result.data.libraries).toEqual([
+      expect.objectContaining({ id: libraryId, copyFailedStrm: scenario.copyFailedStrm }),
+    ]);
+
+    const libraryResponse = await fastify.inject({
+      method: "POST",
+      url: "/trpc/library.list",
+      headers,
+      payload: { limit: 20 },
+    });
+    expect(libraryResponse.json().result.data.entries).toEqual([]);
   });
 
   it.each([

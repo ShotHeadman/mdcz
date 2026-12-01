@@ -56,6 +56,9 @@ export const libraries = {
     directWrite: "Direct write (cloud mount)",
     directWriteHint:
       "Stages files locally and writes straight to final names, skipping temporary .part renames that fail on cloud mounts.",
+    copyFailedStrm: "Copy failed .strm files",
+    copyFailedStrmHint:
+      "In Copy mode, when scraping a source .strm file fails, still copy it to the output directory at its relative path without generating an NFO.",
   },
   assetNamings: { fixed: "Fixed names", followVideo: "Follow the video file name" } satisfies Record<
     AssetNamingMode,

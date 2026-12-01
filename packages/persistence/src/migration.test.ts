@@ -43,6 +43,7 @@ describe("Persistence migration baseline", () => {
       expect.objectContaining({ idx: 8, when: 1_793_491_200_000, tag: "0008_library_naming" }),
       expect.objectContaining({ idx: 9, when: 1_794_182_400_000, tag: "0009_library_health_ignores" }),
       expect.objectContaining({ idx: 10, when: 1_794_873_600_000, tag: "0010_library_direct_write" }),
+      expect.objectContaining({ idx: 11, when: 1_795_564_800_000, tag: "0011_library_copy_failed_strm" }),
     ]);
     expect(files).toEqual(journal.entries.map((entry) => `${entry.tag}.sql`));
   });
@@ -86,6 +87,7 @@ describe("Persistence migration baseline", () => {
       expect(columns("library_items")).not.toContain("uncensored_ambiguous");
       expect(columns("library_item_files")).toContain("retained_source_identity");
       expect(columns("scrape_runs")).toContain("library_id");
+      expect(columns("media_libraries")).toContain("copy_failed_strm");
       expect(columns("library_item_files")).toEqual(
         expect.arrayContaining(["part_number", "part_suffix", "resolution"]),
       );

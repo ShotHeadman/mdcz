@@ -1,5 +1,6 @@
-import { dirname, join } from "node:path";
-import { filesystemPathKey, type MediaRoot, resolveRootRelativePath } from "@mdcz/media-store";
+import { randomUUID } from "node:crypto";
+import { dirname, join, relative, resolve } from "node:path";
+import { filesystemPathKey, isPathInside, type MediaRoot, resolveRootRelativePath } from "@mdcz/media-store";
 import type {
   DownloaderRepository,
   LibraryRepository,
@@ -34,17 +35,23 @@ import type {
   ScrapeResult,
   UncensoredChoice,
 } from "@mdcz/shared/types";
-import { toPublicationTarget } from "../library/mediaLibraryService";
+import { toMediaLibrary, toPublicationTarget } from "../library/mediaLibraryService";
 import type { ConfiguredMediaRootService } from "../library/mediaRootService";
 import { buildMovieTags } from "../maintenance/movieTags";
 import type { NetworkClient } from "../network";
 import { toCommittedMovie } from "../publication/committedMovie";
 import { assertFoldersHoldNoOtherMovie } from "../publication/conflicts";
 import { MoveOutput } from "../publication/MoveOutput";
-import { assertSymlinkSupport } from "../publication/outputFileSystem";
+import {
+  assertSymlinkSupport,
+  CreatedDirectories,
+  outputFileSystem,
+  writeVerifiedFile,
+} from "../publication/outputFileSystem";
 import { movieOutputResultAssets } from "../publication/outputLibrary";
 import { acquireOutputDirectories } from "../publication/outputMutex";
 import { toRootFileRef } from "../publication/outputRefs";
+import { publicationPolicy } from "../publication/publicationPolicy";
 import { WriteOutput } from "../publication/WriteOutput";
 import { type RuntimeLogger, runtimeLoggerService } from "../shared";
 import type { LibraryTaskGate } from "../tasks/LibraryTaskGate";
@@ -69,6 +76,7 @@ import { DownloadManager, type ImageHostCooldownStore } from "./download";
 import { createScrapeExecutionPolicy } from "./executionPolicy";
 import { FileOrganizer } from "./FileOrganizer";
 import { FileScraper, type PreparedMovieGroup, type RuntimeScrapeSignalService } from "./FileScraper";
+import { isGeneratedSidecarVideo } from "./media/generatedSidecarVideos";
 import { admitScrapeGroups, type MovieGroup } from "./movieGroups";
 import { NfoGenerator } from "./nfo";
 import { versionKey } from "./organize/versionLabels";
@@ -76,6 +84,7 @@ import { checkScrapeTargets } from "./preflightScrapeTask";
 import { TranslateService } from "./TranslateService";
 import type { TranslationMappingStore } from "./translate/types";
 import { expandScrapeRetryItems } from "./utils/number";
+import { isStrmFile, prepareMovedStrmContent } from "./utils/strm";
 import { createVideoProbe } from "./utils/video";
 
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 5000;
@@ -115,6 +124,9 @@ type ScrapeRunContext = {
   // Connection settings (proxy, timeout, retries) stay live because NetworkClient reads them per request.
   configuration: Configuration;
   target: PublicationTarget;
+  sourcePath: string;
+  copyFailedStrm: boolean;
+  directWrite: boolean;
   unpin?: boolean;
   inventory?: DirectoryInventory;
   groups?: MovieGroup[];
@@ -247,9 +259,15 @@ export class ScrapeRunner {
       retry: (runId, itemIds) => this.createRetryRun(runId, itemIds),
       rerunDirectory: async (runId) => {
         const configuration = structuredClone(await this.deps.getConfiguration());
-        const target = toPublicationTarget(this.runLibrary(await this.deps.persistence.scrapeRuns.get(runId)));
+        const library = toMediaLibrary(this.runLibrary(await this.deps.persistence.scrapeRuns.get(runId)));
         const run = await this.deps.persistence.scrapeRuns.rerunDirectory(runId);
-        this.runContexts.set(run.id, { configuration, target });
+        this.runContexts.set(run.id, {
+          configuration,
+          target: toPublicationTarget(library),
+          sourcePath: library.sourcePath,
+          copyFailedStrm: library.copyFailedStrm,
+          directWrite: library.directWrite,
+        });
         return run;
       },
       runId: (run) => run.id,
@@ -551,8 +569,15 @@ export class ScrapeRunner {
 
   private async createRun(input: ScrapeRunnerStartContext): Promise<ScrapeRunManifest> {
     const { normalized, configuration } = input;
-    const { library } = normalized;
+    const library = toMediaLibrary(normalized.library);
     const target = toPublicationTarget(library);
+    const runContext = {
+      configuration,
+      target,
+      sourcePath: library.sourcePath,
+      copyFailedStrm: library.copyFailedStrm,
+      directWrite: library.directWrite,
+    };
 
     if (normalized.mode === "directory") {
       const run = await this.deps.persistence.scrapeRuns.create({
@@ -563,7 +588,7 @@ export class ScrapeRunner {
         directoryScopeJson: JSON.stringify(normalized.scope),
         items: [],
       });
-      this.runContexts.set(run.id, { configuration, target });
+      this.runContexts.set(run.id, runContext);
       return run;
     }
 
@@ -598,7 +623,7 @@ export class ScrapeRunner {
       })),
     });
 
-    this.runContexts.set(manifest.id, { configuration, target, unpin: normalized.unpin, inventory, groups });
+    this.runContexts.set(manifest.id, { ...runContext, unpin: normalized.unpin, inventory, groups });
     return manifest;
   }
 
@@ -666,7 +691,7 @@ export class ScrapeRunner {
     );
     const itemsToRetry = [...batchItems.values()].filter((item) => retryIds.has(item.id));
     if (itemsToRetry.length === 0) throw new Error(`Scrape run has no failed or skipped items to retry: ${run.id}`);
-    const library = this.runLibrary(run);
+    const library = toMediaLibrary(this.runLibrary(run));
     const target = toPublicationTarget(library);
     const groups = await admitScrapeGroups({
       refs: itemsToRetry.map((item) => ({
@@ -703,7 +728,15 @@ export class ScrapeRunner {
         };
       }),
     });
-    this.runContexts.set(manifest.id, { configuration, target, inventory, groups });
+    this.runContexts.set(manifest.id, {
+      configuration,
+      target,
+      sourcePath: library.sourcePath,
+      copyFailedStrm: library.copyFailedStrm,
+      directWrite: library.directWrite,
+      inventory,
+      groups,
+    });
     return manifest;
   }
 
@@ -780,7 +813,7 @@ export class ScrapeRunner {
     this.runContexts.delete(manifest.id);
     await checkRoots([...new Set([...manifest.items.map((item) => item.rootId), ...outputRootIds])]);
 
-    const { configuration, target, unpin } = context;
+    const { configuration, target, sourcePath: librarySourcePath, copyFailedStrm, directWrite, unpin } = context;
     const policy = createScrapeExecutionPolicy(configuration, { logger: this.logger });
 
     const roots = new Map<string, MediaRoot>();
@@ -979,10 +1012,21 @@ export class ScrapeRunner {
       commitItems: async (entries, output) => {
         if (!output) {
           let added = 0;
-          const committed = entries.map((entry) => {
+          const committed: Array<{ itemId: string; result: ScrapeResult }> = [];
+          for (const entry of entries) {
             if (!entry.result) throw new Error(`Scrape item has no terminal result: ${entry.item.id}`);
             const result = { ...entry.result, resultId: entry.item.id };
             if (result.status === "failed") {
+              if (scrapeOptions.target.placement === "copy" && copyFailedStrm) {
+                await this.copyFailedStrm({
+                  runId: manifest.id,
+                  item: entry.item,
+                  sourceRootPath: librarySourcePath,
+                  outputRootPath: scrapeOptions.target.outputPath,
+                  directWrite,
+                  inventory,
+                });
+              }
               const pending = result.pending ?? { kind: "failed", number: entry.item.fileInfo.number || undefined };
               const isNew = this.deps.persistence.pending.upsert({
                 kind: pending.kind,
@@ -996,8 +1040,8 @@ export class ScrapeRunner {
               if (isNew) added += 1;
             }
             this.deps.onCommitted?.(manifest.id, result);
-            return { itemId: entry.item.id, result };
-          });
+            committed.push({ itemId: entry.item.id, result });
+          }
           if (added) this.deps.onPending?.(added);
           return committed;
         }
@@ -1135,6 +1179,120 @@ export class ScrapeRunner {
         });
       },
     };
+  }
+
+  private async copyFailedStrm(input: {
+    runId: string;
+    item: RunnerScrapeItem;
+    sourceRootPath: string;
+    outputRootPath: string;
+    directWrite: boolean;
+    inventory: DirectoryInventory;
+  }): Promise<void> {
+    const sourcePath = input.item.sourcePath;
+    if (!isStrmFile(sourcePath) || isGeneratedSidecarVideo(sourcePath)) return;
+
+    const log = (level: "info" | "warn", message: string) => {
+      if (level === "warn") this.logger.warn(message);
+      else this.logger.info(message);
+      if (this.liveRun(input.runId)) {
+        this.recordLog(input.runId, { level, message, itemId: input.item.id });
+      }
+    };
+
+    const sourceRoot = resolve(input.sourceRootPath);
+    const resolvedSource = resolve(sourcePath);
+    if (!isPathInside(sourceRoot, resolvedSource)) {
+      log("warn", `Skipped copying failed .strm outside library source directory: ${resolvedSource}`);
+      return;
+    }
+    const relativePath = relative(sourceRoot, resolvedSource);
+    const outputRoot = resolve(input.outputRootPath);
+    const targetPath = resolve(outputRoot, relativePath);
+    if (
+      !relativePath ||
+      !isPathInside(outputRoot, targetPath) ||
+      targetPath === outputRoot ||
+      filesystemPathKey(targetPath) === filesystemPathKey(resolvedSource)
+    ) {
+      log("warn", `Skipped copying failed .strm with invalid target path: ${resolvedSource}`);
+      return;
+    }
+
+    try {
+      const entries = await input.inventory.mediaEntries(dirname(resolvedSource));
+      if (
+        !entries.some(
+          (entry) => filesystemPathKey(join(dirname(resolvedSource), entry.name)) === filesystemPathKey(resolvedSource),
+        )
+      ) {
+        return;
+      }
+
+      const release = await acquireOutputDirectories([targetPath], (directory) =>
+        input.inventory.canonicalDirectory(directory),
+      );
+      try {
+        const targetExists = await outputFileSystem.lstat(targetPath).then(
+          () => true,
+          (error: NodeJS.ErrnoException) => {
+            if (error.code === "ENOENT") return false;
+            throw error;
+          },
+        );
+        if (targetExists) {
+          log("info", `Skipped copying failed .strm because target already exists: ${targetPath}`);
+          return;
+        }
+
+        const sourceStats = await outputFileSystem.stat(resolvedSource);
+        if (!sourceStats.isFile()) {
+          throw new Error(`Failed .strm source is not a file: ${resolvedSource}`);
+        }
+        const rewrittenContent = await prepareMovedStrmContent(resolvedSource, targetPath);
+        const expectedSize = rewrittenContent === undefined ? sourceStats.size : Buffer.byteLength(rewrittenContent);
+        const content = rewrittenContent === undefined ? { sourcePath: resolvedSource } : { data: rewrittenContent };
+
+        const directories = new CreatedDirectories(outputFileSystem);
+        let committed = false;
+        let stagingPath: string | undefined;
+        try {
+          await directories.make(dirname(targetPath));
+          const direct = input.directWrite || (await publicationPolicy.isDirectWrite(targetPath));
+          if (direct) {
+            await writeVerifiedFile(outputFileSystem, targetPath, content, expectedSize, true);
+          } else {
+            stagingPath = `${targetPath}.mdcz-staging-${randomUUID()}.part`;
+            try {
+              await writeVerifiedFile(outputFileSystem, stagingPath, content, expectedSize, false);
+              await outputFileSystem.rename(stagingPath, targetPath);
+              stagingPath = undefined;
+            } catch (error) {
+              if (stagingPath) {
+                await outputFileSystem.rm(stagingPath, { force: true }).catch(() => undefined);
+                stagingPath = undefined;
+              }
+              if ((error as NodeJS.ErrnoException).code !== "EIO") throw error;
+              await publicationPolicy.markDirectWrite(targetPath, (message) => log("warn", message));
+              await writeVerifiedFile(outputFileSystem, targetPath, content, expectedSize, true);
+            }
+          }
+          committed = true;
+          log("info", `Copied failed .strm to output directory: ${targetPath}`);
+        } catch (error) {
+          if (stagingPath) await outputFileSystem.rm(stagingPath, { force: true }).catch(() => undefined);
+          if (!committed) {
+            await outputFileSystem.rm(targetPath, { force: true }).catch(() => undefined);
+            await directories.removeEmpty((message) => log("warn", message));
+          }
+          throw error;
+        }
+      } finally {
+        release();
+      }
+    } catch (error) {
+      log("warn", `Failed to copy failed .strm ${resolvedSource} to ${targetPath}: ${toErrorMessage(error)}`);
+    }
   }
 
   private toSnapshotDto(
