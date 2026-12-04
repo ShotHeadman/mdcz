@@ -60,6 +60,14 @@ export const pending: Messages["pending"] = {
   ignoreConfirmTitle: "确定要忽略此项目吗？",
   ignoreConfirmDescription: "仅从待处理列表中移除记录，磁盘上的本地文件不会被删除。",
   ignoreSelectedConfirmTitle: (count: number) => `确定要忽略选中的 ${count} 个项目吗？`,
+  copyAsIs: "原样复制",
+  copyAsIsSelected: (count: number) => `原样复制 ${count} 项`,
+  copiedAsIs: "已原样复制到输出目录",
+  copiedAsIsMany: (count: number) => `已原样复制 ${count} 个文件`,
+  copyAsIsAlreadyExists: "目标文件已存在，已跳过（未覆盖）",
+  copyAsIsAlreadyExistsMany: (count: number) => `${count} 个目标文件已存在，已跳过`,
+  copiedAsIsPartial: (copied: number, alreadyExists: number) =>
+    `已原样复制 ${copied} 项，${alreadyExists} 项目标已存在已跳过`,
   confirmTypes: {
     umr: "破解 (UMR)",
     leak: "流出",

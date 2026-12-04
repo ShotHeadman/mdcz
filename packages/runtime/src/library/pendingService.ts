@@ -1,5 +1,5 @@
 import path from "node:path";
-import { resolveRootRelativePath } from "@mdcz/media-store";
+import { filesystemPathKey, isPathInside, resolveRootRelativePath } from "@mdcz/media-store";
 import type {
   LibraryRepository,
   MediaLibraryRepository,
@@ -14,6 +14,7 @@ import {
   type AmbiguousCandidate,
   ambiguousCandidateSchema,
   type PendingConfirmUncensoredInput,
+  type PendingCopyAsIsResponse,
   type PendingDetailResponse,
   type PendingItemDto,
   type PendingListResponse,
@@ -27,6 +28,11 @@ import type { ScrapeStartInput } from "@mdcz/shared/serverDtos";
 import { z } from "zod";
 import type { MaintenanceRuntime } from "../maintenance/MaintenanceRuntime";
 import { committedMovieRows } from "../publication/committedMovie";
+import { outputFileSystem } from "../publication/outputFileSystem";
+import { acquireOutputDirectories } from "../publication/outputMutex";
+import { type WriteArtifact, WriteOutput } from "../publication/WriteOutput";
+import { isGeneratedSidecarVideo } from "../scrape/media/generatedSidecarVideos";
+import { isStrmFile, prepareMovedStrmContent } from "../scrape/utils/strm";
 import { runtimeLoggerService } from "../shared";
 import { toMediaLibrary, toPublicationTarget } from "./mediaLibraryService";
 import type { ConfiguredMediaRootService } from "./mediaRootService";
@@ -194,6 +200,112 @@ export class PendingService {
   async ignore(ids: readonly string[]): Promise<void> {
     (await this.deps.repositories()).pending.delete(ids);
     this.deps.onChanged?.();
+  }
+
+  /** Copies eligible original .strm entries directly to their library output path without NFO metadata. */
+  async copyAsIs(ids: readonly string[]): Promise<PendingCopyAsIsResponse> {
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length === 0) return { copied: 0, alreadyExists: 0 };
+    const repositories = await this.deps.repositories();
+    const roots = new Map((await this.deps.mediaRoots.listRoots()).map((root) => [root.id, root]));
+    const plans: Array<{ item: PendingItemRecord; sourcePath: string; targetPath: string }> = [];
+    const seenTargets = new Set<string>();
+    const rootIds = new Set<string>();
+
+    for (const id of uniqueIds) {
+      const item = repositories.pending.get(id);
+      if (item.kind === "uncensored") throw new Error("This movie is published; confirm its type instead");
+      if (!item.libraryId) throw new Error(`${item.relativePath} has no associated library`);
+
+      const library = toMediaLibrary(repositories.mediaLibraries.get(item.libraryId));
+      if (library.placement !== "copy" || !library.outputPath) {
+        throw new Error(`Library "${library.name}" is not configured for copy placement`);
+      }
+
+      const root = roots.get(item.rootId);
+      if (!root) throw new Error(`Media root is unavailable for ${item.relativePath}`);
+      rootIds.add(root.id);
+
+      const sourcePath = path.resolve(resolveRootRelativePath(root, item.relativePath));
+      if (!isStrmFile(sourcePath) || isGeneratedSidecarVideo(sourcePath)) {
+        throw new Error(`Only original .strm files can be copied as-is: ${item.relativePath}`);
+      }
+
+      const sourceRoot = path.resolve(library.sourcePath);
+      if (!isPathInside(sourceRoot, sourcePath)) {
+        throw new Error(`Source .strm is outside library source directory: ${sourcePath}`);
+      }
+
+      const relativePath = path.relative(sourceRoot, sourcePath);
+      const outputRoot = path.resolve(library.outputPath);
+      const targetPath = path.resolve(outputRoot, relativePath);
+      if (
+        !relativePath ||
+        !isPathInside(outputRoot, targetPath) ||
+        targetPath === outputRoot ||
+        filesystemPathKey(targetPath) === filesystemPathKey(sourcePath)
+      ) {
+        throw new Error(`Invalid copy destination for ${item.relativePath}`);
+      }
+
+      const targetKey = filesystemPathKey(targetPath);
+      if (seenTargets.has(targetKey)) throw new Error(`Duplicate copy destination: ${targetPath}`);
+      seenTargets.add(targetKey);
+
+      plans.push({ item, sourcePath, targetPath });
+    }
+
+    await this.deps.mediaRoots.assertRootIntegrity(rootIds);
+
+    let copied = 0;
+    let alreadyExists = 0;
+    const release = await acquireOutputDirectories(plans.map((plan) => plan.targetPath));
+    try {
+      const toCopy: Array<{ item: PendingItemRecord; sourcePath: string; targetPath: string }> = [];
+      const artifacts: WriteArtifact[] = [];
+
+      for (const plan of plans) {
+        const exists = await outputFileSystem.lstat(plan.targetPath).then(
+          () => true,
+          (error: NodeJS.ErrnoException) => {
+            if (error.code === "ENOENT") return false;
+            throw error;
+          },
+        );
+        if (exists) {
+          alreadyExists += 1;
+          continue;
+        }
+
+        const sourceStats = await outputFileSystem.stat(plan.sourcePath);
+        if (!sourceStats.isFile()) {
+          throw new Error(`Source .strm is not a regular file: ${plan.sourcePath}`);
+        }
+
+        const rewrittenContent = await prepareMovedStrmContent(plan.sourcePath, plan.targetPath);
+        artifacts.push(
+          rewrittenContent !== undefined
+            ? { targetPath: plan.targetPath, data: rewrittenContent }
+            : { targetPath: plan.targetPath, sourcePath: plan.sourcePath, size: sourceStats.size },
+        );
+        toCopy.push(plan);
+      }
+
+      if (artifacts.length > 0) {
+        await new WriteOutput(undefined, logger).install(artifacts, {
+          protectedMediaFiles: toCopy.map((plan) => plan.sourcePath),
+          commit: () => {
+            repositories.pending.delete(toCopy.map((plan) => plan.item.id));
+          },
+        });
+        copied = toCopy.length;
+      }
+    } finally {
+      release();
+    }
+
+    if (copied > 0) this.deps.onChanged?.();
+    return { copied, alreadyExists };
   }
 
   private async saveRule(rule: NonNullable<PendingRetryInput["rule"]>, number: string | undefined): Promise<void> {

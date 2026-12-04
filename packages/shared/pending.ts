@@ -95,3 +95,9 @@ export type PendingConfirmUncensoredInput = z.infer<typeof pendingConfirmUncenso
 
 export const pendingRetryResponseSchema = z.object({ taskId: z.string() });
 export type PendingRetryResponse = z.infer<typeof pendingRetryResponseSchema>;
+
+export const pendingCopyAsIsResponseSchema = z.object({
+  copied: z.number().int().nonnegative(),
+  alreadyExists: z.number().int().nonnegative(),
+});
+export type PendingCopyAsIsResponse = z.infer<typeof pendingCopyAsIsResponseSchema>;
