@@ -63,6 +63,17 @@ export const pending = {
   ignoreConfirmTitle: "Ignore this item?",
   ignoreConfirmDescription: "This only removes the record from the pending list; the local file will not be deleted.",
   ignoreSelectedConfirmTitle: (count: number) => `Ignore ${count} selected items?`,
+  copyAsIs: "Copy as-is",
+  copyAsIsSelected: (count: number) => `Copy ${count} as-is`,
+  copiedAsIs: "Copied as-is to output directory",
+  copiedAsIsMany: (count: number) => (count === 1 ? "Copied as-is to output directory" : `Copied ${count} files as-is`),
+  copyAsIsAlreadyExists: "Target file already exists; skipped without overwriting",
+  copyAsIsAlreadyExistsMany: (count: number) =>
+    count === 1
+      ? "Target file already exists; skipped without overwriting"
+      : `${count} target files already exist; skipped`,
+  copiedAsIsPartial: (copied: number, alreadyExists: number) =>
+    `Copied ${copied} as-is; ${alreadyExists} already existed and were skipped`,
   confirmTypes: {
     umr: "Cracked (UMR)",
     leak: "Leaked",

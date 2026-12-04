@@ -51,9 +51,6 @@ export const libraries: Messages["libraries"] = {
     scanIntervalHint: "补上变更事件遗漏的文件，例如不发送事件的网络挂载。",
     directWrite: "网盘直写",
     directWriteHint: "先在本地暂存，再直接写入最终文件名，跳过在网盘挂载上容易报 EIO 的临时文件重命名。",
-    copyFailedStrm: "刮削失败时复制原始 STRM",
-    copyFailedStrmHint:
-      "放置方式为“复制”时，如果 .strm 源文件刮削失败，仍按来源目录相对路径直接复制到输出目录（不生成 .nfo）。",
   },
   assetNamings: { fixed: "固定命名", followVideo: "跟随影片文件名" },
   nfoNamings: { both: "两者均生成 (movie.nfo 与 <文件名>.nfo)", movie: "仅 movie.nfo", filename: "仅 文件名.nfo" },

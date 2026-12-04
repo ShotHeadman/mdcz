@@ -78,8 +78,6 @@ export const mediaLibrarySettingsSchema = z
     scanIntervalMinutes: z.number().int().min(1).max(1440).default(15),
     /** Stages locally and writes final files directly without temp-file renames, for cloud mounts (CloudDrive2/rclone). */
     directWrite: z.boolean().default(false),
-    /** Copies failed original .strm files straight into outputPath without an NFO when placement is "copy". */
-    copyFailedStrm: z.boolean().default(false),
   })
   .superRefine((value, ctx) => {
     if (value.placement !== "inPlace" && !value.outputPath) {
@@ -140,7 +138,6 @@ export const mediaLibraryDtoSchema = z.object({
   cloudPath: z.string(),
   scanIntervalMinutes: z.number().int(),
   directWrite: z.boolean(),
-  copyFailedStrm: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

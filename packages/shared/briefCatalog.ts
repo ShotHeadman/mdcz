@@ -144,11 +144,6 @@ export const BRIEF_CATALOG = {
         cloudPath: text,
         scanIntervalMinutes: z.number().int().min(1).max(1440),
         directWrite: z.boolean(),
-        copyFailedStrm: z
-          .boolean()
-          .describe(
-            "Copy original .strm files to the output directory without an NFO when scraping fails in copy mode.",
-          ),
         issue: z.enum(LIBRARY_HEALTH_ISSUES).describe("The health issue to ignore."),
       })
       .partial(),

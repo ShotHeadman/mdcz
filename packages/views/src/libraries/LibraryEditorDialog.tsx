@@ -63,7 +63,6 @@ export const emptyLibrarySettings = (): MediaLibrarySettingsInput => ({
   cloudPath: "",
   scanIntervalMinutes: 15,
   directWrite: false,
-  copyFailedStrm: false,
 });
 
 export function LibraryEditorDialog({
@@ -262,19 +261,6 @@ export function LibraryEditorFields({
       </Field>
       {sourceHasStubs && placement !== "inPlace" ? (
         <p className="text-xs text-amber-600 dark:text-amber-400">{t.libraries.stubSourceHint}</p>
-      ) : null}
-      {placement === "copy" ? (
-        <Field label={t.libraries.fields.copyFailedStrm} hint={t.libraries.fields.copyFailedStrmHint}>
-          {(id) => (
-            <div className="flex items-center pt-1">
-              <Switch
-                id={id}
-                checked={Boolean(settings.copyFailedStrm)}
-                onCheckedChange={(checked) => set("copyFailedStrm", checked)}
-              />
-            </div>
-          )}
-        </Field>
       ) : null}
       {needsOutput ? (
         <Field

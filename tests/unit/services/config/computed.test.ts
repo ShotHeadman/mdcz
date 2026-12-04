@@ -113,7 +113,6 @@ describe("buildComputedConfiguration", () => {
       cloudPath: "",
       scanIntervalMinutes: 15,
       directWrite: false,
-      copyFailedStrm: false,
       createdAt: new Date(0),
       updatedAt: new Date(0),
       ...settings,
@@ -191,10 +190,6 @@ describe("buildComputedConfiguration", () => {
       placement: "hardlink",
     };
     expect(mediaLibrarySettingsSchema.safeParse(library).success).toBe(true);
-    expect(mediaLibrarySettingsSchema.parse(library).copyFailedStrm).toBe(false);
-    expect(
-      mediaLibrarySettingsSchema.parse({ ...library, placement: "copy", copyFailedStrm: true }).copyFailedStrm,
-    ).toBe(true);
     for (const [override, path, message] of [
       [{ outputPath: "" }, "outputPath", "libraryOutputRequired"],
       [{ placement: "symlink", outputPath: "/media/downloads/library" }, "outputPath", "libraryOutputOverlapsSource"],

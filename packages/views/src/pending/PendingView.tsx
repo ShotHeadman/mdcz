@@ -23,7 +23,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@mdcz/ui";
-import { AlertCircle, CheckCircle2, CircleDashed, Inbox, Loader2, RotateCcw, Trash2, XCircle } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  CircleDashed,
+  Copy,
+  Inbox,
+  Loader2,
+  RotateCcw,
+  Trash2,
+  XCircle,
+} from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { confirmDialog } from "../common";
 import { useT } from "../i18n";
@@ -32,6 +42,13 @@ import { KindBadge, PendingItemSummary } from "./PendingParts";
 const ACTION_ROW_CLASS = "grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_8.5rem]";
 const UNCENSORED_CHOICES = ["uncensored", "umr", "leak"] as const;
 const OWN_LIBRARIES = "own";
+
+const isCopyableStrm = (item: PendingItemDto, libraries: readonly MediaLibraryDto[]): boolean => {
+  if (item.kind === "uncensored" || !item.libraryId) return false;
+  if (!item.fileName.toLowerCase().endsWith(".strm")) return false;
+  const library = libraries.find((entry) => entry.id === item.libraryId);
+  return library?.placement === "copy" && Boolean(library.outputPath);
+};
 
 export interface PendingViewProps {
   items: PendingItemDto[];
@@ -46,6 +63,7 @@ export interface PendingViewProps {
   onRetryMany: (input: PendingRetryManyInput) => Promise<void>;
   onConfirmUncensored: (input: PendingConfirmUncensoredInput) => Promise<void>;
   onIgnore: (ids: string[]) => Promise<void>;
+  onCopyAsIs: (ids: string[]) => Promise<void>;
 }
 
 export function PendingView({
@@ -61,6 +79,7 @@ export function PendingView({
   onRetryMany,
   onConfirmUncensored,
   onIgnore,
+  onCopyAsIs,
 }: PendingViewProps) {
   const t = useT();
   const [kindFilter, setKindFilter] = useState<PendingKindDto | "all">("all");
@@ -181,6 +200,7 @@ export function PendingView({
               onRetryMany={onRetryMany}
               onConfirmUncensored={onConfirmUncensored}
               onIgnore={onIgnore}
+              onCopyAsIs={onCopyAsIs}
             />
           </div>
         ) : null}
@@ -195,6 +215,7 @@ export function PendingView({
             onRetry={onRetry}
             onConfirmUncensored={onConfirmUncensored}
             onIgnore={onIgnore}
+            onCopyAsIs={onCopyAsIs}
           />
         ) : null}
       </section>
@@ -210,6 +231,7 @@ function BatchActions({
   onRetryMany,
   onConfirmUncensored,
   onIgnore,
+  onCopyAsIs,
 }: {
   items: PendingItemDto[];
   libraries: MediaLibraryDto[];
@@ -217,12 +239,14 @@ function BatchActions({
   onRetryMany: PendingViewProps["onRetryMany"];
   onConfirmUncensored: PendingViewProps["onConfirmUncensored"];
   onIgnore: PendingViewProps["onIgnore"];
+  onCopyAsIs: PendingViewProps["onCopyAsIs"];
 }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [libraryId, setLibraryId] = useState(OWN_LIBRARIES);
   const scrapable = items.filter((item) => item.kind !== "uncensored").map((item) => item.id);
   const uncensored = items.filter((item) => item.kind === "uncensored").map((item) => item.id);
+  const copyable = items.filter((item) => isCopyableStrm(item, libraries)).map((item) => item.id);
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     try {
@@ -288,26 +312,40 @@ function BatchActions({
           ))}
         </div>
       ) : null}
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-7 gap-1.5 px-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-        disabled={busy}
-        onClick={async () => {
-          if (
-            await confirmDialog({
-              title: t.pending.ignoreSelectedConfirmTitle(items.length),
-              description: t.pending.ignoreConfirmDescription,
-              confirmLabel: t.pending.ignore,
-              destructive: true,
-            })
-          )
-            await run(() => onIgnore(items.map((item) => item.id)));
-        }}
-      >
-        <Trash2 className="h-3.5 w-3.5" />
-        {t.pending.ignoreSelected(items.length)}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {copyable.length > 0 ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 gap-1.5"
+            disabled={busy}
+            onClick={() => void run(() => onCopyAsIs(copyable))}
+          >
+            <Copy className="h-3.5 w-3.5" />
+            {t.pending.copyAsIsSelected(copyable.length)}
+          </Button>
+        ) : null}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 gap-1.5 px-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          disabled={busy}
+          onClick={async () => {
+            if (
+              await confirmDialog({
+                title: t.pending.ignoreSelectedConfirmTitle(items.length),
+                description: t.pending.ignoreConfirmDescription,
+                confirmLabel: t.pending.ignore,
+                destructive: true,
+              })
+            )
+              await run(() => onIgnore(items.map((item) => item.id)));
+          }}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          {t.pending.ignoreSelected(items.length)}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -318,12 +356,14 @@ function PendingDetail({
   onRetry,
   onConfirmUncensored,
   onIgnore,
+  onCopyAsIs,
 }: {
   detail: PendingDetailResponse;
   libraries: MediaLibraryDto[];
   onRetry: PendingViewProps["onRetry"];
   onConfirmUncensored: PendingViewProps["onConfirmUncensored"];
   onIgnore: PendingViewProps["onIgnore"];
+  onCopyAsIs: PendingViewProps["onCopyAsIs"];
 }) {
   const t = useT();
   const { item, siteResults } = detail;
@@ -341,6 +381,7 @@ function PendingDetail({
   const retry = (input: Omit<PendingRetryInput, "id" | "libraryId">) =>
     run(() => onRetry({ id: item.id, ...(libraryId ? { libraryId } : {}), ...input }));
   const scrapable = item.kind !== "uncensored";
+  const canCopyAsIs = isCopyableStrm(item, libraries);
   const showIgnoreToken = item.kind === "no_number" || item.kind === "not_found";
 
   return (
@@ -359,26 +400,40 @@ function PendingDetail({
             <h2 className="break-words text-lg font-bold tracking-tight">{item.fileName}</h2>
             <div className="break-words font-mono text-xs text-muted-foreground">{item.path}</div>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8 shrink-0 gap-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-            disabled={busy}
-            onClick={async () => {
-              if (
-                await confirmDialog({
-                  title: t.pending.ignoreConfirmTitle,
-                  description: t.pending.ignoreConfirmDescription,
-                  confirmLabel: t.pending.ignore,
-                  destructive: true,
-                })
-              )
-                await run(() => onIgnore([item.id]));
-            }}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            {t.pending.ignore}
-          </Button>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+            {canCopyAsIs ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5"
+                disabled={busy}
+                onClick={() => void run(() => onCopyAsIs([item.id]))}
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {t.pending.copyAsIs}
+              </Button>
+            ) : null}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 shrink-0 gap-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              disabled={busy}
+              onClick={async () => {
+                if (
+                  await confirmDialog({
+                    title: t.pending.ignoreConfirmTitle,
+                    description: t.pending.ignoreConfirmDescription,
+                    confirmLabel: t.pending.ignore,
+                    destructive: true,
+                  })
+                )
+                  await run(() => onIgnore([item.id]));
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {t.pending.ignore}
+            </Button>
+          </div>
         </div>
         <p className="text-sm text-muted-foreground">{t.pending.kindDescriptions[item.kind]}</p>
         {item.detail && item.kind !== "ambiguous" ? (
