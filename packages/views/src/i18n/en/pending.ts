@@ -65,15 +65,10 @@ export const pending = {
   ignoreSelectedConfirmTitle: (count: number) => `Ignore ${count} selected items?`,
   copyAsIs: "Copy as-is",
   copyAsIsSelected: (count: number) => `Copy ${count} as-is`,
-  copiedAsIs: "Copied as-is to output directory",
-  copiedAsIsMany: (count: number) => (count === 1 ? "Copied as-is to output directory" : `Copied ${count} files as-is`),
-  copyAsIsAlreadyExists: "Target file already exists; skipped without overwriting",
-  copyAsIsAlreadyExistsMany: (count: number) =>
+  copyAsIsSkipped: (count: number) =>
     count === 1
-      ? "Target file already exists; skipped without overwriting"
-      : `${count} target files already exist; skipped`,
-  copiedAsIsPartial: (copied: number, alreadyExists: number) =>
-    `Copied ${copied} as-is; ${alreadyExists} already existed and were skipped`,
+      ? "Already in the output folder; left untouched"
+      : `${count} were already in the output folder; left untouched`,
   confirmTypes: {
     umr: "Cracked (UMR)",
     leak: "Leaked",

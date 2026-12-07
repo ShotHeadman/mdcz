@@ -43,12 +43,10 @@ const ACTION_ROW_CLASS = "grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,1fr)_8
 const UNCENSORED_CHOICES = ["uncensored", "umr", "leak"] as const;
 const OWN_LIBRARIES = "own";
 
-const isCopyableStrm = (item: PendingItemDto, libraries: readonly MediaLibraryDto[]): boolean => {
-  if (item.kind === "uncensored" || !item.libraryId) return false;
-  if (!item.fileName.toLowerCase().endsWith(".strm")) return false;
-  const library = libraries.find((entry) => entry.id === item.libraryId);
-  return library?.placement === "copy" && Boolean(library.outputPath);
-};
+const isCopyableStrm = (item: PendingItemDto, libraries: readonly MediaLibraryDto[]): boolean =>
+  item.kind !== "uncensored" &&
+  item.fileName.toLowerCase().endsWith(".strm") &&
+  libraries.some((library) => library.id === item.libraryId && library.placement === "copy");
 
 export interface PendingViewProps {
   items: PendingItemDto[];

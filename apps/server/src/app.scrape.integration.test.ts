@@ -1346,7 +1346,7 @@ describe("buildServer scrape integration", () => {
       payload: { ids: [item.id] },
     });
     expect(copied.statusCode, copied.body).toBe(200);
-    expect(copied.json().result.data).toEqual({ copied: 1, alreadyExists: 0 });
+    expect(copied.json().result.data).toEqual({ alreadyExists: 0 });
 
     await expect(readFile(sourceFile, "utf8")).resolves.toBe("cloud/raw.mp4\n");
     await expect(readFile(targetFile, "utf8")).resolves.toBe(`${join(dirname(sourceFile), "cloud/raw.mp4")}\n`);
@@ -1405,7 +1405,7 @@ describe("buildServer scrape integration", () => {
       payload: { ids: [item.id] },
     });
     expect(copied.statusCode, copied.body).toBe(200);
-    expect(copied.json().result.data).toEqual({ copied: 0, alreadyExists: 1 });
+    expect(copied.json().result.data).toEqual({ alreadyExists: 1 });
     await expect(readFile(targetFile, "utf8")).resolves.toBe("existing-target-strm\n");
     expect(
       (await fastify.inject({ method: "GET", url: "/trpc/pending.list", headers })).json().result.data.items,

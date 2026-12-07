@@ -62,19 +62,8 @@ export function PendingPage() {
       onIgnore={async (ids) => await act(() => api.pending.ignore({ ids }))}
       onCopyAsIs={async (ids) =>
         await act(async () => {
-          const { copied, alreadyExists } = await api.pending.copyAsIs({ ids });
-          if (alreadyExists === 0) {
-            toast.success(copied === 1 ? t.pending.copiedAsIs : t.pending.copiedAsIsMany(copied), { id: "pending" });
-          } else if (copied === 0) {
-            toast.warning(
-              alreadyExists === 1
-                ? t.pending.copyAsIsAlreadyExists
-                : t.pending.copyAsIsAlreadyExistsMany(alreadyExists),
-              { id: "pending" },
-            );
-          } else {
-            toast.warning(t.pending.copiedAsIsPartial(copied, alreadyExists), { id: "pending" });
-          }
+          const { alreadyExists } = await api.pending.copyAsIs({ ids });
+          if (alreadyExists) toast.warning(t.pending.copyAsIsSkipped(alreadyExists), { id: "pending" });
         })
       }
     />
