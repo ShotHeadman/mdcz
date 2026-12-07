@@ -60,6 +60,12 @@ export function PendingPage() {
       }
       onConfirmUncensored={async (input) => await act(() => api.pending.confirmUncensored(input))}
       onIgnore={async (ids) => await act(() => api.pending.ignore({ ids }))}
+      onCopyAsIs={async (ids) =>
+        await act(async () => {
+          const { alreadyExists } = await api.pending.copyAsIs({ ids });
+          if (alreadyExists) toast.warning(t.pending.copyAsIsSkipped(alreadyExists), { id: "pending" });
+        })
+      }
     />
   );
 }

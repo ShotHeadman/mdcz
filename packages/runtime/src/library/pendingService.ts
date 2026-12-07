@@ -1,5 +1,6 @@
+import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { resolveRootRelativePath } from "@mdcz/media-store";
+import { isPathInside, resolveRootRelativePath } from "@mdcz/media-store";
 import type {
   LibraryRepository,
   MediaLibraryRepository,
@@ -14,6 +15,7 @@ import {
   type AmbiguousCandidate,
   ambiguousCandidateSchema,
   type PendingConfirmUncensoredInput,
+  type PendingCopyAsIsResponse,
   type PendingDetailResponse,
   type PendingItemDto,
   type PendingListResponse,
@@ -27,6 +29,10 @@ import type { ScrapeStartInput } from "@mdcz/shared/serverDtos";
 import { z } from "zod";
 import type { MaintenanceRuntime } from "../maintenance/MaintenanceRuntime";
 import { committedMovieRows } from "../publication/committedMovie";
+import { outputFileSystem } from "../publication/outputFileSystem";
+import { acquireOutputDirectories } from "../publication/outputMutex";
+import { WriteOutput } from "../publication/WriteOutput";
+import { isStrmFile, prepareMovedStrmContent } from "../scrape/utils/strm";
 import { runtimeLoggerService } from "../shared";
 import { toMediaLibrary, toPublicationTarget } from "./mediaLibraryService";
 import type { ConfiguredMediaRootService } from "./mediaRootService";
@@ -194,6 +200,50 @@ export class PendingService {
   async ignore(ids: readonly string[]): Promise<void> {
     (await this.deps.repositories()).pending.delete(ids);
     this.deps.onChanged?.();
+  }
+
+  /** For .strm files that will never scrape: the media server still lists them, only without metadata. */
+  async copyAsIs(ids: readonly string[]): Promise<PendingCopyAsIsResponse> {
+    const repositories = await this.deps.repositories();
+    const copies: Array<{ id: string; rootId: string; sourcePath: string; targetPath: string }> = [];
+    for (const id of ids) {
+      const item = repositories.pending.get(id);
+      const library = item.libraryId ? toMediaLibrary(repositories.mediaLibraries.get(item.libraryId)) : undefined;
+      if (item.kind === "uncensored" || library?.placement !== "copy" || !isStrmFile(item.relativePath))
+        throw new Error(`${item.relativePath} is not a .strm file pending for a copy library`);
+      const sourcePath = resolveRootRelativePath(await this.deps.mediaRoots.get(item.rootId), item.relativePath);
+      if (!isPathInside(library.sourcePath, sourcePath))
+        throw new Error(`${sourcePath} is outside the source directory of library "${library.name}"`);
+      const targetPath = path.join(library.outputPath, path.relative(library.sourcePath, sourcePath));
+      copies.push({ id, rootId: item.rootId, sourcePath, targetPath });
+    }
+    await this.deps.mediaRoots.assertRootIntegrity(new Set(copies.map((copy) => copy.rootId)));
+    const release = await acquireOutputDirectories(copies.map((copy) => copy.targetPath));
+    try {
+      const fresh: typeof copies = [];
+      for (const copy of copies) {
+        const existing = await outputFileSystem.lstat(copy.targetPath).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT") throw error;
+        });
+        if (!existing) fresh.push(copy);
+      }
+      if (fresh.length) {
+        const artifacts = await Promise.all(
+          fresh.map(async ({ sourcePath, targetPath }) => ({
+            targetPath,
+            data: (await prepareMovedStrmContent(sourcePath, targetPath)) ?? (await readFile(sourcePath)),
+          })),
+        );
+        await new WriteOutput().install(artifacts, {
+          protectedMediaFiles: fresh.map((copy) => copy.sourcePath),
+          commit: () => repositories.pending.delete(fresh.map((copy) => copy.id)),
+        });
+        this.deps.onChanged?.();
+      }
+      return { alreadyExists: copies.length - fresh.length };
+    } finally {
+      release();
+    }
   }
 
   private async saveRule(rule: NonNullable<PendingRetryInput["rule"]>, number: string | undefined): Promise<void> {
