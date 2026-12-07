@@ -175,7 +175,7 @@ const mockResolutionAwarePrimaryValidation = () =>
 
 const mockPrimaryProbe = (
   networkClient: FakeNetworkClient,
-  options: { includeDimensions: boolean; withoutDimensions?: string[] },
+  options: { includeDimensions: boolean; withoutDimensions?: string[]; withBody?: boolean },
 ) => {
   networkClient.probe.mockImplementation(async (url: string): Promise<RuntimeProbeResult> => {
     const variant = url.includes("-tiny.") ? "tiny" : url.includes("-low.") ? "low" : "high";
@@ -199,6 +199,7 @@ const mockPrimaryProbe = (
       contentLength: variant === "high" ? 20_000 : variant === "low" ? 10_000 : 1_000,
       resolvedUrl: url,
       ...(dims ? { width: size[0], height: size[1] } : {}),
+      ...(dims && options.withBody ? { body: Buffer.from(`downloaded:${url}`) } : {}),
     };
   });
 };
@@ -942,6 +943,30 @@ describe("DownloadManager keep flags", () => {
           "https://cdn.example.com/poster-high.jpg",
         ],
         rejectedDownloads: ["https://cdn.example.com/thumb-tiny.jpg", "https://cdn.example.com/poster-tiny.jpg"],
+      },
+      {
+        setup: (networkClient: FakeNetworkClient) => {
+          mockPrimaryProbe(networkClient, { includeDimensions: true, withBody: true });
+          mockResolutionAwarePrimaryValidation();
+        },
+        data: {
+          thumb_url: "https://example.com/thumb-low.jpg",
+          poster_url: "https://example.com/poster-low.jpg",
+        },
+        alternatives: {
+          thumb_url: ["https://cdn.example.com/thumb-high.jpg"],
+          poster_url: ["https://cdn.example.com/poster-high.jpg"],
+        },
+        expectedThumb: "https://cdn.example.com/thumb-high.jpg",
+        expectedPoster: "https://cdn.example.com/poster-high.jpg",
+        expectedProbeCalls: 4,
+        expectedDownloadCalls: [] as string[],
+        rejectedDownloads: [
+          "https://example.com/thumb-low.jpg",
+          "https://cdn.example.com/thumb-high.jpg",
+          "https://example.com/poster-low.jpg",
+          "https://cdn.example.com/poster-high.jpg",
+        ],
       },
     ];
 

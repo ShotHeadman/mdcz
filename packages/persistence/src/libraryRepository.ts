@@ -419,25 +419,10 @@ export class LibraryRepository {
     );
   }
 
-  inventoryOwnership(refs?: readonly { rootId: string; relativePath: string; entryIdentity?: string }[]) {
-    if (refs?.length === 0) return [];
-    const roots = new Map(
-      this.database.db
-        .select()
-        .from(mediaRoots)
-        .all()
-        .map((root) => [root.id, root]),
-    );
-    const identities = refs
-      ? JSON.stringify(
-          refs.map((ref) => {
-            if (ref.entryIdentity) return ref.entryIdentity;
-            const root = roots.get(ref.rootId);
-            if (!root) throw new Error(`Media root not found: ${ref.rootId}`);
-            return filesystemPathKey(path.resolve(root.realPath ?? root.hostPath, ref.relativePath));
-          }),
-        )
-      : null;
+  /** Every file and asset of the movies owning any of `entryIdentities`, or of all movies without them. */
+  inventoryOwnership(entryIdentities?: readonly string[]) {
+    if (entryIdentities?.length === 0) return [];
+    const identities = entryIdentities ? JSON.stringify(entryIdentities) : null;
     return this.database.sqlite
       .prepare<
         [string | null, string | null],

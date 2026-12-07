@@ -29,6 +29,7 @@ export interface RuntimeProbeResult {
   width?: number;
   height?: number;
   reason?: FailureReason;
+  body?: Uint8Array;
 }
 
 export interface RuntimeJsonResponse<T = unknown> {

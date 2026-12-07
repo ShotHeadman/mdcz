@@ -6,6 +6,7 @@ import type { RootFileRef } from "@mdcz/shared/mediaRef";
 import { type ParsedNfoSnapshot, parseNfoSnapshot } from "../maintenance/nfoSnapshot";
 import { isPrimaryVideoFile } from "./media/generatedSidecarVideos";
 import { type FilenameRules, parseFileInfo } from "./utils/number";
+import { inspectStrmTarget } from "./utils/strm";
 
 /** Equal numbers are one movie; a video whose name yields no number is a movie of its own. */
 const movieIdentity = (videoPath: string, rules: FilenameRules): string => {
@@ -105,6 +106,17 @@ export class DirectoryInventory {
 
   async entryPath(path: string): Promise<string> {
     return join(await this.canonicalDirectory(dirname(path)), basename(path));
+  }
+
+  /** The identity of the video a placed link plays; a missing link or a .strm naming a URL plays none. */
+  async linkedIdentity(kind: "symlink" | "strm", path: string): Promise<string | undefined> {
+    try {
+      const target = kind === "symlink" ? await fs.realpath(path) : (await inspectStrmTarget(path))?.resolvedPath;
+      return target === undefined ? undefined : filesystemPathKey(await this.entryPath(target));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    }
   }
 
   async assertUnchanged(paths: readonly string[]): Promise<void> {

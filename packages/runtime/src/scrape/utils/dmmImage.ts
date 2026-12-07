@@ -1,93 +1,42 @@
+import { normalizeDmmNumberVariants } from "../../shared";
+
 const DMM_IMAGE_HOST = "pics.dmm.co.jp";
 const DMM_AWS_IMAGE_HOST = "awsimgsrc.dmm.co.jp";
-const DMM_PRIMARY_IMAGE_NAME_PATTERN = /([a-z0-9]+)(p[sl]\.jpg)$/iu;
-const DMM_IMAGE_HOSTS = new Set([DMM_IMAGE_HOST, DMM_AWS_IMAGE_HOST]);
+const DMM_PRIMARY_IMAGE_SUFFIX_PATTERN = /p[sl]\.jpg$/iu;
 
-const appendUnique = (values: string[], value: string | null | undefined): void => {
-  if (!value || values.includes(value)) {
-    return;
-  }
-
-  values.push(value);
-};
-
-export const normalizeDmmNumberVariants = (raw: string): { number00: string; numberNo00: string } => {
-  let normalized = raw.trim().toLowerCase();
-  const match = normalized.match(/\d*[a-z]+-?(\d+)/u);
-  if (match) {
-    const digits = match[1];
-    if (digits.length >= 5 && digits.startsWith("00")) {
-      normalized = normalized.replace(digits, digits.slice(2));
-    } else if (digits.length === 4) {
-      normalized = normalized.replace("-", "0");
-    }
-  }
-
-  return {
-    number00: normalized.replace("-", "00"),
-    numberNo00: normalized.replace("-", ""),
-  };
-};
-
-export const isDmmImageUrl = (value?: string | null): boolean => {
-  if (!value) {
-    return false;
-  }
-
+/** The awsimgsrc URLs that may hold a full-resolution copy of a DMM cover or poster; empty for non-DMM URLs. */
+export const buildDmmAwsImageCandidates = (value: string, rawNumber: string): string[] => {
+  let url: URL;
   try {
-    const url = new URL(value);
-    return DMM_IMAGE_HOSTS.has(url.hostname.toLowerCase());
+    url = new URL(value);
   } catch {
-    return false;
+    return [];
   }
-};
 
-const toAwsMirrorUrl = (value: string): string | null => {
-  try {
-    const url = new URL(value);
-    if (url.hostname.toLowerCase() !== DMM_IMAGE_HOST) {
-      return null;
-    }
+  const host = url.hostname.toLowerCase();
+  if (host !== DMM_IMAGE_HOST && host !== DMM_AWS_IMAGE_HOST) {
+    return [];
+  }
 
+  const candidates: string[] = [];
+  if (host === DMM_IMAGE_HOST) {
     url.protocol = "https:";
     url.hostname = DMM_AWS_IMAGE_HOST;
     url.pathname = `/pics_dig${url.pathname.replace("/adult/", "/")}`;
     url.search = "";
     url.hash = "";
-    return url.toString();
-  } catch {
-    return null;
+    candidates.push(url.toString());
   }
-};
 
-const buildNumberDerivedAwsUrl = (value: string, rawNumber: string): string[] => {
-  try {
-    const fileName = new URL(value).pathname.split("/").pop()?.toLowerCase() ?? "";
-    const match = fileName.match(DMM_PRIMARY_IMAGE_NAME_PATTERN);
-    if (!match) {
-      return [];
-    }
-
-    const suffix = match[2];
-    const { number00, numberNo00 } = normalizeDmmNumberVariants(rawNumber);
-    return [
-      `https://${DMM_AWS_IMAGE_HOST}/pics_dig/digital/video/${number00}/${number00}${suffix}`,
-      `https://${DMM_AWS_IMAGE_HOST}/pics_dig/digital/video/${numberNo00}/${numberNo00}${suffix}`,
-    ];
-  } catch {
-    return [];
+  // A digital video mirror is already the full-resolution image; only DVD (mono) images point at a guessable digital one.
+  const suffix = url.pathname.match(DMM_PRIMARY_IMAGE_SUFFIX_PATTERN)?.[0].toLowerCase();
+  if (url.pathname.includes("/digital/video/") || !suffix) {
+    return candidates;
   }
-};
 
-export const buildDmmAwsImageCandidates = (value: string, rawNumber?: string): string[] => {
-  const candidates: string[] = [];
-  const directCandidate = toAwsMirrorUrl(value);
-  appendUnique(candidates, directCandidate);
-
-  if (rawNumber && !directCandidate?.includes("/digital/video/")) {
-    for (const candidate of buildNumberDerivedAwsUrl(value, rawNumber)) {
-      appendUnique(candidates, candidate);
-    }
+  const { number00, numberNo00 } = normalizeDmmNumberVariants(rawNumber);
+  for (const cid of new Set([number00, numberNo00])) {
+    candidates.push(`https://${DMM_AWS_IMAGE_HOST}/pics_dig/digital/video/${cid}/${cid}${suffix}`);
   }
 
   return candidates;

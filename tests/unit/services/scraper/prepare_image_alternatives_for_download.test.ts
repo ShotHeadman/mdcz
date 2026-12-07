@@ -1,66 +1,48 @@
 import { prepareImageAlternativesForDownload } from "@mdcz/runtime/scrape";
-import { isDmmImageUrl } from "@mdcz/runtime/scrape/utils/dmmImage";
-import { Website } from "@mdcz/shared/enums";
 import { describe, expect, it } from "vitest";
 
-describe("isDmmImageUrl", () => {
-  it("recognizes DMM image hosts only", () => {
-    expect(isDmmImageUrl("https://pics.dmm.co.jp/digital/video/abf00125/abf00125pl.jpg")).toBe(true);
-    expect(isDmmImageUrl("https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/abf00125/abf00125ps.jpg")).toBe(true);
-    expect(isDmmImageUrl("https://javdb.com/covers/abf-125.jpg")).toBe(false);
-    expect(isDmmImageUrl("not-a-url")).toBe(false);
-    expect(isDmmImageUrl(undefined)).toBe(false);
-  });
-});
-
 describe("prepareImageAlternativesForDownload", () => {
-  it("expands DMM image candidates even when metadata came from a non-DMM source", () => {
+  it.each([
+    {
+      name: "mirrors DMM URLs reported by sites that lost the cover to a non-DMM winner",
+      thumbUrl: "https://c0.jdbstatic.com/covers/ab/AbCd.jpg",
+      alternatives: [
+        "https://www.javbus.com/pics/cover/abcd_b.jpg",
+        "https://pics.dmm.co.jp/digital/video/abf00125/abf00125pl.jpg",
+        "http://pics.dmm.co.jp/mono/movie/adult/118abf125/118abf125pl.jpg",
+      ],
+      expected: [
+        "https://www.javbus.com/pics/cover/abcd_b.jpg",
+        "https://pics.dmm.co.jp/digital/video/abf00125/abf00125pl.jpg",
+        "https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/abf00125/abf00125pl.jpg",
+        "http://pics.dmm.co.jp/mono/movie/adult/118abf125/118abf125pl.jpg",
+        "https://awsimgsrc.dmm.co.jp/pics_dig/mono/movie/118abf125/118abf125pl.jpg",
+        "https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/abf00125/abf00125pl.jpg",
+        "https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/abf125/abf125pl.jpg",
+      ],
+    },
+    {
+      name: "adds nothing to a URL that is already the digital mirror",
+      thumbUrl: "https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/abf00125/abf00125pl.jpg",
+      alternatives: ["https://pics.dmm.co.jp/digital/video/abf00125/abf00125pl.jpg"],
+      expected: [
+        "https://pics.dmm.co.jp/digital/video/abf00125/abf00125pl.jpg",
+        "https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/abf00125/abf00125pl.jpg",
+      ],
+    },
+    {
+      name: "leaves non-DMM URLs untouched",
+      thumbUrl: "https://image.mgstage.com/images/prestige/abf/125/pl_abf-125.jpg",
+      alternatives: ["https://cdn.example.com/abf125pl.jpg"],
+      expected: ["https://cdn.example.com/abf125pl.jpg"],
+    },
+  ])("$name", ({ thumbUrl, alternatives, expected }) => {
     const result = prepareImageAlternativesForDownload(
-      {
-        number: "ABF-125",
-        thumb_url: "https://pics.dmm.co.jp/digital/video/abf00125/abf00125pl.jpg",
-        poster_url: "https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/abf00125/abf00125ps.jpg",
-      },
-      {
-        thumb_url: ["https://cdn.example.com/thumb-backup.jpg"],
-        poster_url: ["https://cdn.example.com/poster-backup.jpg"],
-      },
-      {
-        thumb_url: Website.AVBASE,
-        poster_url: Website.JAVDB,
-        scene_images: Website.AVBASE,
-      },
+      { number: "ABF-125", thumb_url: thumbUrl, poster_url: undefined },
+      { thumb_url: alternatives },
     );
 
-    expect(result.thumb_url).toEqual([
-      "https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/abf00125/abf00125pl.jpg",
-      "https://cdn.example.com/thumb-backup.jpg",
-    ]);
-    expect(result.poster_url).toEqual([
-      "https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/abf125/abf125ps.jpg",
-      "https://cdn.example.com/poster-backup.jpg",
-    ]);
-  });
-
-  it("leaves non-DMM image URLs untouched", () => {
-    const result = prepareImageAlternativesForDownload(
-      {
-        number: "ABF-125",
-        thumb_url: "https://javdb.com/covers/abf-125-thumb.jpg",
-        poster_url: "https://avbase.example.com/posters/abf-125.jpg",
-      },
-      {
-        thumb_url: ["https://cdn.example.com/thumb-backup.jpg"],
-        poster_url: ["https://cdn.example.com/poster-backup.jpg"],
-      },
-      {
-        thumb_url: Website.JAVDB,
-        poster_url: Website.AVBASE,
-        scene_images: Website.JAVDB,
-      },
-    );
-
-    expect(result.thumb_url).toEqual(["https://cdn.example.com/thumb-backup.jpg"]);
-    expect(result.poster_url).toEqual(["https://cdn.example.com/poster-backup.jpg"]);
+    expect(result.thumb_url).toEqual(expected);
+    expect(result.poster_url).toEqual([]);
   });
 });

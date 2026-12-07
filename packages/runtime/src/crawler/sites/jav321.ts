@@ -220,7 +220,13 @@ export class Jav321Crawler extends BaseCrawler {
     const actors =
       linkedActors.length > 0 ? linkedActors : splitActorText(extractField("出演者") ?? extractField("女優"));
 
-    const thumbUrl = $("img.img-responsive").first().attr("src");
+    // The page leads with DMM's portrait thumbnail (ps.jpg) over http. DMM names the landscape cover pl.jpg, and other
+    // sites report it over https, so both are normalized to keep the same image from being fetched twice.
+    const thumbUrl = $("img.img-responsive")
+      .first()
+      .attr("src")
+      ?.replace(/^http:\/\/pics\.dmm\.co\.jp\//iu, "https://pics.dmm.co.jp/")
+      .replace(/ps\.jpg$/iu, "pl.jpg");
     const thumbUrlAbsolute = thumbUrl ? toAbsoluteUrl(JAV321_BASE_URL, thumbUrl) : undefined;
 
     const sceneImages = uniqueStrings(

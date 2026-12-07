@@ -6,6 +6,9 @@ import type { PersistenceDatabase } from "./database";
 import type { LibraryFileInput, LibraryMovieInput } from "./libraryRepository";
 import { libraryItemAssets, libraryItemFiles, libraryItems, mediaRoots } from "./schema";
 
+/** Assets that belong to one version: its subtitles, and the link a media server plays it through. */
+const FILE_ASSET_KINDS: ReadonlySet<string> = new Set(["subtitle", "link"]);
+
 const assetKey = (asset: {
   fileId: string | null;
   kind: string;
@@ -98,7 +101,7 @@ export const writeLibraryRows = (
 
   for (const scope of scopes) {
     for (const asset of scope.assets ?? []) {
-      const fileScoped = asset.kind === "subtitle";
+      const fileScoped = FILE_ASSET_KINDS.has(asset.kind);
       if (fileScoped !== (scope.fileId !== null)) throw new Error(`Invalid library asset scope: ${asset.kind}`);
       if (!asset.uri.trim()) throw new Error("Library asset URI must not be empty");
     }
