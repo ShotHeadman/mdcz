@@ -15,7 +15,6 @@ import {
   type AmbiguousCandidate,
   ambiguousCandidateSchema,
   type PendingConfirmUncensoredInput,
-  type PendingCopyAsIsResponse,
   type PendingDetailResponse,
   type PendingItemDto,
   type PendingListResponse,
@@ -29,7 +28,6 @@ import type { ScrapeStartInput } from "@mdcz/shared/serverDtos";
 import { z } from "zod";
 import type { MaintenanceRuntime } from "../maintenance/MaintenanceRuntime";
 import { committedMovieRows } from "../publication/committedMovie";
-import { outputFileSystem } from "../publication/outputFileSystem";
 import { acquireOutputDirectories } from "../publication/outputMutex";
 import { WriteOutput } from "../publication/WriteOutput";
 import { isStrmFile, prepareMovedStrmContent } from "../scrape/utils/strm";
@@ -203,9 +201,9 @@ export class PendingService {
   }
 
   /** For .strm files that will never scrape: the media server still lists them, only without metadata. */
-  async copyAsIs(ids: readonly string[]): Promise<PendingCopyAsIsResponse> {
+  async copyAsIs(ids: readonly string[]): Promise<void> {
     const repositories = await this.deps.repositories();
-    const copies: Array<{ id: string; rootId: string; sourcePath: string; targetPath: string }> = [];
+    const copies: Array<{ id: string; sourcePath: string; targetPath: string }> = [];
     for (const id of ids) {
       const item = repositories.pending.get(id);
       const library = item.libraryId ? toMediaLibrary(repositories.mediaLibraries.get(item.libraryId)) : undefined;
@@ -215,35 +213,25 @@ export class PendingService {
       if (!isPathInside(library.sourcePath, sourcePath))
         throw new Error(`${sourcePath} is outside the source directory of library "${library.name}"`);
       const targetPath = path.join(library.outputPath, path.relative(library.sourcePath, sourcePath));
-      copies.push({ id, rootId: item.rootId, sourcePath, targetPath });
+      copies.push({ id, sourcePath, targetPath });
     }
-    await this.deps.mediaRoots.assertRootIntegrity(new Set(copies.map((copy) => copy.rootId)));
-    const release = await acquireOutputDirectories(copies.map((copy) => copy.targetPath));
+    const artifacts = await Promise.all(
+      copies.map(async ({ sourcePath, targetPath }) => ({
+        targetPath,
+        data: (await prepareMovedStrmContent(sourcePath, targetPath)) ?? (await readFile(sourcePath)),
+      })),
+    );
+    const release = await acquireOutputDirectories(artifacts.map((artifact) => artifact.targetPath));
     try {
-      const fresh: typeof copies = [];
-      for (const copy of copies) {
-        const existing = await outputFileSystem.lstat(copy.targetPath).catch((error: NodeJS.ErrnoException) => {
-          if (error.code !== "ENOENT") throw error;
-        });
-        if (!existing) fresh.push(copy);
-      }
-      if (fresh.length) {
-        const artifacts = await Promise.all(
-          fresh.map(async ({ sourcePath, targetPath }) => ({
-            targetPath,
-            data: (await prepareMovedStrmContent(sourcePath, targetPath)) ?? (await readFile(sourcePath)),
-          })),
-        );
-        await new WriteOutput().install(artifacts, {
-          protectedMediaFiles: fresh.map((copy) => copy.sourcePath),
-          commit: () => repositories.pending.delete(fresh.map((copy) => copy.id)),
-        });
-        this.deps.onChanged?.();
-      }
-      return { alreadyExists: copies.length - fresh.length };
+      // The target is derived from the source path, so whatever already sits there is an earlier copy of this file.
+      await new WriteOutput().install(artifacts, {
+        protectedMediaFiles: copies.map((copy) => copy.sourcePath),
+        commit: () => repositories.pending.delete(copies.map((copy) => copy.id)),
+      });
     } finally {
       release();
     }
+    this.deps.onChanged?.();
   }
 
   private async saveRule(rule: NonNullable<PendingRetryInput["rule"]>, number: string | undefined): Promise<void> {

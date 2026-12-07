@@ -65,10 +65,6 @@ export const pending = {
   ignoreSelectedConfirmTitle: (count: number) => `Ignore ${count} selected items?`,
   copyAsIs: "Copy as-is",
   copyAsIsSelected: (count: number) => `Copy ${count} as-is`,
-  copyAsIsSkipped: (count: number) =>
-    count === 1
-      ? "Already in the output folder; left untouched"
-      : `${count} were already in the output folder; left untouched`,
   confirmTypes: {
     umr: "Cracked (UMR)",
     leak: "Leaked",

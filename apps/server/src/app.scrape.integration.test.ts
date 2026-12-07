@@ -1301,7 +1301,7 @@ describe("buildServer scrape integration", () => {
     expect(await pendingItems()).toEqual([]);
   });
 
-  it("copies a failed pending .strm entry as-is into a copy library output directory without an NFO", async () => {
+  it("copies a failed .strm as-is into a copy library output without an NFO, replacing an earlier copy", async () => {
     const root = await createTempRoot("pending-copy-strm-source");
     const output = await createTempRoot("pending-copy-strm-output");
     const relativePath = "nested/MISS-404.strm";
@@ -1324,40 +1324,38 @@ describe("buildServer scrape integration", () => {
       outputPath: output,
       directWrite: true,
     });
+    const pendingItems = async () =>
+      (await fastify.inject({ method: "GET", url: "/trpc/pending.list", headers })).json().result.data.items as Array<{
+        id: string;
+      }>;
+    const failScrapeThenCopyAsIs = async () => {
+      const started = await fastify.inject({
+        method: "POST",
+        url: "/trpc/scrape.start",
+        headers,
+        payload: { executionMode: "batch", refs: [{ rootId, relativePath }], libraryId },
+      });
+      expect(started.statusCode).toBe(200);
+      await waitForScrapeRunStatus(fastify, token, started.json().result.data.runId, "failed");
+      const listed = await pendingItems();
+      expect(listed).toHaveLength(1);
+      const copied = await fastify.inject({
+        method: "POST",
+        url: "/trpc/pending.copyAsIs",
+        headers,
+        payload: { ids: [listed[0].id] },
+      });
+      expect(copied.statusCode, copied.body).toBe(200);
+      expect(await pendingItems()).toEqual([]);
+    };
 
-    const started = await fastify.inject({
-      method: "POST",
-      url: "/trpc/scrape.start",
-      headers,
-      payload: { executionMode: "batch", refs: [{ rootId, relativePath }], libraryId },
-    });
-    expect(started.statusCode).toBe(200);
-    await waitForScrapeRunStatus(fastify, token, started.json().result.data.runId, "failed");
-
-    const listed = (await fastify.inject({ method: "GET", url: "/trpc/pending.list", headers })).json().result.data
-      .items as Array<{ id: string }>;
-    expect(listed).toHaveLength(1);
-    const [item] = listed;
-
-    const copied = await fastify.inject({
-      method: "POST",
-      url: "/trpc/pending.copyAsIs",
-      headers,
-      payload: { ids: [item.id] },
-    });
-    expect(copied.statusCode, copied.body).toBe(200);
-    expect(copied.json().result.data).toEqual({ alreadyExists: 0 });
-
+    await failScrapeThenCopyAsIs();
     await expect(readFile(sourceFile, "utf8")).resolves.toBe("cloud/raw.mp4\n");
     await expect(readFile(targetFile, "utf8")).resolves.toBe(`${join(dirname(sourceFile), "cloud/raw.mp4")}\n`);
     const outputFiles = (await readdir(output, { recursive: true, withFileTypes: true }))
       .filter((entry) => entry.isFile())
       .map((entry) => entry.name);
     expect(outputFiles).toEqual(["MISS-404.strm"]);
-
-    expect(
-      (await fastify.inject({ method: "GET", url: "/trpc/pending.list", headers })).json().result.data.items,
-    ).toEqual([]);
     const libraryResponse = await fastify.inject({
       method: "POST",
       url: "/trpc/library.list",
@@ -1365,51 +1363,10 @@ describe("buildServer scrape integration", () => {
       payload: { limit: 20 },
     });
     expect(libraryResponse.json().result.data.entries).toEqual([]);
-  });
 
-  it("keeps the pending entry and skips overwriting when the copyAsIs target already exists", async () => {
-    const root = await createTempRoot("pending-copy-exists-source");
-    const output = await createTempRoot("pending-copy-exists-output");
-    const relativePath = "nested/EXISTS-404.strm";
-    const sourceFile = join(root, relativePath);
-    const targetFile = join(output, relativePath);
-    await mkdir(dirname(sourceFile), { recursive: true });
-    await writeFile(sourceFile, "https://cloud.invalid/new.mp4\n", "utf8");
-    await mkdir(dirname(targetFile), { recursive: true });
-    await writeFile(targetFile, "existing-target-strm\n", "utf8");
-
-    const { fastify, services } = await createTestServer();
-    const token = await loginAsAdmin(fastify);
-    const headers = { authorization: `Bearer ${token}` };
-    const { rootId, libraryId } = await createTestLibrary(fastify, token, root, {
-      placement: "copy",
-      outputPath: output,
-    });
-
-    (await services.persistence.getState()).repositories.pending.upsert({
-      kind: "not_found",
-      rootId,
-      relativePath,
-      libraryId,
-      number: "EXISTS-404",
-    });
-    const listed = (await fastify.inject({ method: "GET", url: "/trpc/pending.list", headers })).json().result.data
-      .items as Array<{ id: string }>;
-    expect(listed).toHaveLength(1);
-    const [item] = listed;
-
-    const copied = await fastify.inject({
-      method: "POST",
-      url: "/trpc/pending.copyAsIs",
-      headers,
-      payload: { ids: [item.id] },
-    });
-    expect(copied.statusCode, copied.body).toBe(200);
-    expect(copied.json().result.data).toEqual({ alreadyExists: 1 });
-    await expect(readFile(targetFile, "utf8")).resolves.toBe("existing-target-strm\n");
-    expect(
-      (await fastify.inject({ method: "GET", url: "/trpc/pending.list", headers })).json().result.data.items,
-    ).toEqual([expect.objectContaining({ id: item.id })]);
+    await writeFile(sourceFile, "https://cloud.invalid/refreshed.mp4\n", "utf8");
+    await failScrapeThenCopyAsIs();
+    await expect(readFile(targetFile, "utf8")).resolves.toBe("https://cloud.invalid/refreshed.mp4\n");
   });
 
   it("accepts scrape refs that span multiple registered media roots", async () => {

@@ -329,9 +329,10 @@ export const appRouter = t.router({
       await ctx.services.pending.ignore(input.ids);
       return { success: true as const };
     }),
-    copyAsIs: protectedProcedure
-      .input(pendingIdsInputSchema)
-      .mutation(async ({ ctx, input }) => await ctx.services.pending.copyAsIs(input.ids)),
+    copyAsIs: protectedProcedure.input(pendingIdsInputSchema).mutation(async ({ ctx, input }) => {
+      await ctx.services.pending.copyAsIs(input.ids);
+      return { success: true as const };
+    }),
   }),
   apiKeys: t.router({
     list: sessionProcedure.query(async ({ ctx }) => await ctx.services.auth.listApiKeys()),

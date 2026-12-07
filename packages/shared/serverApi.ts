@@ -14,7 +14,6 @@ import type {
 import type { RootFileRef } from "./mediaRef";
 import type {
   PendingConfirmUncensoredInput,
-  PendingCopyAsIsResponse,
   PendingDetailResponse,
   PendingIdInput,
   PendingIdsInput,
@@ -227,7 +226,7 @@ export interface ServerApiContract {
     retryMany(input: PendingRetryManyInput): Promise<PendingRetryManyResponse>;
     confirmUncensored(input: PendingConfirmUncensoredInput): Promise<{ success: true }>;
     ignore(input: PendingIdsInput): Promise<{ success: true }>;
-    copyAsIs(input: PendingIdsInput): Promise<PendingCopyAsIsResponse>;
+    copyAsIs(input: PendingIdsInput): Promise<{ success: true }>;
   };
   apiKeys: {
     list(): Promise<ApiKeyListResponse>;
