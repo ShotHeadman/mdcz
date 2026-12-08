@@ -96,6 +96,8 @@ export const library = {
   parts: (count: number) => `${count} parts`,
   partsMissing: (missing: number, total: number) => `${missing} of ${total} parts missing`,
   fileActions: "File actions",
+  entryActions: "Movie actions",
+  refreshFromSites: "Refresh from sites",
   scrapeInfo: "Scrape Info",
   openFolder: "Open folder",
   removeFromLibrary: "Remove from library",

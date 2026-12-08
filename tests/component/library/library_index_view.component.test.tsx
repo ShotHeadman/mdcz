@@ -53,15 +53,20 @@ test("load more remains an explicit bounded action", async () => {
   expect(onLoadMore).toHaveBeenCalledOnce();
 });
 
-test("batch removal acts on the selected movies the list still shows", async () => {
+test("site refresh and removal act on one movie or on the selected movies the list still shows", async () => {
   const onDeleteEntries = vi.fn();
-  const props = { ...baseProps, hasMore: true, onDeleteEntries, total: 100 };
+  const onRefreshFromSites = vi.fn(async () => {});
+  const props = { ...baseProps, hasMore: true, onDeleteEntries, onRefreshFromSites, total: 100 };
   const screen = await render(<LibraryIndexView {...props} availabilityFilter="all" />);
+  await screen.getByRole("button", { name: "影片操作" }).first().click();
+  await screen.getByRole("button", { name: "从站点刷新" }).click();
+  expect(onRefreshFromSites).toHaveBeenLastCalledWith([expect.objectContaining({ id: "AVAILABLE" })]);
   const multiSelect = screen.getByRole("button", { name: "多选" });
   const selectAll = screen.getByRole("checkbox", { name: /^全选（\d+ 部）$/u });
   const selectAvailable = screen.getByRole("checkbox", { name: "选择 AVAILABLE" });
   const batchActions = screen.getByRole("region", { name: "多选", exact: true });
   const removeSelected = batchActions.getByRole("button", { name: "从媒体库移除", exact: true });
+  const refreshSelected = batchActions.getByRole("button", { name: "从站点刷新" });
 
   await expect.element(selectAvailable).not.toBeInTheDocument();
   await expect.element(selectAll).not.toBeInTheDocument();
@@ -69,6 +74,7 @@ test("batch removal acts on the selected movies the list still shows", async () 
   await expect.element(selectAll).toHaveAccessibleName("全选（3 部）");
   await expect.element(screen.getByText("已选 0 部影片")).toBeVisible();
   await expect.element(removeSelected).toBeDisabled();
+  await expect.element(refreshSelected).toBeDisabled();
   await selectAvailable.click();
   await screen.getByRole("checkbox", { name: "选择 UNKNOWN" }).click();
   await expect.element(selectAll).toHaveAttribute("data-state", "indeterminate");
@@ -80,6 +86,8 @@ test("batch removal acts on the selected movies the list still shows", async () 
   await expect.element(screen.getByText("已选 1 部影片")).toBeVisible();
   await removeSelected.click();
   expect(onDeleteEntries).toHaveBeenLastCalledWith([expect.objectContaining({ id: "AVAILABLE" })]);
+  await refreshSelected.click();
+  expect(onRefreshFromSites).toHaveBeenLastCalledWith([expect.objectContaining({ id: "AVAILABLE" })]);
 
   await screen.rerender(<LibraryIndexView {...props} availabilityFilter="all" />);
   await selectAll.click();

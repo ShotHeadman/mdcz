@@ -1,12 +1,14 @@
 import { toErrorMessage } from "@mdcz/shared/error";
 import type { LibraryEditJobDto, LibraryEditStartInput } from "@mdcz/shared/libraryEdit";
 import type { LibraryEntryDto } from "@mdcz/shared/serverDtos";
-import { startHealthFix } from "@mdcz/views/adapters";
+import type { MaintenancePresetId } from "@mdcz/shared/types";
+import { startLibraryMaintenance } from "@mdcz/views/adapters";
 import { useT } from "@mdcz/views/i18n";
 import type { LibraryAvailabilityFilter } from "@mdcz/views/library";
 import {
   chunkLibraryEntryIds,
   createLibraryBrowseControls,
+  HEALTH_FIX_PRESETS,
   LibraryDeleteDialog,
   LibraryEditDialog,
   LibraryIndexView,
@@ -41,6 +43,11 @@ export function LibraryPage() {
   const { sortBy, sortOrder } = librarySort;
   const maintenanceStatus = useMaintenanceStore(selectMaintenanceExecutionStatus);
   const isScraping = useScrapeStore(selectIsScraping);
+  const taskConflict = isScraping
+    ? t.workbench.taskConflict.scrape
+    : maintenanceStatus !== "idle"
+      ? t.workbench.taskConflict.maintenance
+      : undefined;
   const ports = useMemo(() => createWebWorkbenchPorts(), []);
   const [query, setQuery] = useState("");
   const [availabilityFilter, setAvailabilityFilter] = useState<LibraryAvailabilityFilter>("all");
@@ -98,6 +105,10 @@ export function LibraryPage() {
     } finally {
       setEditLoading(false);
     }
+  };
+  const previewMaintenance = async (presetId: MaintenancePresetId, entries: LibraryEntryDto[]) => {
+    await startLibraryMaintenance({ presetId, libraryId: search.libraryId, entries, port: ports.maintenance });
+    void navigate({ to: "/workbench", search: { intent: "maintenance" } });
   };
   const editM = useMutation({
     mutationFn: (input: LibraryEditStartInput) => api.library.edit.start(input),
@@ -159,8 +170,10 @@ export function LibraryPage() {
           update: (next) => void navigate({ to: "/library", search: next }),
           ...libraryView,
           ...librarySort,
-          fixBlockedReason: isScraping ? t.workbench.taskConflict.scrape : undefined,
+          fixBlockedReason: taskConflict,
           onFix: async (issue) => {
+            const presetId = HEALTH_FIX_PRESETS[issue];
+            if (!presetId) throw new Error(`No repair for ${issue}`);
             const matches: LibraryEntryDto[] = [];
             let cursor: string | undefined;
             do {
@@ -168,13 +181,7 @@ export function LibraryPage() {
               matches.push(...page.entries);
               cursor = page.nextCursor ?? undefined;
             } while (cursor);
-            await startHealthFix({
-              issue,
-              libraryId: search.libraryId,
-              entries: matches,
-              port: ports.maintenance,
-            });
-            void navigate({ to: "/workbench", search: { intent: "maintenance" } });
+            await previewMaintenance(presetId, matches);
           },
           onIgnore: async (health) => {
             await api.library.ignoreHealth({ libraryId, actor, studio, tag, query, health });
@@ -205,6 +212,8 @@ export function LibraryPage() {
           await api.library.relink(input);
           await queryClient.invalidateQueries({ queryKey: queryKeys.library.all });
         }}
+        onRefreshFromSites={(entries) => previewMaintenance("refresh_metadata", entries)}
+        refreshBlockedReason={taskConflict}
         onLoadMore={() => {
           void libraryQ.fetchNextPage();
         }}
@@ -236,15 +245,7 @@ export function LibraryPage() {
           (configQ.error ? toErrorMessage(configQ.error) : null) ||
           (editStatusQ.error ? toErrorMessage(editStatusQ.error) : null)
         }
-        blockedReason={
-          isScraping
-            ? t.workbench.taskConflict.scrape
-            : maintenanceStatus !== "idle"
-              ? t.workbench.taskConflict.maintenance
-              : configQ.error
-                ? toErrorMessage(configQ.error)
-                : undefined
-        }
+        blockedReason={taskConflict ?? (configQ.error ? toErrorMessage(configQ.error) : undefined)}
         job={editStatusQ.data?.status === "running" || showEditJob ? (editStatusQ.data ?? null) : null}
         onSubmit={(input) => editM.mutate(input)}
         onNewEdit={() => {

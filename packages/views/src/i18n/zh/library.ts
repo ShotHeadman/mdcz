@@ -96,6 +96,8 @@ export const library: Messages["library"] = {
   parts: (count: number) => `${count} 个分盘`,
   partsMissing: (missing: number, total: number) => `${total} 个分盘缺失 ${missing} 个`,
   fileActions: "文件操作",
+  entryActions: "影片操作",
+  refreshFromSites: "从站点刷新",
   scrapeInfo: "刮削信息",
   openFolder: "打开所在目录",
   removeFromLibrary: "从媒体库移除",

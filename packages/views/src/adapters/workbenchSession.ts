@@ -1,6 +1,6 @@
 import { toErrorMessage } from "@mdcz/shared/error";
 import type { RootFileRef } from "@mdcz/shared/mediaRef";
-import type { LibraryEntryDto, LibraryHealthIssue } from "@mdcz/shared/serverDtos";
+import type { LibraryEntryDto } from "@mdcz/shared/serverDtos";
 import type { MaintenancePresetId } from "@mdcz/shared/types";
 import {
   changeMaintenancePreset,
@@ -20,7 +20,6 @@ import { useWorkbenchTaskStore } from "@mdcz/views/state/workbenchTaskStore";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { getT } from "../i18n";
-import { HEALTH_FIX_PRESETS } from "../library/healthIssues";
 import type { MaintenanceActionPort } from "./ports";
 
 export type WorkbenchMode = "scrape" | "maintenance";
@@ -165,24 +164,21 @@ export const startMaintenanceFlow = async (options: StartMaintenanceFlowOptions)
   }
 };
 
-/** Previews a site refresh of the movies that have `issue`; the user reviews and applies it in the workbench. */
-export const startHealthFix = async (options: {
-  issue: LibraryHealthIssue;
+/** Previews maintenance of library movies; the user reviews and applies it in the workbench. */
+export const startLibraryMaintenance = async (options: {
+  presetId: MaintenancePresetId;
   libraryId?: string;
   entries: LibraryEntryDto[];
   port: MaintenanceActionPort;
 }): Promise<void> => {
-  const t = getT();
-  const presetId = HEALTH_FIX_PRESETS[options.issue];
-  if (!presetId) throw new Error(`No repair for ${options.issue}`);
   const refs = options.entries.flatMap((entry) =>
     entry.fileRefs.map((file) => ({ rootId: file.rootId, relativePath: file.relativePath })),
   );
   // A maintenance session works inside one media root.
-  if (new Set(refs.map((ref) => ref.rootId)).size > 1) throw new Error(t.library.health.mixedRoots);
+  if (new Set(refs.map((ref) => ref.rootId)).size > 1) throw new Error(getT().library.health.mixedRoots);
   await startMaintenanceFlow({
     refs,
-    presetId,
+    presetId: options.presetId,
     libraryId: options.libraryId,
     port: options.port,
     setWorkbenchMode: useUIStore.getState().setWorkbenchMode,
