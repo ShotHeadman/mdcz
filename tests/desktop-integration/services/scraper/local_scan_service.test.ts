@@ -142,7 +142,11 @@ describe("LocalScanService", () => {
     expect(entries.some((entry) => entry.fileInfo.filePath === skippedPath)).toBe(false);
   });
 
-  it("keeps external NFO metadata and assets when its source website is unknown", async () => {
+  it.each([
+    ["names its number", "<num>ABP-123</num>"],
+    // Jellyfin's NFO saver keeps a plugin's provider id as <{provider}id> and writes no number.
+    ["comes from a media server and names no number", "<metatubeid>FANZA:abp00123</metatubeid>"],
+  ])("keeps external NFO metadata and assets when the NFO %s", async (_case, identifier) => {
     const root = await createTempDir();
     const movieDir = join(root, "ABP-123");
     const videoPath = join(movieDir, "ABP-123.mp4");
@@ -157,7 +161,7 @@ describe("LocalScanService", () => {
       `
         <movie>
           <title>External Metadata</title>
-          <num>ABP-123</num>
+          ${identifier}
           <thumb aspect="poster">poster.jpg</thumb>
         </movie>
       `,

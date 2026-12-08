@@ -297,7 +297,7 @@ export class LocalScanService {
         if (!snapshot)
           scanError = [scanError, `NFO recorded in library does not exist: ${nfoPath}`].filter(Boolean).join("; ");
         else {
-          crawlerData = snapshot.crawlerData;
+          crawlerData = { ...snapshot.crawlerData, number: snapshot.crawlerData.number || fileInfo.number };
           nfoLocalState = snapshot.localState;
         }
       } catch (error) {
