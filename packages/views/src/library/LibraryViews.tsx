@@ -78,6 +78,8 @@ export interface LibraryIndexViewProps {
   fileCount?: number;
   totalBytes?: number;
   availabilityFilter: LibraryAvailabilityFilter;
+  /** A scroll position to return the list to, such as where it was when the user left it. */
+  restoredScrollTop?: number;
   linkComponent?: ComponentType<{ children: ReactNode; className?: string; entry: LibraryEntryDto }>;
   browse?: LibraryBrowseControls;
   onAvailabilityFilterChange: (value: LibraryAvailabilityFilter) => void;
@@ -117,6 +119,7 @@ export function LibraryIndexView({
   fileCount,
   totalBytes,
   availabilityFilter,
+  restoredScrollTop,
   linkComponent: LinkComponent,
   browse,
   onAvailabilityFilterChange,
@@ -231,11 +234,17 @@ export function LibraryIndexView({
     overscan: 6,
     scrollMargin: listOffset,
   });
+  // The virtualizer scrolls its element to its own offset when it attaches, so a restored position goes in after it;
+  // the scroll event then tells the virtualizer where the element really is, even when fewer rows have loaded.
+  useLayoutEffect(() => {
+    if (restoredScrollTop !== undefined && mainRef.current) mainRef.current.scrollTop = restoredScrollTop;
+  }, [restoredScrollTop]);
 
   return (
     <TooltipProvider>
       <main
         className={cn("relative h-full overflow-y-auto bg-surface-canvas text-foreground", className)}
+        data-scroll-restoration-id="library"
         ref={mainRef}
       >
         <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-6 py-6 lg:px-12 lg:py-8" ref={contentRef}>

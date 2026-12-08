@@ -1,3 +1,4 @@
+import { sectionPathOf } from "@mdcz/shared/desktopNavigation";
 import { TOOL_DEFINITIONS, type ToolId } from "@mdcz/shared/toolCatalog";
 import { selectUnseenCount, useBriefJobFollower, useBriefStore } from "@mdcz/views/brief";
 import { useT } from "@mdcz/views/i18n";
@@ -11,7 +12,15 @@ import {
 } from "@mdcz/views/shell";
 import { ToolsRouteView } from "@mdcz/views/tools";
 import { useQuery } from "@tanstack/react-query";
-import { createRootRoute, Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import {
+  createRootRoute,
+  Link,
+  Outlet,
+  useCanGoBack,
+  useNavigate,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { useWebBriefPort } from "../adapters/briefPort";
@@ -26,11 +35,32 @@ import { parseToolsSearch } from "./toolsController";
 
 const PUBLIC_PATHS = new Set(["/setup", "/login"]);
 
-const ShellLink = ({ to, className, onFocus, onMouseEnter, children }: ShellLinkProps) => (
-  <Link className={className} to={to} preload="intent" onFocus={onFocus} onMouseEnter={onMouseEnter}>
-    {children}
-  </Link>
-);
+const ShellLink = ({ to, className, onFocus, onMouseEnter, children }: ShellLinkProps) => {
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  // From a page inside its section, the section's link goes back, so the list returns with its filters and scroll.
+  const returnsBack = canGoBack && pathname !== to && sectionPathOf(pathname) === to;
+  return (
+    <Link
+      className={className}
+      to={to}
+      preload="intent"
+      onClick={
+        returnsBack
+          ? (event) => {
+              event.preventDefault();
+              router.history.back();
+            }
+          : undefined
+      }
+      onFocus={onFocus}
+      onMouseEnter={onMouseEnter}
+    >
+      {children}
+    </Link>
+  );
+};
 
 export const RootLayout = ({ children }: { children: ReactNode }) => {
   const t = useT();

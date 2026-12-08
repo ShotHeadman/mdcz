@@ -4,7 +4,7 @@ import type { LibraryEntryDto } from "@mdcz/shared/serverDtos";
 import type { MaintenancePresetId } from "@mdcz/shared/types";
 import { startLibraryMaintenance } from "@mdcz/views/adapters";
 import { useT } from "@mdcz/views/i18n";
-import type { LibraryAvailabilityFilter } from "@mdcz/views/library";
+import type { LibraryAvailabilityFilter, LibraryBrowseSearch } from "@mdcz/views/library";
 import {
   chunkLibraryEntryIds,
   createLibraryBrowseControls,
@@ -21,7 +21,7 @@ import {
 import { selectMaintenanceExecutionStatus, useMaintenanceStore } from "@mdcz/views/state/maintenanceStore";
 import { selectIsScraping, useScrapeStore } from "@mdcz/views/state/scrapeStore";
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useElementScrollRestoration, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -36,6 +36,7 @@ export function LibraryPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const search = Route.useSearch();
+  const restoredScroll = useElementScrollRestoration({ id: "library" });
   const scope = toLibraryListScope(search);
   const { libraryId, actor, studio, tag } = scope;
   const libraryView = useLibraryView();
@@ -49,8 +50,11 @@ export function LibraryPage() {
       ? t.workbench.taskConflict.maintenance
       : undefined;
   const ports = useMemo(() => createWebWorkbenchPorts(), []);
-  const [query, setQuery] = useState("");
-  const [availabilityFilter, setAvailabilityFilter] = useState<LibraryAvailabilityFilter>("all");
+  const query = search.q ?? "";
+  const availabilityFilter: LibraryAvailabilityFilter = search.available ?? "all";
+  // Typing and filtering refine the view in place; only moving to another view adds a history entry.
+  const refineSearch = (next: Pick<LibraryBrowseSearch, "q" | "available">) =>
+    void navigate({ to: "/library", search: { ...search, ...next }, replace: true });
   const [deleteTargets, setDeleteTargets] = useState<LibraryEntryDto[]>([]);
   const [editOpen, setEditOpen] = useState(false);
   const [editTargets, setEditTargets] = useState<LibraryEntryDto[]>([]);
@@ -163,11 +167,13 @@ export function LibraryPage() {
     <>
       <LibraryIndexView
         availabilityFilter={availabilityFilter}
+        restoredScrollTop={restoredScroll?.scrollY}
         browse={createLibraryBrowseControls({
           search,
           libraries: librariesQ.data?.libraries ?? [],
           summary: summaryQ.data,
-          update: (next) => void navigate({ to: "/library", search: next }),
+          update: (next) =>
+            void navigate({ to: "/library", search: { ...next, q: search.q, available: search.available } }),
           ...libraryView,
           ...librarySort,
           fixBlockedReason: taskConflict,
@@ -200,7 +206,7 @@ export function LibraryPage() {
         isLoading={libraryQ.isLoading}
         isLoadingMore={libraryQ.isFetchingNextPage}
         linkComponent={LibraryEntryLink}
-        onAvailabilityFilterChange={setAvailabilityFilter}
+        onAvailabilityFilterChange={(value) => refineSearch({ available: value === "all" ? undefined : value })}
         onDeleteEntries={setDeleteTargets}
         onEditEntries={(entries) => void openEdit(entries)}
         onEditAll={() => openEdit()}
@@ -218,7 +224,7 @@ export function LibraryPage() {
           void libraryQ.fetchNextPage();
         }}
         onOpenFolder={openFolder}
-        onQueryChange={setQuery}
+        onQueryChange={(value) => refineSearch({ q: value || undefined })}
         onRefresh={async () => {
           freshAvailability.current = true;
           try {

@@ -6,12 +6,21 @@ import {
   type LibrarySortField,
   type LibrarySortOrder,
 } from "@mdcz/shared/libraryPagination";
-import { LIBRARY_HEALTH_ISSUES, type LibraryHealthIssue, type LibrarySummaryResponse } from "@mdcz/shared/serverDtos";
+import {
+  LIBRARY_HEALTH_ISSUES,
+  type LibraryEntryDto,
+  type LibraryHealthIssue,
+  type LibrarySummaryResponse,
+  libraryEntrySchema,
+} from "@mdcz/shared/serverDtos";
 import { useState } from "react";
 import type { LibraryFacetSelection } from "./healthIssues";
 import type { LibraryBrowseControls } from "./LibraryBrowsePanel";
 
-/** The library page's filters live in the URL, so the libraries page can link straight to a filtered view. */
+/**
+ * The library page's filters live in the URL, so the libraries page can link straight to a filtered view and going
+ * back from a movie returns to the list as it was left.
+ */
 export interface LibraryBrowseSearch {
   libraryId?: string;
   health?: LibraryHealthIssue;
@@ -20,6 +29,9 @@ export interface LibraryBrowseSearch {
   actor?: string;
   studio?: string;
   tag?: string;
+  /** The text typed into the search box. */
+  q?: string;
+  available?: LibraryEntryDto["available"];
 }
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
@@ -31,6 +43,8 @@ export const parseLibraryBrowseSearch = (search: Record<string, unknown>): Libra
   actor: text(search.actor),
   studio: text(search.studio),
   tag: text(search.tag),
+  q: text(search.q),
+  available: libraryEntrySchema.shape.available.options.find((value) => value === search.available),
 });
 
 export const toLibraryListScope = ({ libraryId, health, ignored, actor, studio, tag }: LibraryBrowseSearch) => ({

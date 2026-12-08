@@ -53,6 +53,33 @@ test("load more remains an explicit bounded action", async () => {
   expect(onLoadMore).toHaveBeenCalledOnce();
 });
 
+test("returning to the list restores its scroll position and draws the rows found there", async () => {
+  const entries = Array.from({ length: 60 }, (_, index) =>
+    createEntry(`E${String(index).padStart(2, "0")}`, "available"),
+  );
+  const screen = await render(
+    <>
+      {/* Component tests load no stylesheet, so the list's scroller gets its bounded height here. */}
+      <style>{"main { height: 600px; overflow-y: auto; }"}</style>
+      <LibraryIndexView {...baseProps} availabilityFilter="all" entries={entries} restoredScrollTop={2000} total={60} />
+    </>,
+  );
+
+  const scroller = screen.getByRole("main").element();
+  // Unstyled rows measure taller than the virtualizer's estimate, and it shifts the position to keep them in place.
+  await expect.poll(() => scroller.scrollTop).toBeGreaterThan(1500);
+  const box = scroller.getBoundingClientRect();
+  const titlesInView = screen
+    .getByText(/^E\d{2} title$/u)
+    .elements()
+    .filter((title) => {
+      const rect = title.getBoundingClientRect();
+      return rect.bottom > box.top && rect.top < box.bottom;
+    });
+  expect(titlesInView.length).toBeGreaterThan(0);
+  await expect.element(screen.getByText("E00 title")).not.toBeInTheDocument();
+});
+
 test("site refresh and removal act on one movie or on the selected movies the list still shows", async () => {
   const onDeleteEntries = vi.fn();
   const onRefreshFromSites = vi.fn(async () => {});
