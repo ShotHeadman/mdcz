@@ -75,6 +75,7 @@ describe("extractNumber", () => {
   it("extracts canonical numbers after stripping naming suffixes", () => {
     const cases = [
       { input: "ABC-123-C-CD1", expected: "ABC-123" },
+      { input: "100524-001-DISC-02", expected: "100524-001" },
       { input: "ABC-123-中文字幕", expected: "ABC-123" },
       { input: "MNGS-051ch", expected: "MNGS-051" },
       { input: "FC2-PPV-123456-U", expected: "FC2-123456" },
@@ -168,6 +169,7 @@ describe("parseFileInfo", () => {
     for (const [name, expected] of [
       ["ABC-123-C-CD1.mkv", { number: "ABC-123", ...subtitled, part: { number: 1, suffix: "-CD1" } }],
       ["ABC-123-PART1.MP4", { extension: ".MP4", part: { number: 1, suffix: "-PART1" } }],
+      ["ABC-123-CEN-DISC2.mp4", { number: "ABC-123", part: { number: 2, suffix: "-DISC2" } }],
       ["FC2-123456-前番.mp4", { number: "FC2-123456", part: { number: 1, suffix: "-前番" } }],
       ["FC2-123456-縦ver ①.mp4", { number: "FC2-123456", part: { number: 1, suffix: "-縦ver ①" } }],
       ["FC2-123456-③-中文字幕.mp4", { number: "FC2-123456", ...subtitled, part: { number: 3, suffix: "-③" } }],
