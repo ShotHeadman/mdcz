@@ -282,7 +282,7 @@ export const settings = {
       [Website.JAVMANIA]: {
         label: "JAV Mania",
         description:
-          "English metadata for uncensored studios without an official source here (PacoPacoMama, Caribbeancom Premium, Muramura, Kin8tengoku, Nyoshin, HGMO, C0930, Pikkur, AV9898). Exact code match only, no login, not region-locked.",
+          "English metadata for uncensored studios (PacoPacoMama, Caribbeancom Premium, Muramura, Kin8tengoku, Nyoshin, HGMO, C0930, Pikkur, AV9898). Exact code match only; no login or region restrictions.",
       },
       [Website.FC2]: {
         label: "fc2",

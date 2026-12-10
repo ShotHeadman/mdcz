@@ -256,7 +256,7 @@ export const settings: Messages["settings"] = {
       javmania: {
         label: "JAV Mania",
         description:
-          "补充本软件没有官方数据源的无码厂牌（PACO、CARIBPR、MURA、KIN8、NYOSHIN、HGMO、C0930、PIKKUR、AV9898）的英文元数据；仅按番号精确匹配，无需登录，无地区限制。",
+          "提供部分无码厂牌（PACO、CARIBPR、MURA、KIN8、NYOSHIN、HGMO、C0930、PIKKUR、AV9898）的英文元数据；仅按番号精确匹配，无需登录，无地区限制。",
       },
       fc2: {
         label: "fc2",
