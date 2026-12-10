@@ -3,15 +3,16 @@ import fs from "node:fs/promises";
 import { basename, dirname, join, parse } from "node:path";
 import { canonicalPath, filesystemPathKey, type MediaRoot, resolveRootRelativePath } from "@mdcz/media-store";
 import type { RootFileRef } from "@mdcz/shared/mediaRef";
+import type { FileInfo } from "@mdcz/shared/types";
 import { type ParsedNfoSnapshot, parseNfoSnapshot } from "../maintenance/nfoSnapshot";
 import { isPrimaryVideoFile } from "./media/generatedSidecarVideos";
-import { type FilenameRules, parseFileInfo } from "./utils/number";
+import { type FilenameRules, parseFileInfo, withPartFromRun } from "./utils/number";
 import { inspectStrmTarget } from "./utils/strm";
 
 /** Equal numbers are one movie; a video whose name yields no number is a movie of its own. */
-const movieIdentity = (videoPath: string, rules: FilenameRules): string => {
-  const number = parseFileInfo(videoPath, rules).number.trim().toUpperCase();
-  return number ? `number:${number}` : `path:${filesystemPathKey(videoPath)}`;
+const movieIdentity = (fileInfo: FileInfo): string => {
+  const number = fileInfo.number.trim().toUpperCase();
+  return number ? `number:${number}` : `path:${filesystemPathKey(fileInfo.filePath)}`;
 };
 
 export class DirectoryInventory {
@@ -21,7 +22,7 @@ export class DirectoryInventory {
   private readonly fileObservations = new Map<string, Promise<{ entryPath: string; stats: Stats }>>();
   private readonly nfos = new Map<string, Promise<ParsedNfoSnapshot | undefined>>();
   private readonly nfoContents = new Map<string, Promise<string | undefined>>();
-  private readonly movieIdentities = new Map<string, Promise<ReadonlySet<string>>>();
+  private readonly movies = new Map<string, Promise<ReadonlyMap<string, readonly string[]>>>();
 
   observeDirectory(path: string, canonicalPath: string, entries: readonly Dirent[]): void {
     this.directoryPaths.set(filesystemPathKey(path), Promise.resolve(canonicalPath));
@@ -204,21 +205,39 @@ export class DirectoryInventory {
   }
 
   /**
-   * Whether `directory` holds a movie other than the one `videoPath` belongs to; the video need not be in it. Each
-   * folder is parsed once, because a folder of a thousand movies is checked once per movie. An inventory serves one
-   * run with one configuration, so `rules` cannot change under the cache.
+   * The names of the videos of each movie in `directory`. Each folder is parsed once, because a folder of a thousand
+   * movies is checked once per movie. An inventory serves one run with one configuration, so `rules` cannot change
+   * under the cache.
    */
-  async holdsOtherMovies(directory: string, videoPath: string, rules: FilenameRules): Promise<boolean> {
+  private movieFileNames(directory: string, rules: FilenameRules): Promise<ReadonlyMap<string, readonly string[]>> {
     const key = filesystemPathKey(directory);
-    let pending = this.movieIdentities.get(key);
+    let pending = this.movies.get(key);
     if (!pending) {
-      pending = this.mediaEntries(directory).then(
-        (entries) => new Set(entries.map((entry) => movieIdentity(join(directory, entry.name), rules))),
-      );
-      this.movieIdentities.set(key, pending);
+      pending = this.mediaEntries(directory).then((entries) => {
+        const movies = new Map<string, string[]>();
+        for (const entry of entries) {
+          const fileInfo = parseFileInfo(join(directory, entry.name), rules);
+          const identity = movieIdentity(fileInfo);
+          movies.set(identity, [...(movies.get(identity) ?? []), fileInfo.fileName]);
+        }
+        return movies;
+      });
+      this.movies.set(key, pending);
     }
-    const identities = await pending;
-    return identities.size > (identities.has(movieIdentity(videoPath, rules)) ? 1 : 0);
+    return pending;
+  }
+
+  /** Whether `directory` holds a movie other than the one `videoPath` belongs to; the video need not be in it. */
+  async holdsOtherMovies(directory: string, videoPath: string, rules: FilenameRules): Promise<boolean> {
+    const movies = await this.movieFileNames(directory, rules);
+    return movies.size > (movies.has(movieIdentity(parseFileInfo(videoPath, rules))) ? 1 : 0);
+  }
+
+  /** What the video's name says, read next to the other names in its folder. */
+  async fileInfo(videoPath: string, rules: FilenameRules): Promise<FileInfo> {
+    const fileInfo = parseFileInfo(videoPath, rules);
+    const movies = await this.movieFileNames(dirname(videoPath), rules);
+    return withPartFromRun(fileInfo, movies.get(movieIdentity(fileInfo)) ?? [], rules);
   }
 
   async mediaEntries(directory: string): Promise<readonly Dirent[]> {

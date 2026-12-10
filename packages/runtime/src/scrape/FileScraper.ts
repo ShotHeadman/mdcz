@@ -205,8 +205,7 @@ export class FileScraper {
 
   async prepareGroup(
     entries: readonly {
-      filePath: string;
-      fileInfo?: FileInfo;
+      fileInfo: FileInfo;
       groupMovieId?: string;
       groupFileId?: string;
       groupAssets?: Array<RootFileRef & { fileId: string | null; kind: string; published: boolean }>;
@@ -228,21 +227,18 @@ export class FileScraper {
     }
     const configuration = structuredClone(entries[0].options.configuration ?? (await this.deps.getConfiguration()));
     const inventory = this.options.inventory ?? new DirectoryInventory();
-    const members = entries.map(
-      ({ filePath, fileInfo: providedFileInfo, groupMovieId, groupFileId, groupAssets, options, progress }, index) => {
-        const fileInfo = providedFileInfo ?? parseFileInfo(filePath, configuration.scrape);
-        const fileId = groupFileId ?? buildFileId(fileInfo.filePath);
-        return {
-          options,
-          groupMovieId,
-          groupAssets,
-          progress: progress ?? { fileIndex: index + 1, totalFiles: entries.length },
-          fileInfo,
-          identity: toScrapeIdentity(fileId, fileInfo, options),
-          signalService: options.signalService ?? this.deps.signalService,
-        };
-      },
-    );
+    const members = entries.map(({ fileInfo, groupMovieId, groupFileId, groupAssets, options, progress }, index) => {
+      const fileId = groupFileId ?? buildFileId(fileInfo.filePath);
+      return {
+        options,
+        groupMovieId,
+        groupAssets,
+        progress: progress ?? { fileIndex: index + 1, totalFiles: entries.length },
+        fileInfo,
+        identity: toScrapeIdentity(fileId, fileInfo, options),
+        signalService: options.signalService ?? this.deps.signalService,
+      };
+    });
     try {
       throwIfAborted(signal);
       const inspected = [];
@@ -262,7 +258,7 @@ export class FileScraper {
           throw error;
         });
         if (!facts.isFile()) throw new Error("Scrape source is not a file");
-        const resolved = await resolveFileInfoWithSubtitles(parsedFileInfo.filePath, { parsedFileInfo, inventory });
+        const resolved = await resolveFileInfoWithSubtitles(parsedFileInfo, inventory);
         member.fileInfo = resolved.fileInfo;
         member.identity = toScrapeIdentity(member.identity.fileId, resolved.fileInfo, options);
         let localState = options.localState;

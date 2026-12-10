@@ -33,9 +33,9 @@ const UMR_PATTERN = new RegExp(
 const RESOLUTION_PATTERNS = [/\b8K\b/iu, /\b4K\b/iu, /\b\d{3,4}P\b/iu];
 const PART_PATTERN = /([-_.\s](?:CD|PART|EP)[-_\s]?(\d{1,2}))(?=$|[-_.\s])/giu;
 const FC2_JP_PART_PATTERN = /([-_.\s](前番|前編|後番|後編))(?=$|[-_.\s])/gu;
-const FC2_CIRCLED_PART_DIGITS = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"] as const;
-const FC2_RAW_NUMBER_WITH_CIRCLED_SUFFIX_PATTERN = new RegExp(
-  String.raw`(FC2(?:[-_.\s]?PPV)?[-_.\s]?\d{5,})([-_.\s](?:.+?[-_.\s])?([①②③④⑤⑥⑦⑧⑨]))(?:${FILENAME_DELIMITER_SOURCE}(?:${joinRegexAlternation(["U", ...CHINESE_SUBTITLE_FILENAME_TOKEN_HINTS, ...CHINESE_SUBTITLE_STRONG_HINTS])}))*$`,
+const FC2_CIRCLED_PART_DIGITS = "①②③④⑤⑥⑦⑧⑨";
+const FC2_CIRCLED_PART_PATTERN = new RegExp(
+  String.raw`FC2(?:[-_.\s]?PPV)?[-_.\s]?\d{5,}([-_.\s](?:.+?[-_.\s])?([${FC2_CIRCLED_PART_DIGITS}]))(?:${FILENAME_DELIMITER_SOURCE}(?:U|${SUBTITLE_TOKEN_SOURCE}))*$`,
   "iu",
 );
 const TRAILING_SUBTITLE_PATTERN = new RegExp(`${FILENAME_DELIMITER_SOURCE}(?:${SUBTITLE_TOKEN_SOURCE})$`, "iu");
@@ -45,8 +45,6 @@ const TRAILING_UNCENSORED_PATTERN = /[-_.\s]U$/iu;
 const TRAILING_PART_PATTERN = /[-_.\s](?:CD|PART|EP)[-_\s]?\d{1,2}$/iu;
 const TRAILING_FC2_JP_PART_PATTERN = /[-_.\s](?:前番|前編|後番|後編)$/u;
 const TRAILING_BARE_PART_PATTERN = /[-_.\s][1-9]$/u;
-const TRAILING_ALPHA_PART_PATTERN = /[-_.\s][A-Z]$/iu;
-const TRAILING_FC2_CIRCLED_PART_SUFFIX_PATTERN = /[-_.\s](?:(?!FC2[-_.\s]?\d).+?[-_.\s])?[①②③④⑤⑥⑦⑧⑨]$/iu;
 
 const SHORT_TOKEN_PATTERNS = [
   "4K",
@@ -73,18 +71,18 @@ const COMMON_DOMAIN_PATTERN =
 
 const KIN8_TAG = /KIN8(?:TENGOKU)?[-_\s]?(?=\d)/giu;
 
-const stripTrailingTokens = (value: string, options: { stripBarePart: boolean }): string => {
+const stripTrailingTokens = (value: string): string => {
   let current = value;
 
   while (true) {
-    const next = current
+    const stripped = current
       .replace(TRAILING_SUBTITLE_PATTERN, "")
       .replace(TRAILING_ATTACHED_CHINESE_SUBTITLE_PATTERN, "")
       .replace(TRAILING_UMR_PATTERN, "")
       .replace(TRAILING_UNCENSORED_PATTERN, "")
       .replace(TRAILING_PART_PATTERN, "")
-      .replace(TRAILING_FC2_JP_PART_PATTERN, "");
-    const stripped = options.stripBarePart ? next.replace(TRAILING_BARE_PART_PATTERN, "") : next;
+      .replace(TRAILING_FC2_JP_PART_PATTERN, "")
+      .replace(TRAILING_BARE_PART_PATTERN, "");
 
     if (stripped === current) {
       return stripped;
@@ -94,7 +92,7 @@ const stripTrailingTokens = (value: string, options: { stripBarePart: boolean })
   }
 };
 
-const normalizeName = (rawName: string, escapeStrings: string[] = [], options: { stripBarePart: boolean }): string => {
+const normalizeName = (rawName: string, escapeStrings: string[]): string => {
   let normalized = rawName.normalize("NFC").toUpperCase();
 
   for (const token of escapeStrings) {
@@ -119,35 +117,11 @@ const normalizeName = (rawName: string, escapeStrings: string[] = [], options: {
     .replace(/[-[]\d{2}[-_.]\d{2}[-_.]\d{2}\]?/gu, "")
     .replace(/[-_.\s][A-Z0-9]\.$/gu, "");
 
-  normalized = stripTrailingTokens(normalized, options)
+  normalized = stripTrailingTokens(normalized)
     .replace(/[-_.\s]+/gu, "-")
     .replace(/^[-_.\s]+|[-_.\s]+$/gu, "");
 
   return normalized;
-};
-
-const normalizeRawName = (rawName: string, escapeStrings: string[] = []): string =>
-  normalizeName(rawName, escapeStrings, { stripBarePart: true });
-
-const normalizePartProbeName = (rawName: string, escapeStrings: string[] = []): string =>
-  normalizeName(rawName, escapeStrings, { stripBarePart: false });
-
-const findSuffixAfterNumber = (stem: string, number: string, escapeStrings: string[] = []): string | undefined => {
-  const normalizedProbe = normalizePartProbeName(stem, escapeStrings);
-  const normalizedNumber = number
-    .trim()
-    .toUpperCase()
-    .replace(/[_\s]+/gu, "-");
-  if (!normalizedNumber) {
-    return undefined;
-  }
-
-  const numberIndex = normalizedProbe.indexOf(normalizedNumber);
-  if (numberIndex < 0) {
-    return undefined;
-  }
-
-  return normalizedProbe.slice(numberIndex + normalizedNumber.length);
 };
 
 const normalizeNumber = (value: string): string => {
@@ -246,7 +220,7 @@ export const extractNumber = (fileName: string, escapeStrings: string[] = []): s
     return `${tagged.studio}-${tagged.label}`;
   }
 
-  const normalized = normalizeRawName(fileName, escapeStrings);
+  const normalized = normalizeName(fileName, escapeStrings);
   const rule = ORDERED_NUMBER_EXTRACTION_RULES.find(({ pattern }) => pattern.test(normalized));
   const match = rule ? normalized.match(rule.pattern) : null;
   // A name no rule matches has no number; returning the whole name would become a pseudo-number that queries every
@@ -312,104 +286,10 @@ const detectNamedPart = (stem: string, number: string): FileInfo["part"] | undef
   };
 };
 
-const detectCircledPart = (
-  stem: string,
-  number: string,
-  escapeStrings: string[] = [],
-): FileInfo["part"] | undefined => {
-  if (!number.toUpperCase().startsWith("FC2-")) {
-    return undefined;
-  }
-
-  const remainder = findSuffixAfterNumber(stem, number, escapeStrings);
-  if (!remainder) {
-    return undefined;
-  }
-
-  if (!TRAILING_FC2_CIRCLED_PART_SUFFIX_PATTERN.test(remainder)) {
-    return undefined;
-  }
-
-  const rawMatch = stem.match(FC2_RAW_NUMBER_WITH_CIRCLED_SUFFIX_PATTERN);
-  if (!rawMatch) {
-    return undefined;
-  }
-
-  const digit = rawMatch[3] as (typeof FC2_CIRCLED_PART_DIGITS)[number];
-  const partNumber = FC2_CIRCLED_PART_DIGITS.indexOf(digit) + 1;
-  if (partNumber <= 0) {
-    return undefined;
-  }
-
-  return {
-    number: partNumber,
-    suffix: rawMatch[2],
-  };
-};
-
-const TRAILING_RAW_BARE_PART_PATTERN = new RegExp(
-  String.raw`([-_.\s][1-9])(?:${FILENAME_DELIMITER_SOURCE}(?:${joinRegexAlternation(["U", ...CHINESE_SUBTITLE_FILENAME_TOKEN_HINTS, ...CHINESE_SUBTITLE_STRONG_HINTS])}))*$`,
-  "iu",
-);
-const TRAILING_RAW_ALPHA_PART_PATTERN = new RegExp(
-  String.raw`([-_.\s][A-Z])(?:${FILENAME_DELIMITER_SOURCE}(?:${joinRegexAlternation(["U", ...CHINESE_SUBTITLE_FILENAME_TOKEN_HINTS, ...CHINESE_SUBTITLE_STRONG_HINTS])}))*$`,
-  "iu",
-);
-
-const detectBareNumericPart = (
-  stem: string,
-  number: string,
-  escapeStrings: string[] = [],
-): FileInfo["part"] | undefined => {
-  const remainder = findSuffixAfterNumber(stem, number, escapeStrings);
-  if (!remainder) {
-    return undefined;
-  }
-
-  const remainderMatch = remainder.match(/^-([1-9])$/u);
-  if (!remainderMatch) {
-    return undefined;
-  }
-
-  const rawSuffixMatch = stem.match(TRAILING_RAW_BARE_PART_PATTERN);
-  if (!rawSuffixMatch) {
-    return undefined;
-  }
-
-  return {
-    number: Number.parseInt(remainderMatch[1], 10),
-    suffix: rawSuffixMatch[1],
-  };
-};
-
-const detectAlphabeticPart = (
-  stem: string,
-  number: string,
-  escapeStrings: string[] = [],
-): FileInfo["part"] | undefined => {
-  const remainder = findSuffixAfterNumber(stem, number, escapeStrings);
-  if (!remainder) {
-    return undefined;
-  }
-
-  if (!TRAILING_ALPHA_PART_PATTERN.test(remainder)) {
-    return undefined;
-  }
-
-  const remainderMatch = remainder.match(/^-([A-Z])$/u);
-  if (!remainderMatch) {
-    return undefined;
-  }
-
-  const rawSuffixMatch = stem.match(TRAILING_RAW_ALPHA_PART_PATTERN);
-  if (!rawSuffixMatch) {
-    return undefined;
-  }
-
-  return {
-    number: remainderMatch[1].charCodeAt(0) - "A".charCodeAt(0) + 1,
-    suffix: rawSuffixMatch[1],
-  };
+const detectCircledPart = (stem: string, number: string): FileInfo["part"] | undefined => {
+  if (!number.toUpperCase().startsWith("FC2-")) return undefined;
+  const match = stem.match(FC2_CIRCLED_PART_PATTERN);
+  return match ? { number: FC2_CIRCLED_PART_DIGITS.indexOf(match[2]) + 1, suffix: match[1] } : undefined;
 };
 
 /** Cuts whole delimited words, matched case-insensitively; delimiters typed around a word (`-LTX`) are not part of it. */
@@ -467,11 +347,7 @@ export const parseFileInfo = (filePath: string, rules: FilenameRules = {}): File
   const resolutionMatch = RESOLUTION_PATTERNS.map((pattern) => normalizedUpper.match(pattern)).find(Boolean);
   const tokens = rules.filenameIgnoreTokens ?? [];
   const number = mapped ? normalizeTypedNumber(mapped) : extractNumber(markerFreeStem, tokens);
-  const part =
-    detectNamedPart(markerFreeStem, number) ??
-    detectBareNumericPart(markerFreeStem, number, tokens) ??
-    detectAlphabeticPart(markerFreeStem, number, tokens) ??
-    detectCircledPart(markerFreeStem, number, tokens);
+  const part = detectNamedPart(markerFreeStem, number) ?? detectCircledPart(markerFreeStem, number);
 
   return {
     filePath,
@@ -485,6 +361,38 @@ export const parseFileInfo = (filePath: string, rules: FilenameRules = {}): File
     resolution: resolutionMatch?.[0],
     part,
   };
+};
+
+/**
+ * Adds the part a bare `-2` or `-B` stands for, given the names of all the movie's videos in the folder. Such a suffix
+ * may mean anything on its own, so it counts only when nothing else tells the names apart and they run from 1 or A
+ * without a gap.
+ */
+export const withPartFromRun = (
+  fileInfo: FileInfo,
+  movieFileNames: readonly string[],
+  rules: FilenameRules = {},
+): FileInfo => {
+  const position = movieFileNames.indexOf(fileInfo.fileName);
+  if (fileInfo.part || position < 0 || movieFileNames.length < 2) return fileInfo;
+
+  const names = movieFileNames.map((name) => name.toUpperCase().split(/[-_.\s]+/u));
+  const [first] = names;
+  const index = first.findIndex((word, at) => names.some((words) => words[at] !== word));
+  const sharedWords = (words: string[]) => words.toSpliced(index, 1).join(" ");
+  if (index < 1 || names.some((words) => sharedWords(words) !== sharedWords(first))) return fileInfo;
+
+  const suffixes = names.map((words) => words[index]);
+  const numbers = suffixes.every((suffix) => /^\d{1,2}$/u.test(suffix))
+    ? suffixes.map(Number)
+    : suffixes.map((suffix) => (/^[A-Z]$/u.test(suffix) ? suffix.charCodeAt(0) - "A".charCodeAt(0) + 1 : 0));
+  if (numbers.toSorted((left, right) => left - right).some((number, at) => number !== at + 1)) return fileInfo;
+
+  // `-C` marks Chinese subtitles in any other name, but is only the third part here.
+  const words = fileInfo.fileName.split(/([-_.\s]+)/u);
+  const suffix = words.splice(index * 2 - 1, 2).join("");
+  const { isSubtitled, subtitleTag } = parseFileInfo(`${words.join("")}${fileInfo.extension}`, rules);
+  return { ...fileInfo, isSubtitled, subtitleTag, part: { number: numbers[position], suffix } };
 };
 
 const relativeRetryDirectory = (item: { rootId: string; relativePath: string }): string => {

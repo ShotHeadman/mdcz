@@ -3,6 +3,7 @@ import {
   expandScrapeRetryItems,
   extractNumber,
   parseFileInfo,
+  withPartFromRun,
 } from "@mdcz/runtime/scrape/utils/number";
 import { describe, expect, it } from "vitest";
 
@@ -147,8 +148,8 @@ describe("parseFileInfo", () => {
     const cases = [
       { name: "ABC-123-ltx.mp4", expected: { number: "ABC-123", isSubtitled: false, filenameUncensoredChoice: "umr" } },
       {
-        name: "ABC-123-A-Restored.mp4",
-        expected: { number: "ABC-123", filenameUncensoredChoice: "umr", part: { number: 1, suffix: "-A" } },
+        name: "ABC-123-CD1-Restored.mp4",
+        expected: { number: "ABC-123", filenameUncensoredChoice: "umr", part: { number: 1, suffix: "-CD1" } },
       },
       { name: "ABC-123.sub.mp4", expected: { number: "ABC-123", subtitleTag: "中文字幕" } },
       { name: "ABC-123-流出.mp4", expected: { isUncensored: true, filenameUncensoredChoice: "leak" } },
@@ -162,142 +163,19 @@ describe("parseFileInfo", () => {
     }
   });
 
-  it("parses multipart suffixes and preserves their raw text", () => {
-    expect(parseFileInfo("/tmp/kin8tengoku-4278-2.mp4")).toMatchObject({ number: "KIN8-4278", part: { number: 2 } });
-    expect(parseFileInfo("/tmp/1PON-100524_001-2.mp4")).toMatchObject({
-      number: "1PON-100524_001",
-      part: { number: 2, suffix: "-2" },
-    });
-    expect(parseFileInfo("/tmp/ABC-123-C-CD1.mkv")).toMatchObject({
-      number: "ABC-123",
-      isSubtitled: true,
-      subtitleTag: "中文字幕",
-      part: {
-        number: 1,
-        suffix: "-CD1",
-      },
-    });
-
-    expect(parseFileInfo("/tmp/FC2-123456-1.mp4")).toMatchObject({
-      number: "FC2-123456",
-      part: {
-        number: 1,
-        suffix: "-1",
-      },
-    });
-
-    expect(parseFileInfo("/tmp/FC2-123456-1080p-1.mp4")).toMatchObject({
-      number: "FC2-123456",
-      part: {
-        number: 1,
-        suffix: "-1",
-      },
-      resolution: "1080P",
-    });
-
-    expect(parseFileInfo("/tmp/FC2-123456-前番.mp4")).toMatchObject({
-      number: "FC2-123456",
-      part: {
-        number: 1,
-        suffix: "-前番",
-      },
-    });
-
-    expect(parseFileInfo("/tmp/ABC-123-PART1.MP4")).toMatchObject({
-      extension: ".MP4",
-      part: {
-        number: 1,
-        suffix: "-PART1",
-      },
-    });
-
-    expect(parseFileInfo("/tmp/FC2-123456-1-中文字幕.mp4")).toMatchObject({
-      number: "FC2-123456",
-      isSubtitled: true,
-      subtitleTag: "中文字幕",
-      part: {
-        number: 1,
-        suffix: "-1",
-      },
-    });
-
-    expect(parseFileInfo("/tmp/FC2-123456-4-中文字幕.mp4")).toMatchObject({
-      number: "FC2-123456",
-      isSubtitled: true,
-      subtitleTag: "中文字幕",
-      part: {
-        number: 4,
-        suffix: "-4",
-      },
-    });
-
-    expect(parseFileInfo("/tmp/IDBD-905-4.mkv")).toMatchObject({
-      number: "IDBD-905",
-      part: {
-        number: 4,
-        suffix: "-4",
-      },
-    });
-
-    expect(parseFileInfo("/tmp/IDBD-905-A.mkv")).toMatchObject({
-      number: "IDBD-905",
-      part: {
-        number: 1,
-        suffix: "-A",
-      },
-    });
-
-    expect(parseFileInfo("/tmp/IDBD-905-D-中文字幕.mkv")).toMatchObject({
-      number: "IDBD-905",
-      isSubtitled: true,
-      subtitleTag: "中文字幕",
-      part: {
-        number: 4,
-        suffix: "-D",
-      },
-    });
-
-    expect(parseFileInfo("/tmp/IDBD-905-H.mkv")).toMatchObject({
-      number: "IDBD-905",
-      part: {
-        number: 8,
-        suffix: "-H",
-      },
-    });
-
-    expect(parseFileInfo("/tmp/IDBD-905-Z.mkv")).toMatchObject({
-      number: "IDBD-905",
-      part: {
-        number: 26,
-        suffix: "-Z",
-      },
-    });
-
-    expect(parseFileInfo("/tmp/FC2-123456-縦ver ①.mp4")).toMatchObject({
-      number: "FC2-123456",
-      part: {
-        number: 1,
-        suffix: "-縦ver ①",
-      },
-    });
-
-    expect(parseFileInfo("/tmp/FC2-123456-視角 ②.mp4")).toMatchObject({
-      number: "FC2-123456",
-      part: {
-        number: 2,
-        suffix: "-視角 ②",
-      },
-    });
-
-    expect(parseFileInfo("/tmp/FC2-123456-③-中文字幕.mp4")).toMatchObject({
-      number: "FC2-123456",
-      isSubtitled: true,
-      subtitleTag: "中文字幕",
-      part: {
-        number: 3,
-        suffix: "-③",
-      },
-    });
+  it("parses marked parts with their raw text and retries all parts of a movie together", () => {
+    const subtitled = { isSubtitled: true, subtitleTag: "中文字幕" };
+    for (const [name, expected] of [
+      ["ABC-123-C-CD1.mkv", { number: "ABC-123", ...subtitled, part: { number: 1, suffix: "-CD1" } }],
+      ["ABC-123-PART1.MP4", { extension: ".MP4", part: { number: 1, suffix: "-PART1" } }],
+      ["FC2-123456-前番.mp4", { number: "FC2-123456", part: { number: 1, suffix: "-前番" } }],
+      ["FC2-123456-縦ver ①.mp4", { number: "FC2-123456", part: { number: 1, suffix: "-縦ver ①" } }],
+      ["FC2-123456-③-中文字幕.mp4", { number: "FC2-123456", ...subtitled, part: { number: 3, suffix: "-③" } }],
+      ["FC2-123456-标题①.mp4", { number: "FC2-123456", part: undefined }],
+      ["ABC-123-2.mp4", { number: "ABC-123", part: undefined }],
+    ] as const) {
+      expect(parseFileInfo(`/tmp/${name}`), name).toMatchObject(expected);
+    }
 
     expect(
       expandScrapeRetryItems(
@@ -425,53 +303,71 @@ describe("parseFileInfo", () => {
     }
   });
 
-  it("does not misread numeric identifiers as bare multipart suffixes", () => {
-    expect(parseFileInfo("/tmp/MFC-2001.mp4")).toMatchObject({
-      number: "MFC-2001",
-      part: undefined,
-    });
+  it("reads a bare number or letter as a part only where the folder holds the movie's whole run", () => {
+    const partsOf = (names: string[]) => {
+      const files = names.map((name) => parseFileInfo(`/tmp/${name}`));
+      expect(new Set(files.map((file) => file.number)).size, names.join()).toBe(1);
+      return files.map((file) =>
+        withPartFromRun(
+          file,
+          files.map((video) => video.fileName),
+        ),
+      );
+    };
 
-    expect(parseFileInfo("/tmp/AFC-2001.mp4")).toMatchObject({
-      number: "AFC-2001",
-      part: undefined,
-    });
+    const tenSuffixes = Array.from({ length: 10 }, (_, index) => `-${index + 1}`);
+    for (const [names, suffixes] of [
+      [
+        ["ABC-123_2.mkv", "ABC-123-1.mp4"],
+        ["_2", "-1"],
+      ],
+      [
+        ["SNOS123-1.mp4", "SNOS123-2.mp4"],
+        ["-1", "-2"],
+      ],
+      [
+        ["1pondo-100524_001-1.mp4", "1pondo-100524_001-2.mp4"],
+        ["-1", "-2"],
+      ],
+      [
+        ["FC2-123456-1-中文字幕.mp4", "FC2-123456-2-中文字幕.mp4"],
+        ["-1", "-2"],
+      ],
+      [
+        ["FC2-123456-1080p-1.mp4", "FC2-123456-1080p-2.mp4"],
+        ["-1", "-2"],
+      ],
+      [tenSuffixes.map((suffix) => `IDBD-905${suffix}.mp4`), tenSuffixes],
+    ]) {
+      expect(
+        partsOf(names).map((file) => file.part),
+        names.join(),
+      ).toEqual(suffixes.map((suffix) => ({ number: Number(suffix.slice(1)), suffix })));
+    }
+    expect(partsOf(["ABC-123-A.mp4", "ABC-123-b.mp4", "ABC-123-C.mp4"])).toMatchObject([
+      { isSubtitled: false, part: { number: 1, suffix: "-A" } },
+      { isSubtitled: false, part: { number: 2, suffix: "-b" } },
+      { isSubtitled: false, subtitleTag: undefined, part: { number: 3, suffix: "-C" } },
+    ]);
 
-    expect(parseFileInfo("/tmp/123-456.mp4")).toMatchObject({
-      number: "123-456",
-      part: undefined,
-    });
-
-    expect(parseFileInfo("/tmp/FC2-123456-10.mp4")).toMatchObject({
-      number: "FC2-123456",
-      part: undefined,
-    });
-
-    expect(parseFileInfo("/tmp/IDBD-905-12.mkv")).toMatchObject({
-      number: "IDBD-905",
-      part: undefined,
-    });
-
-    expect(parseFileInfo("/tmp/ABP-123A.mp4")).toMatchObject({
-      number: "ABP-123A",
-      part: undefined,
-    });
-
-    expect(parseFileInfo("/tmp/IDBD-905-E.mp4")).toMatchObject({
-      number: "IDBD-905",
-      part: {
-        number: 5,
-        suffix: "-E",
-      },
-    });
-
-    expect(parseFileInfo("/tmp/FC2-123456-标题①.mp4")).toMatchObject({
-      number: "FC2-123456",
-      part: undefined,
-    });
-
-    expect(parseFileInfo("/tmp/H0930-gol205.mp4")).toMatchObject({
-      number: "H0930-GOL205",
-      part: undefined,
+    for (const names of [
+      ["ABC-123-1.mp4"],
+      ["ABC-123-2.mp4", "ABC-123-2.mkv"],
+      ["ABC-123.mp4", "ABC-123-2.mp4"],
+      ["ABC-123-1.mp4", "ABC-123-3.mp4"],
+      ["ABC-123-1.mp4", "ABC-123-B.mp4"],
+      ["ABC-123-A.mp4", "ABC-123-C.mp4"],
+      ["ABC-123-1.mp4", "ABC-123-2.mp4", "ABC-123-4K.mp4"],
+      ["ABC-123-1080p-1.mp4", "ABC-123-4K-2.mp4"],
+    ]) {
+      expect(
+        partsOf(names).map((file) => file.part),
+        names.join(),
+      ).toEqual(names.map(() => undefined));
+    }
+    expect(partsOf(["ABC-123-A.mp4", "ABC-123-C.mp4"])[1]).toMatchObject({
+      isSubtitled: true,
+      subtitleTag: "中文字幕",
     });
   });
 });

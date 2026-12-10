@@ -346,7 +346,7 @@ describe("buildServer scrape integration", () => {
       ["ABC-123.mp4", "height=800"],
       ["ABC-123-4K.mp4", "height=2160"],
       ["DEF-456.mp4", "copy"],
-      ["DEF-456.mkv", "copy"],
+      ["DEF-456-2.mp4", "copy"],
       ["XYZ-999.mp4", "other"],
     ])
       await writeFile(join(root, name), content);
@@ -399,7 +399,7 @@ describe("buildServer scrape integration", () => {
     }));
     const { repositories } = await services.persistence.getState();
 
-    const first = await scrape(["ABC-123.mp4", "ABC-123-4K.mp4", "DEF-456.mp4", "DEF-456.mkv"], "failed");
+    const first = await scrape(["ABC-123.mp4", "ABC-123-4K.mp4", "DEF-456.mp4", "DEF-456-2.mp4"], "failed");
     await writeFile(join(root, "ABC-123-1080P.mp4"), "hd");
     await scrape(["ABC-123-1080P.mp4"]);
     await scrape([published[0].ref]);
@@ -408,7 +408,7 @@ describe("buildServer scrape integration", () => {
 
     for (const item of first.items.filter((item) => item.relativePath.startsWith("DEF-456")))
       expect(item.error).toContain(
-        "Versions of DEF-456 would share the name DEF-456: DEF-456.mp4 (4 B, resolution unknown), DEF-456.mkv (4 B, resolution unknown).",
+        "Versions of DEF-456 would share the name DEF-456: DEF-456.mp4 (4 B, resolution unknown), DEF-456-2.mp4 (4 B, resolution unknown).",
       );
     expect(other.items[0]?.error).toContain("add {number} to the library's folder template");
     // A template that already has {number} can't be fixed by adding it.
@@ -421,7 +421,7 @@ describe("buildServer scrape integration", () => {
         library: repositories.library,
       }),
     ).rejects.toThrow("remove one of the two from the library");
-    for (const name of ["XYZ-999.mp4", "DEF-456.mp4", "DEF-456.mkv"])
+    for (const name of ["XYZ-999.mp4", "DEF-456.mp4", "DEF-456-2.mp4"])
       await expect(stat(join(root, name))).resolves.toBeDefined();
     // 重新合并 rewrites the movie's NFO and records without placing its links again.
     repositories.siteResults.record("ABC-123", [

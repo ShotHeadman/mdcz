@@ -87,7 +87,7 @@ const inspectMember = async (
   const filePath = resolveRootRelativePath(root, ref.relativePath);
   const entryPath = await inventory.entryPath(filePath);
   const entryIdentity = filesystemPathKey(entryPath);
-  const parsed = parseFileInfo(filePath, configuration.scrape);
+  const parsed = await inventory.fileInfo(filePath, configuration.scrape);
   const fileInfo = ref.number ? { ...parsed, number: normalizeTypedNumber(ref.number) } : parsed;
   const member: MovieMember = {
     source: { rootId: ref.rootId, relativePath: ref.relativePath },

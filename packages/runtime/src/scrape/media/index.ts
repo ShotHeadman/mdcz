@@ -1,6 +1,5 @@
 export {
   type FileInfoWithSubtitles,
-  type ResolveFileInfoWithSubtitlesOptions,
   resolveFileInfoWithSubtitles,
 } from "./fileInfoWithSubtitles";
 export {

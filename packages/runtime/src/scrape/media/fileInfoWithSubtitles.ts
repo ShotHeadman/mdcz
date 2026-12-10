@@ -1,6 +1,5 @@
 import type { FileInfo } from "@mdcz/shared/types";
 import type { DirectoryInventory } from "../DirectoryInventory";
-import { parseFileInfo } from "../utils/number";
 import { preferSubtitleTag } from "../utils/subtitles";
 import {
   findSubtitleSidecars,
@@ -13,18 +12,11 @@ export interface FileInfoWithSubtitles {
   subtitleSidecars: SubtitleSidecarMatch[];
 }
 
-export interface ResolveFileInfoWithSubtitlesOptions {
-  parsedFileInfo?: FileInfo;
-  subtitleSidecars?: SubtitleSidecarMatch[];
-  inventory?: DirectoryInventory;
-}
-
 export const resolveFileInfoWithSubtitles = async (
-  filePath: string,
-  options: ResolveFileInfoWithSubtitlesOptions = {},
+  parsedFileInfo: FileInfo,
+  inventory: DirectoryInventory,
 ): Promise<FileInfoWithSubtitles> => {
-  const parsedFileInfo = options.parsedFileInfo ?? parseFileInfo(filePath);
-  const subtitleSidecars = options.subtitleSidecars ?? (await findSubtitleSidecars(filePath, options.inventory));
+  const subtitleSidecars = await findSubtitleSidecars(parsedFileInfo.filePath, inventory);
   const subtitleTag = preferSubtitleTag(
     parsedFileInfo.subtitleTag,
     getPreferredSubtitleTagFromSidecars(subtitleSidecars),

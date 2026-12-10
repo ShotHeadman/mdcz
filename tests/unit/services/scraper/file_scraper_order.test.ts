@@ -79,6 +79,7 @@ describe("FileScraper site aggregation", () => {
 
     const result = await prepareFile(scraper, filePath, undefined, undefined, {
       roots: [{ id: "test", hostPath: "/tmp" }],
+      configuration: config,
     });
     if (result.status === "prepared") throw new Error("Expected all configured crawlers to miss");
 
@@ -126,6 +127,7 @@ describe("FileScraper site aggregation", () => {
 
     const result = await prepareFile(scraper, filePath, undefined, undefined, {
       roots: [{ id: "test", hostPath: "/tmp" }],
+      configuration: config,
     });
 
     const parsed = mappings["ABC-99"] ?? "ABC-99";

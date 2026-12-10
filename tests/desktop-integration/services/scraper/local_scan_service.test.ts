@@ -189,10 +189,10 @@ describe("LocalScanService", () => {
     for (const linked of process.platform === "win32" ? [false] : [false, true]) {
       const movieDir = join(root, linked ? "linked" : "regular");
       await mkdir(movieDir);
-      const partPaths = [1, 2].map((part) => join(movieDir, `FC2-123456-cd${part}.mp4`));
+      const partPaths = [1, 2].map((part) => join(movieDir, `FC2-123456-${part}.mp4`));
       for (const partPath of partPaths) await writeFile(partPath, "video");
       await writeFile(join(movieDir, "FC2-123456-花絮.mp4"), "feature");
-      const nfoPaths = ["FC2-123456.nfo", "FC2-123456-cd1.nfo", "movie.nfo", "external.NFO"].map((name) =>
+      const nfoPaths = ["FC2-123456.nfo", "FC2-123456-1.nfo", "movie.nfo", "external.NFO"].map((name) =>
         join(movieDir, name),
       );
       for (const nfoPath of nfoPaths) {

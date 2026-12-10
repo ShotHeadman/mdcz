@@ -916,7 +916,6 @@ export class ScrapeRunner {
           group.members.map((member) => {
             const uncensoredChoice = member.uncensoredChoice;
             return {
-              filePath: member.sourcePath,
               fileInfo: member.fileInfo,
               groupMovieId: group.movieId,
               groupFileId: member.fileId,

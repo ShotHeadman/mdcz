@@ -20,6 +20,7 @@ import {
   type TranslateService,
 } from "@mdcz/runtime/scrape";
 import { DirectoryInventory } from "@mdcz/runtime/scrape/DirectoryInventory";
+import { parseFileInfo } from "@mdcz/runtime/scrape/utils/number";
 import { configurationSchema, defaultConfiguration } from "@mdcz/shared/config";
 import { Website } from "@mdcz/shared/enums";
 import { buildFileId } from "@mdcz/shared/mediaIdentity";
@@ -275,7 +276,7 @@ describe("FileScraper movie groups", () => {
       }),
     });
     const inputs = paths.map((filePath, index) => ({
-      filePath,
+      fileInfo: parseFileInfo(filePath),
       progress: { fileIndex: index + 1, totalFiles: paths.length },
       options: {
         roots: [context.mediaRoot],
@@ -323,11 +324,11 @@ describe("FileScraper movie groups", () => {
   it("propagates shared aggregation failures to each multipart result", async () => {
     const aggregate = vi.fn().mockRejectedValue(new Error("aggregate failed"));
     const { scraper } = createScraper(aggregate);
-    const [part1Path, part2Path] = await createTempFiles("FC2-123456-1.mp4", "FC2-123456-2.mp4");
+    const [part1Path, part2Path] = await createTempFiles("FC2-123456-CD1.mp4", "FC2-123456-CD2.mp4");
 
     const preparation = await scraper.prepareGroup(
       [part1Path, part2Path].map((filePath) => ({
-        filePath,
+        fileInfo: parseFileInfo(filePath),
         options: {
           roots: [
             { id: "test-root", hostPath: tmpdir() },
@@ -366,7 +367,7 @@ describe("FileScraper movie groups", () => {
     const context = await createPublicationContext(root, names);
     const { scraper } = createScraper(aggregate, { plan });
     const inputs = paths.map((filePath, index) => ({
-      filePath,
+      fileInfo: parseFileInfo(filePath),
       progress: { fileIndex: index + 1, totalFiles: paths.length },
       options: {
         roots: [context.mediaRoot],

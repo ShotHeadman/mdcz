@@ -10,7 +10,7 @@ import { DirectoryInventory } from "../scrape/DirectoryInventory";
 import { newestNfosFirst, preferredLocalNfoBaseNames, selectLocalNfoNames } from "../scrape/selectLocalNfo";
 import { throwIfAborted } from "../scrape/utils/abort";
 import { DEFAULT_VIDEO_EXTENSIONS, listVideoFiles } from "../scrape/utils/filesystem";
-import { type FilenameRules, parseFileInfo } from "../scrape/utils/number";
+import type { FilenameRules } from "../scrape/utils/number";
 import { runtimeLoggerService } from "../shared";
 import { resolveLocalAssetReference, uniqueDefinedPaths } from "./localAssetReferences";
 
@@ -270,11 +270,8 @@ export class LocalScanService {
   ): Promise<LocalScanEntry> {
     metadata ??= this.registeredOutputs ? { registeredOutputs: await this.registeredOutputs([videoPath]) } : undefined;
     throwIfAborted(signal);
-    const rules = metadata?.filenameRules;
-    const { fileInfo } = await resolveFileInfoWithSubtitles(videoPath, {
-      inventory,
-      parsedFileInfo: rules && parseFileInfo(videoPath, rules),
-    });
+    const rules = metadata?.filenameRules ?? {};
+    const { fileInfo } = await resolveFileInfoWithSubtitles(await inventory.fileInfo(videoPath, rules), inventory);
     const dir = dirname(videoPath);
 
     const registered = metadata?.registeredOutputs?.get(videoPath);
@@ -283,7 +280,7 @@ export class LocalScanService {
     // Registered NFOs may have been deleted since; the files on disk decide, then name preference.
     let nfoPaths = await newestNfosFirst(registeredNfos, (path) => inventory.stats(path));
     if (!nfoPaths.length && (registeredNfos.length || !registered))
-      nfoPaths = await this.findNfos(metadataDir, fileInfo, inventory, rules ?? {}, signal);
+      nfoPaths = await this.findNfos(metadataDir, fileInfo, inventory, rules, signal);
     const nfoPath = nfoPaths[0];
     let crawlerData: CrawlerData | undefined;
     let nfoLocalState: LocalScanEntry["nfoLocalState"];
@@ -319,7 +316,7 @@ export class LocalScanService {
             crawlerData,
             sceneImagesFolder,
             inventory,
-            filenameRules: rules ?? {},
+            filenameRules: rules,
             signal,
           }));
     for (const path of [
