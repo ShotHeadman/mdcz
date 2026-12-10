@@ -49,6 +49,14 @@ it("applies one field operation without losing list order or actor profiles", ()
       changes: { actors: ["ai", "Actor B"], actor_profiles: [{ ...profiles[0], name: "ai" }, profiles[1]] },
     },
     { edit: { field: "actors", operation: "remove", value: "A-I" }, changes: null },
+    { edit: { field: "studio", operation: "map", from: ["old  STUDIO"], to: "S1" }, changes: { studio: "S1" } },
+    { edit: { field: "publisher", operation: "map", from: ["Old studio"], to: "S1" }, changes: null },
+    { edit: { field: "genres", operation: "map", from: ["hd", "Drama"], to: "HD" }, changes: { genres: ["HD"] } },
+    { edit: { field: "genres", operation: "map", from: ["SD"], to: "HD" }, changes: null },
+    {
+      edit: { field: "actors", operation: "map", from: ["Actor B"], to: "AI" },
+      changes: { actors: ["AI"], actor_profiles: [{ ...profiles[0], name: "AI", aliases: ["Alias", "B", "Actor B"] }] },
+    },
   ];
   for (const { edit, changes } of cases) {
     const original = structuredClone(data);

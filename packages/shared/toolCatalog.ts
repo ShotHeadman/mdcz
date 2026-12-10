@@ -4,7 +4,8 @@ export type ToolId =
   | "amazon-poster"
   | "media-library-tools"
   | "symlink-manager"
-  | "batch-nfo-translator";
+  | "batch-nfo-translator"
+  | "name-mappings";
 
 export type ToolOverviewLayout = "featuredThird" | "standardHalf" | "compactHalf" | "compactFull";
 
@@ -12,7 +13,7 @@ export type ToolOverviewLayout = "featuredThird" | "standardHalf" | "compactHalf
 export interface ToolDefinition {
   id: ToolId;
   overviewLayout: ToolOverviewLayout;
-  overviewIcon: "file" | "bug" | "amazon" | "folder" | "link" | "translate" | "search";
+  overviewIcon: "file" | "bug" | "amazon" | "folder" | "link" | "translate" | "search" | "merge";
 }
 
 export const TOOL_DEFINITIONS: ToolDefinition[] = [
@@ -21,5 +22,6 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
   { id: "amazon-poster", overviewLayout: "featuredThird", overviewIcon: "amazon" },
   { id: "media-library-tools", overviewLayout: "standardHalf", overviewIcon: "folder" },
   { id: "symlink-manager", overviewLayout: "standardHalf", overviewIcon: "link" },
-  { id: "batch-nfo-translator", overviewLayout: "compactFull", overviewIcon: "translate" },
+  { id: "batch-nfo-translator", overviewLayout: "compactHalf", overviewIcon: "translate" },
+  { id: "name-mappings", overviewLayout: "compactHalf", overviewIcon: "merge" },
 ];

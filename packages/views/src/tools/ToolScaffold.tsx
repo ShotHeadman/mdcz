@@ -1,6 +1,17 @@
 import type { ToolDefinition } from "@mdcz/shared/toolCatalog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Label } from "@mdcz/ui";
-import { Bug, FileSearch, FileText, FolderOpen, Languages, Link2, Search, ShoppingCart, UserCheck } from "lucide-react";
+import {
+  Bug,
+  Combine,
+  FileSearch,
+  FileText,
+  FolderOpen,
+  Languages,
+  Link2,
+  Search,
+  ShoppingCart,
+  UserCheck,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useT } from "../i18n";
 
@@ -13,6 +24,7 @@ export const ToolCardIcon = ({ icon }: { icon: ToolDefinition["overviewIcon"] })
   if (icon === "link") return <Link2 className={iconClassName} strokeWidth={1.8} />;
   if (icon === "translate") return <Languages className={iconClassName} strokeWidth={1.8} />;
   if (icon === "search") return <Search className={iconClassName} strokeWidth={1.8} />;
+  if (icon === "merge") return <Combine className={iconClassName} strokeWidth={1.8} />;
 
   return (
     <span className="relative text-[2.2rem] font-semibold leading-none lowercase tracking-tight">
@@ -31,6 +43,7 @@ const ToolDetailIcon = ({ toolId }: { toolId: ToolDefinition["id"] }) => {
   if (toolId === "media-library-tools") return <UserCheck className={iconClassName} />;
   if (toolId === "symlink-manager") return <Link2 className={iconClassName} />;
   if (toolId === "batch-nfo-translator") return <FileSearch className={iconClassName} />;
+  if (toolId === "name-mappings") return <Combine className={iconClassName} />;
   return <Search className={iconClassName} />;
 };
 

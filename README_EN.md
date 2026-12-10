@@ -39,7 +39,7 @@ Designed to work seamlessly alongside Emby, Jellyfin, and local media libraries,
 
 - **Multi-Provider Scraping** — Aggregated scraping support for DMM, FC2, AVBase, AVWikiDB, JavBus, JavDB, MGStage, Prestige, and more
 - **Dual Form Factors** — Cross-platform desktop application and lightweight Docker self-hosted WebUI
-- **Actor Alias Normalization** — Merge disparate naming variants from different sources into unified canonical actor names
+- **Name Mappings** — Unify variant names for actors, genres, studios, publishers, directors, and series, with online lookup for actor stage names
 - **Emby / Jellyfin Integration** — Automated actor headshot synchronization, standardized NFO generation, and backdrop fetching
 - **Media Format Support** — Robust handling of multipart videos (CD1/CD2/Part), STRM streaming files, and sidecar subtitles
 - **Batch Workbench** — Visual task queue management with pre-execution diff preview

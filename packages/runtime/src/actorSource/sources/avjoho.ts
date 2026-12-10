@@ -9,7 +9,7 @@ import {
   parseActorMetricCm,
   toErrorMessage,
 } from "@mdcz/runtime/shared";
-import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorAliases";
+import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorNames";
 import type { Configuration } from "@mdcz/shared/config";
 import { load } from "cheerio";
 import { mergeActorSourceHints } from "../sourceHints";
@@ -29,10 +29,11 @@ export interface AvjohoActorSourceDependencies {
   baseUrl?: string;
 }
 
+// A title reads "北川美玖（きたがわみく）": the name, then its reading.
 interface ParsedActorTitle {
   displayName: string;
   primaryName: string;
-  aliases: string[];
+  reading?: string;
 }
 
 interface HtmlLoadResult {
@@ -57,19 +58,13 @@ const parseActorTitle = (value: string): ParsedActorTitle => {
   const displayName = normalizeText(value);
   const matched = displayName.match(/^(.*?)[(（]([^()（）]+)[)）]$/u);
   if (!matched) {
-    return {
-      displayName,
-      primaryName: displayName,
-      aliases: [],
-    };
+    return { displayName, primaryName: displayName };
   }
 
-  const primaryName = normalizeText(matched[1]);
-  const alias = normalizeText(matched[2]);
   return {
     displayName,
-    primaryName: primaryName || displayName,
-    aliases: alias ? [alias] : [],
+    primaryName: normalizeText(matched[1]) || displayName,
+    reading: normalizeText(matched[2]) || undefined,
   };
 };
 
@@ -262,8 +257,8 @@ const matchesSearchCandidate = (candidate: ParsedActorTitle, queryName: string):
     return false;
   }
 
-  return [candidate.displayName, candidate.primaryName, ...candidate.aliases].some(
-    (value) => normalizeActorName(value) === normalizedQuery,
+  return [candidate.displayName, candidate.primaryName, candidate.reading].some(
+    (value) => value && normalizeActorName(value) === normalizedQuery,
   );
 };
 
@@ -312,15 +307,12 @@ const parseDetailProfile = (baseUrl: string, html: string) => {
   const fields = readProfileFields(html);
   const field = (label: string) => fields.get(label)?.join(" ");
   const aliases = toUniqueActorNames(
-    [
-      ...parsedTitle.aliases,
-      ...(fields.get("別名") ?? []).flatMap((line) =>
-        line
-          .replace(/※.*$/u, "")
-          .replace(/[（(][^）)]*[）)]/gu, "")
-          .split(/[、,/／]/u),
-      ),
-    ],
+    (fields.get("別名") ?? []).flatMap((line) =>
+      line
+        .replace(/※.*$/u, "")
+        .replace(/[（(][^）)]*[）)]/gu, "")
+        .split(/[、,/／]/u),
+    ),
     normalizeText,
   );
   const measurements = parseActorMeasurements(field("スリーサイズ"));

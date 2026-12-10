@@ -47,4 +47,11 @@ export const toolCatalog: Record<ToolId, ToolText> = {
     detailDescription:
       "Scan NFO files in the library, translate titles and plots with the current LLM settings and write them back.",
   },
+  "name-mappings": {
+    title: "Name mappings",
+    description: "Unify inconsistent actor, genre, studio, and series names across sites and translations.",
+    detailTitle: "Name mappings",
+    detailDescription:
+      "Merge variant names from your library into one preferred name. Future scrapes and maintenance will use it automatically, and you can update existing movies right away.",
+  },
 };

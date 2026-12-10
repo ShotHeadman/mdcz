@@ -12,6 +12,7 @@ import type {
   MediaLibraryUpdateInput,
 } from "./mediaLibrary";
 import type { RootFileRef } from "./mediaRef";
+import type { NameMappingApplyInput, NameMappingSourcesResponse, StageNamesResponse } from "./nameMappings";
 import type {
   PendingConfirmUncensoredInput,
   PendingDetailResponse,
@@ -245,6 +246,14 @@ export interface ServerApiContract {
   };
   persistence: {
     status(): Promise<PersistenceStatusDto>;
+  };
+  nameMappings: {
+    sources(): Promise<NameMappingSourcesResponse>;
+    stageNames(): Promise<StageNamesResponse>;
+    /** Starts checking, online, the stage names of the library's actors not checked recently. */
+    checkStageNames(): Promise<StageNamesResponse>;
+    cancelStageNameCheck(): Promise<StageNamesResponse>;
+    applyToLibrary(input: NameMappingApplyInput): Promise<LibraryEditJobDto | null>;
   };
   tools: {
     catalog(): Promise<ToolCatalogResponse>;

@@ -1,3 +1,4 @@
+import { createNameResolver, type NameMapping } from "@mdcz/shared/nameMappings";
 import { detectLanguage } from "../../shared";
 import { throwIfAborted } from "../utils/abort";
 import { ensureTargetChinese, normalizeTermKey } from "./shared";
@@ -8,16 +9,23 @@ export class GenreTranslator {
 
   constructor(private readonly mappingStore?: TranslationMappingStore) {}
 
-  async resolve(terms: string[], target: LanguageTarget, signal?: AbortSignal) {
+  async resolve(terms: string[], target: LanguageTarget, userMappings: readonly NameMapping[], signal?: AbortSignal) {
     throwIfAborted(signal);
 
     const normalizedTerms = terms.map((term) => term.trim());
     const resolvedByKey = new Map<string, string>();
     const unresolvedByKey = new Map<string, string>();
+    const userMapping = createNameResolver(userMappings);
 
     for (const term of normalizedTerms) {
       if (!term) continue;
       const key = `${target}:${normalizeTermKey(term)}`;
+      // The user's own name is written as they typed it, past the table, the translator and the cache.
+      const own = userMapping(term);
+      if (own) {
+        resolvedByKey.set(key, own.name);
+        continue;
+      }
       const cached = this.cache.get(key);
       if (cached !== undefined) {
         resolvedByKey.set(key, cached);
@@ -26,7 +34,7 @@ export class GenreTranslator {
       if (unresolvedByKey.has(key)) continue;
 
       const mapped =
-        (await this.mappingStore?.findMappedGenreName(term, target)) ?? (detectLanguage(term) === "zh" ? term : null);
+        (await this.mappingStore?.findMappedGenreName(term)) ?? (detectLanguage(term) === "zh" ? term : null);
       if (mapped !== null) {
         const normalized = ensureTargetChinese(mapped.trim(), target);
         this.cache.set(key, normalized);

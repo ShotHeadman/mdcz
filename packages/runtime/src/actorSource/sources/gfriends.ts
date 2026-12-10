@@ -1,6 +1,6 @@
 import { isUnrecoverableNetworkError, type NetworkClient, runWithSharedNetworkData } from "@mdcz/runtime/network";
 import { CachedAsyncResolver, toErrorMessage } from "@mdcz/runtime/shared";
-import { normalizeActorName } from "@mdcz/shared/actorAliases";
+import { normalizeActorName } from "@mdcz/shared/actorNames";
 import type { Configuration } from "@mdcz/shared/config";
 import type { ActorLookupQuery, ActorSourceResult, BaseActorSource } from "../types";
 

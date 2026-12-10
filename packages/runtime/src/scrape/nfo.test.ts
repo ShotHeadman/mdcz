@@ -146,6 +146,9 @@ describe("NFO editor merge", () => {
       { field: "actors", operation: "remove", value: "AI" },
       { field: "actors", operation: "rename", from: "AI", to: "Renamed" },
       { field: "actors", operation: "rename", from: "AI", to: "ジューン・ラブジョイ" },
+      { field: "studio", operation: "map", from: ["Old studio"], to: "Mapped studio" },
+      { field: "genres", operation: "map", from: ["Drama"], to: "ドラマ" },
+      { field: "actors", operation: "map", from: ["A I", "Other"], to: "Renamed" },
     ];
     for (const edit of batchEdits) {
       const data = applyLibraryEdit(snapshot.crawlerData, edit);
@@ -169,9 +172,13 @@ describe("NFO editor merge", () => {
         delete baseline[field];
       }
       expect(remainder).toEqual(baseline);
+      // A mapping publishes what a scrape would write now; every other batch edit is someone's edit.
+      expect(Boolean(parseNfoSnapshot(merged).localState?.edits?.[editedElement as "actor" | "genre" | "studio"])).toBe(
+        edit.operation !== "map",
+      );
       if (edit.field !== "actors") continue;
       const actors = Array.isArray(movie.actor) ? movie.actor : [movie.actor];
-      if (edit.operation === "rename" && edit.to === "Renamed")
+      if ((edit.operation === "rename" || edit.operation === "map") && edit.to === "Renamed")
         expect(actors[0]).toEqual({ ...original.actor[0], name: "Renamed" });
       if (edit.operation === "rename" && edit.to === "ジューン・ラブジョイ")
         expect(actors).toEqual([original.actor[1]]);

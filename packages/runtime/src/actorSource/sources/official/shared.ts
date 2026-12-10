@@ -1,5 +1,5 @@
 import { normalizeText } from "@mdcz/runtime/shared";
-import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorAliases";
+import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorNames";
 import type { ActorProfile } from "@mdcz/shared/types";
 import { type CheerioAPI, load } from "cheerio";
 import type { ActorSourceHint } from "../../types";

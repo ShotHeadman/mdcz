@@ -6,6 +6,7 @@ import {
   AvjohoActorSource,
   GfriendsActorSource,
   LocalActorSource,
+  MinnanoActorSource,
   OfficialActorSource,
 } from "@mdcz/runtime/actorSource";
 import type { CookieResolver, NetworkClient } from "@mdcz/runtime/network";
@@ -31,5 +32,6 @@ export const createServerActorSourceProvider = (
       // Only desktop can pass Avjoho's browser check in a hidden window; elsewhere its session challenge path runs.
       new AvjohoActorSource({ networkClient, cookieResolver: avjohoCookieResolver }),
       new AvbaseActorSource({ networkClient }),
+      new MinnanoActorSource({ networkClient }),
     ]),
   });

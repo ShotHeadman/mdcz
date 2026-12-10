@@ -44,6 +44,7 @@ import type { MediaRootService } from "./mediaRootService";
 import type { ServerPersistenceService } from "./persistenceService";
 import { decorateTaskLog } from "./runtimeLogService";
 import { ServerNfoAdapter, ServerPosterCropAdapter } from "./scrapeAdapters";
+import type { StageNameChecker } from "./stageNameChecker";
 
 export interface ScrapeServiceResources {
   networkClient: NetworkClient;
@@ -52,6 +53,7 @@ export interface ScrapeServiceResources {
   actorImageService: ActorImageService;
   actorSourceProvider?: ActorSourceProvider;
   actorSync?: Pick<ActorSyncFollowUp, "collect" | "finish">;
+  stageNames?: Pick<StageNameChecker, "checkPublished">;
   mappingStore?: TranslationMappingStore;
   taskGate: LibraryTaskGate;
   aggregationService?: Pick<AggregationService, "aggregate">;
@@ -70,6 +72,7 @@ export class ScrapeService {
   private readonly actorImageService: ActorImageService;
   private readonly actorSourceProvider?: ActorSourceProvider;
   private readonly actorSync?: ScrapeServiceResources["actorSync"];
+  private readonly stageNames?: ScrapeServiceResources["stageNames"];
   private readonly mappingStore?: TranslationMappingStore;
   private readonly taskGate: LibraryTaskGate;
   private readonly aggregationService?: ScrapeServiceResources["aggregationService"];
@@ -95,6 +98,7 @@ export class ScrapeService {
     this.actorImageService = resources.actorImageService;
     this.actorSourceProvider = resources.actorSourceProvider;
     this.actorSync = resources.actorSync;
+    this.stageNames = resources.stageNames;
     this.mappingStore = resources.mappingStore;
     this.taskGate = resources.taskGate;
     this.aggregationService = resources.aggregationService;
@@ -138,6 +142,14 @@ export class ScrapeService {
             runtimeLoggerService.getLogger("MediaServerNotify"),
           );
           this.actorSync?.collect(runId, { actors, directories }, configuration);
+          // A new name may be a performer's new stage name, so its check runs while the scrape goes on.
+          this.stageNames
+            ?.checkPublished(actors)
+            .catch((error) =>
+              runtimeLoggerService
+                .getLogger("StageNames")
+                .warn(`Could not queue stage name checks: ${toErrorMessage(error)}`),
+            );
         },
         onPending: (count) => {
           this.onPending?.(count);

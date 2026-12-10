@@ -70,6 +70,20 @@ const moveLlmSettings = (document: Record<string, unknown>): boolean => {
   return true;
 };
 
+/** Actor aliases sat under person sync until 0.24; name mappings cover them and five more fields. */
+const moveActorAliases = (document: Record<string, unknown>): boolean => {
+  const personSync = record(document.personSync);
+  if (!("actorAliases" in personSync)) return false;
+  // Releases up to 0.19 wrote an empty `[personSync.actorAliases]` table, which is no list of actors.
+  if (Array.isArray(personSync.actorAliases)) {
+    const nameMappings = record(document.nameMappings);
+    nameMappings.actors ??= personSync.actorAliases;
+    document.nameMappings = nameMappings;
+  }
+  delete personSync.actorAliases;
+  return true;
+};
+
 /**
  * Settings that moved into libraries or into sections of their own. This is the only code that reads them: it rewrites
  * `raw` in place for the current schema and returns what libraries take over, which is empty when only a section
@@ -80,9 +94,9 @@ const moveLlmSettings = (document: Record<string, unknown>): boolean => {
  */
 export const convertLegacyConfiguration = (raw: unknown): LegacyConfigurationConversion | undefined => {
   const document = record(raw);
-  const movedLlm = moveLlmSettings(document);
+  const movedSection = [moveLlmSettings(document), moveActorAliases(document)].some(Boolean);
   const naming = readLibraryNaming(document);
-  if (!isSingleDirectoryConfiguration(document)) return naming ? { naming } : movedLlm ? {} : undefined;
+  if (!isSingleDirectoryConfiguration(document)) return naming ? { naming } : movedSection ? {} : undefined;
 
   const paths = record(document.paths);
   const behavior = record(document.behavior);

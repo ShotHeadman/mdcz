@@ -174,17 +174,21 @@ describe("runtime config helpers", () => {
       naming: { assetNaming: "followVideo", nfoNaming: "both" },
     });
 
-    // A 0.22 configuration only moves its LLM connection; libraries take nothing, but the file is still saved back.
+    // A 0.22 configuration only moves sections, its LLM connection and actor aliases; libraries take nothing, but the
+    // file is still saved back.
     const llmDir = await createTempDir();
     await writeFile(
       join(llmDir, "default.toml"),
-      '[translate]\nllmModelName = "local-model"\nllmApiKey = "sk-local"\nllmTemperature = 0.4\n',
+      '[translate]\nllmModelName = "local-model"\nllmApiKey = "sk-local"\nllmTemperature = 0.4\n' +
+        '[[personSync.actorAliases]]\nname = "河北彩花"\naliases = ["河北彩伽"]\n',
       "utf8",
     );
     const llmService = new RuntimeConfigService({ store: new RuntimeConfigProfileStore({ configDir: llmDir }) });
     const llmLoaded = await llmService.load();
     expect(llmLoaded.translate).not.toHaveProperty("llmModelName");
     expect(llmLoaded.llm).toMatchObject({ modelName: "local-model", apiKey: "sk-local", temperature: 0.4 });
+    expect(llmLoaded.personSync).not.toHaveProperty("actorAliases");
+    expect(llmLoaded.nameMappings.actors).toEqual([{ name: "河北彩花", aliases: ["河北彩伽"] }]);
     expect(llmService.takeLegacyConversion()).toEqual({});
   });
 

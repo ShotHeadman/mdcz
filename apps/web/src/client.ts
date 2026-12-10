@@ -292,6 +292,13 @@ export const api: ServerApiContract = {
   persistence: {
     status: () => trpcQuery("persistence.status"),
   },
+  nameMappings: {
+    sources: () => trpcQuery("nameMappings.sources"),
+    stageNames: () => trpcQuery("nameMappings.stageNames"),
+    checkStageNames: () => trpcMutation("nameMappings.checkStageNames"),
+    cancelStageNameCheck: () => trpcMutation("nameMappings.cancelStageNameCheck"),
+    applyToLibrary: (input) => trpcMutation("nameMappings.applyToLibrary", input),
+  },
   tools: {
     catalog: () => trpcQuery("tools.catalog"),
     execute: (input) => trpcMutation("tools.execute", input),

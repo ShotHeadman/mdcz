@@ -1,4 +1,4 @@
-import { toUniqueActorNames } from "@mdcz/shared/actorAliases";
+import { toUniqueActorNames } from "@mdcz/shared/actorNames";
 import type { NfoField } from "@mdcz/shared/config";
 import {
   applyLibraryEdit,

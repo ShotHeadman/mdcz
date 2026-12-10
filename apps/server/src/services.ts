@@ -11,6 +11,7 @@ import type { LibraryService } from "./services/libraryService";
 import type { LibraryWatchService } from "./services/libraryWatchService";
 import type { MaintenanceService } from "./services/maintenanceService";
 import type { MediaRootService } from "./services/mediaRootService";
+import type { NameMappingService } from "./services/nameMappingService";
 import type { ServerPersistenceService } from "./services/persistenceService";
 import type { PersonSyncService } from "./services/personSyncService";
 import type { QbittorrentService } from "./services/qbittorrentService";
@@ -37,6 +38,7 @@ export interface ServerServices {
   libraryEdit: LibraryEditService;
   maintenance: MaintenanceService;
   mediaRoots: MediaRootService;
+  nameMappings: NameMappingService;
   pending: PendingService;
   persistence: ServerPersistenceService;
   personSync: PersonSyncService;

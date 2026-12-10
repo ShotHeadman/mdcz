@@ -75,7 +75,6 @@ const issueText = (t: Messages, issue: string): string => t.settings.configValid
 const describeEntry = (t: Messages, key: FieldKey, entry: unknown): string => {
   if (!entry || typeof entry !== "object") return optionLabel(t, key, entry);
   const record = entry as Record<string, unknown>;
-  if (key === "personSync.actorAliases") return `${record.name} (${(record.aliases as string[]).join(", ")})`;
   if (key === "automation.pathMappings") return `${record.from} → ${record.to}`;
   return JSON.stringify(entry);
 };

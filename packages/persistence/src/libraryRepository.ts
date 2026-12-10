@@ -785,14 +785,33 @@ export class LibraryRepository {
     };
   }
 
-  /** Every text value a crawler field holds across the movies the filter lists, each entry of a list field on its own. */
-  crawlerFieldValues(filter: LibraryEntryFilter, field: string): string[] {
+  /**
+   * Every text value a crawler field holds across the movies the filter lists, each entry of a list field on its own,
+   * with how many movies hold it, most common first.
+   */
+  crawlerFieldValueCounts(filter: LibraryEntryFilter, field: string): LibraryFacetCount[] {
+    return this.database.db.all<LibraryFacetCount>(
+      sql`SELECT field.value AS name, count(DISTINCT ${libraryItems.id}) AS count
+        FROM library_items, json_each(${libraryItems.crawlerDataJson}, ${`$.${field}`}) AS field
+        WHERE ${buildLibraryListWhere(filter) ?? sql`1`} AND field.type = 'text' AND field.value <> ''
+        GROUP BY field.value ORDER BY 2 DESC, 1`,
+    );
+  }
+
+  /** The movies a crawler field of which holds any of `values` exactly. */
+  idsWithCrawlerFieldValues(field: string, values: readonly string[]): string[] {
+    if (!values.length) return [];
     return this.database.db
-      .all<{ value: string }>(
-        sql`SELECT DISTINCT field.value AS value FROM library_items, json_each(${libraryItems.crawlerDataJson}, ${`$.${field}`}) AS field
-          WHERE ${buildLibraryListWhere(filter) ?? sql`1`} AND field.type = 'text' AND field.value <> ''`,
+      .all<{ id: string }>(
+        sql`SELECT DISTINCT ${libraryItems.id} AS id
+          FROM library_items, json_each(${libraryItems.crawlerDataJson}, ${`$.${field}`}) AS field
+          WHERE ${buildLibraryListWhere({}) ?? sql`1`} AND field.type = 'text'
+          AND field.value IN (${sql.join(
+            values.map((value) => sql`${value}`),
+            sql`, `,
+          )})`,
       )
-      .map((row) => row.value);
+      .map((row) => row.id);
   }
 
   /** Stops counting `filter.health` for every movie the filter lists. */

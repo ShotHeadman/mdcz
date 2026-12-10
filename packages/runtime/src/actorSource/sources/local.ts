@@ -4,7 +4,7 @@ import { resolveActorPhotoFolderPath } from "@mdcz/runtime/scrape/actorImage/act
 import { listFiles, pathExists } from "@mdcz/runtime/scrape/utils/filesystem";
 import { sanitizePathSegment } from "@mdcz/runtime/scrape/utils/path";
 import { CachedAsyncResolver, toErrorMessage } from "@mdcz/runtime/shared";
-import { normalizeActorName } from "@mdcz/shared/actorAliases";
+import { normalizeActorName } from "@mdcz/shared/actorNames";
 import type { Configuration } from "@mdcz/shared/config";
 import type { ActorProfile, CrawlerData } from "@mdcz/shared/types";
 import { parseNfoSnapshot } from "../../maintenance/nfoSnapshot";

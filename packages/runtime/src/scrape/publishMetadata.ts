@@ -1,5 +1,6 @@
 import type { Configuration } from "@mdcz/shared/config";
 import type { CrawlerData, NfoLocalState } from "@mdcz/shared/types";
+import { applyNameMappings } from "./applyNameMappings";
 import { editedKeys, lockedKeys } from "./nfoEdits";
 import type { SettledTranslations, TranslateService } from "./TranslateService";
 import { normalizeNewlines } from "./translate/shared";
@@ -44,5 +45,13 @@ export const publishMetadata = async (input: {
     }
   }
 
-  return await input.translateService.translateCrawlerData(data, input.configuration, input.signal, settled, kept);
+  const translated = await input.translateService.translateCrawlerData(
+    data,
+    input.configuration,
+    input.signal,
+    settled,
+    kept,
+  );
+  // The user's mappings come last, so they also rename what the built-in tables and the translator wrote.
+  return { ...translated, data: applyNameMappings(translated.data, input.configuration.nameMappings, kept) };
 };

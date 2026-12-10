@@ -53,9 +53,9 @@ import {
 } from "../scrape";
 import type { RuntimeActorImageService, RuntimeActorSourceProvider } from "../scrape/actorOutput";
 import { AggregationService, type CrawlerPort, mergeSiteData, type SiteResultSink } from "../scrape/aggregation";
-import { canonicalizeCrawlerDataActorAliases } from "../scrape/canonicalizeActorAliases";
+import { applyNameMappings } from "../scrape/applyNameMappings";
 import { DirectoryInventory } from "../scrape/DirectoryInventory";
-import { editedKeys } from "../scrape/nfoEdits";
+import { editedKeys, lockedKeys } from "../scrape/nfoEdits";
 import { assignVersionLabels } from "../scrape/organize/versionLabels";
 import { decidePosterRebuild, resolvePosterBadgeStamp } from "../scrape/posterBadges";
 import { prepareOnlineMetadata } from "../scrape/prepareOnlineMetadata";
@@ -358,7 +358,9 @@ export class MaintenanceRuntime {
         });
         crawlerData = publication.data;
       } else {
-        crawlerData = entry.crawlerData && canonicalizeCrawlerDataActorAliases(entry.crawlerData, config);
+        crawlerData =
+          entry.crawlerData &&
+          applyNameMappings(entry.crawlerData, config.nameMappings, lockedKeys(entry.nfoLocalState));
         if (!crawlerData && preset.output === "none") {
           crawlerData = {
             title: entry.fileInfo.fileName,

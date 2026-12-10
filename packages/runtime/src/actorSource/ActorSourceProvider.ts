@@ -6,14 +6,19 @@ import {
   type RuntimeLogger,
   toErrorMessage,
 } from "@mdcz/runtime/shared";
-import { normalizeActorName, resolveActorAliasCandidates, toUniqueActorNames } from "@mdcz/shared/actorAliases";
+import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorNames";
 import type { Configuration } from "@mdcz/shared/config";
+import { resolveNameCandidates } from "@mdcz/shared/nameMappings";
 import { ActorProfileAggregator } from "./ActorProfileAggregator";
 import type { ActorSourceRegistry } from "./registry";
 import { mergeActorSourceHints } from "./sourceHints";
 import type { ActorLookupQuery, ActorLookupResult, ActorSourceName, ActorSourceResult } from "./types";
 
 const LOOKUP_CACHE_TTL_MS = 5 * 60 * 1000;
+
+// The sources that list every name a performer used. avbase answers from two small JSON requests; みんなのAV knows
+// performers avbase doesn't, but each answer is an ~80 KB page.
+const STAGE_NAME_SOURCES: ActorSourceName[] = ["avbase", "minnano"];
 
 export interface ActorSourceProviderDependencies {
   registry: ActorSourceRegistry;
@@ -85,10 +90,7 @@ const normalizeHintsForCache = (hints: ActorLookupQuery["sourceHints"]): string[
 };
 
 const applyConfiguredAliases = (configuration: Configuration, query: ActorLookupQuery): ActorLookupQuery => {
-  const resolved = resolveActorAliasCandidates(configuration.personSync.actorAliases, [
-    query.name,
-    ...(query.aliases ?? []),
-  ]);
+  const resolved = resolveNameCandidates(configuration.nameMappings.actors, [query.name, ...(query.aliases ?? [])]);
   const name = resolved.canonicalName || query.name;
 
   return {
@@ -160,6 +162,28 @@ export class ActorSourceProvider {
     });
   }
 
+  /**
+   * Every name the performer used, the asked one first, from the first source that knows them; only the asked name
+   * when every source answered and none does. Throws when a source failed and none knew the performer, since the one
+   * that failed might have.
+   */
+  async lookupStageNames(configuration: Configuration, name: string): Promise<string[]> {
+    const key = normalizeActorName(name);
+    const warnings: string[] = [];
+    for (const source of STAGE_NAME_SOURCES) {
+      const result = await this.lookupSource(source, configuration, { name });
+      if (!result.success) {
+        warnings.push(...result.warnings);
+        continue;
+      }
+      const talent = result.profile ? [result.profile.name, ...(result.profile.aliases ?? [])] : [];
+      // A search can return another performer; only one who used the asked name is a match.
+      if (talent.some((each) => normalizeActorName(each) === key)) return toUniqueActorNames([name, ...talent]);
+    }
+    if (warnings.length > 0) throw new Error(warnings.join("\n"));
+    return [name];
+  }
+
   private async lookupSource(
     sourceName: ActorSourceName,
     configuration: Configuration,
@@ -201,7 +225,7 @@ export class ActorSourceProvider {
       actorPhotoFolder: (configuration.paths.actorPhotoFolder ?? "").trim(),
       personOverviewSources: configuration.personSync.personOverviewSources,
       personImageSources: configuration.personSync.personImageSources,
-      actorAliases: configuration.personSync.actorAliases,
+      actorMappings: configuration.nameMappings.actors,
     });
   }
 }

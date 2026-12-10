@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { atomicWriteFile } from "@mdcz/media-store";
-import { normalizeActorName } from "@mdcz/shared/actorAliases";
+import { normalizeActorName } from "@mdcz/shared/actorNames";
 import type { NfoNamingMode } from "@mdcz/shared/assetNaming";
 import { type Configuration, NFO_FIELD_OPTIONS, type NfoField } from "@mdcz/shared/config";
 import { Website } from "@mdcz/shared/enums";
@@ -19,6 +19,7 @@ import type {
 import { XMLBuilder, XMLParser, XMLValidator } from "fast-xml-parser";
 import type { SourceMap } from "./aggregation";
 import {
+  editedKeys,
   fingerprintNfo,
   fingerprintNfoField,
   formatFingerprints,
@@ -358,8 +359,12 @@ export class NfoGenerator {
           (field !== "fileinfo" || isNfoFieldEnabled(options?.enabledFields, "fileinfo")),
       ),
       mdczFields: [...new Set([...fields.flatMap((field) => EDITOR_FIELDS[field].mdcz ?? []), "published"])],
-      // Editing is not publishing: the changed values must still differ from MDCz's fingerprints.
-      publishedFields: [],
+      // Editing is not publishing: the changed values must still differ from MDCz's fingerprints. A name mapping is
+      // what a scrape would publish now, so it leaves a field nobody edited unedited.
+      publishedFields:
+        edit?.operation === "map" && !editedKeys(options?.localState).has(edit.field)
+          ? [LIBRARY_EDIT_NFO_FIELDS[edit.field]]
+          : [],
       editorFields: fields,
       editorData: data,
       libraryEdit: edit,
@@ -416,6 +421,15 @@ type NfoMerge = {
   editorFields?: readonly NfoEditorField[];
   editorData?: CrawlerData;
   libraryEdit?: LibraryEdit;
+};
+
+const LIBRARY_EDIT_NFO_FIELDS: Record<LibraryEdit["field"], NfoEditableField> = {
+  actors: "actor",
+  genres: "genre",
+  studio: "studio",
+  publisher: "publisher",
+  director: "director",
+  series: "set",
 };
 
 const EDITOR_FIELDS: Record<NfoEditorField, { movie?: string[]; mdcz?: string[]; enabled?: NfoField }> = {
@@ -593,8 +607,13 @@ const mergeActorNodes = (
     const name = normalizeActorName(actorNodeName(actor));
     const previous =
       existingByName.get(name) ??
-      (edit?.field === "actors" && edit.operation === "rename" && name === normalizeActorName(edit.to)
-        ? existingByName.get(normalizeActorName(edit.from))
+      (edit?.field === "actors" &&
+      (edit.operation === "rename" || edit.operation === "map") &&
+      name === normalizeActorName(edit.to)
+        ? [edit.from]
+            .flat()
+            .map((from) => existingByName.get(normalizeActorName(from)))
+            .find(Boolean)
         : undefined);
     if (!(previous && typeof previous === "object" && actor && typeof actor === "object")) return actor;
     const next = actor as Record<string, unknown>;

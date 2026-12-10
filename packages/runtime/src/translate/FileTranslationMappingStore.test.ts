@@ -1,37 +1,34 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
 import { FileTranslationMappingStore } from "./FileTranslationMappingStore";
 
-const writeMappingFile = async (filePath: string, entries: unknown[]): Promise<void> => {
-  await writeFile(filePath, `${JSON.stringify({ version: 1, source: "test", entries })}\n`, "utf8");
+const storeWith = async (entries: { canonical: string; aliases: string[] }[], remove: string[] = []) => {
+  const directory = await mkdtemp(join(tmpdir(), "runtime-translation-mapping-"));
+  await writeFile(join(directory, "mapping_info.json"), JSON.stringify({ remove, entries }));
+  return new FileTranslationMappingStore(directory);
 };
 
 describe("FileTranslationMappingStore", () => {
-  let root = "";
-  let bundledDirectory = "";
+  it("maps genre terms to their canonical names and removes listed genres", async () => {
+    const store = await storeWith([{ canonical: "剧情", aliases: ["Drama"] }], ["Sample"]);
 
-  beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "runtime-translation-mapping-"));
-    bundledDirectory = join(root, "bundled");
-    await mkdir(bundledDirectory, { recursive: true });
+    await expect(store.findMappedGenreName("drama")).resolves.toBe("剧情");
+    await expect(store.findMappedGenreName("剧情")).resolves.toBe("剧情");
+    await expect(store.findMappedGenreName("sample")).resolves.toBe("");
+    await expect(store.findMappedGenreName("unknown")).resolves.toBeNull();
   });
 
-  it("loads actor aliases and localized genres", async () => {
-    await writeMappingFile(join(bundledDirectory, "mapping_actor.json"), [
-      { canonical: "Canonical Name", aliases: ["Alias"] },
-    ]);
-    await writeMappingFile(join(bundledDirectory, "mapping_info.json"), [
-      { keywords: ["Drama"], zh_cn: "剧情", zh_tw: "劇情" },
-      { keywords: ["Sample"], zh_cn: "删除", zh_tw: "删除" },
-    ]);
+  it("rejects a term listed twice, and the bundled table lists none", async () => {
+    const removedAlias = await storeWith([{ canonical: "剧情", aliases: ["Drama"] }], ["drama"]);
+    await expect(removedAlias.findMappedGenreName("drama")).rejects.toThrow(/Duplicate mapping term/);
 
-    const store = new FileTranslationMappingStore(bundledDirectory);
-
-    await expect(store.findMappedActorName("alias", "jp")).resolves.toBe("Canonical Name");
-    await expect(store.findMappedGenreName("drama", "zh_tw")).resolves.toBe("劇情");
-    await expect(store.findMappedGenreName("sample", "zh_cn")).resolves.toBe("");
-    await expect(store.findMappedGenreName("unknown", "zh_cn")).resolves.toBeNull();
+    // The bundled table loads on the first lookup of a scrape; a duplicate must fail here, not in a user's run.
+    const bundled = new FileTranslationMappingStore(
+      resolve(dirname(fileURLToPath(import.meta.url)), "../../resources/mapping_table"),
+    );
+    await expect(bundled.findMappedGenreName("")).resolves.toBeNull();
   });
 });

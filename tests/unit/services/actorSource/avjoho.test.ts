@@ -70,7 +70,7 @@ const CHALLENGE_HTML =
 const DETAIL_URL = "https://db.avjoho.com/%E5%8C%97%E5%B7%9D%E7%BE%8E%E7%8E%96/";
 
 describe("AvjohoActorSource", () => {
-  it("matches canonical names and kana aliases from AVJOHO search results", async () => {
+  it("finds actors by name or reading and lists their other names, not the reading", async () => {
     const cases = [
       {
         query: "北川美玖",
@@ -103,7 +103,7 @@ describe("AvjohoActorSource", () => {
 
       expect(result.success).toBe(true);
       expect(result.profile?.name).toBe("北川美玖");
-      expect(result.profile?.aliases).toContain("きたがわみく");
+      expect(result.profile?.aliases).toEqual(["みく", "北川みく"]);
 
       if (assertDetailedProfile) {
         expect(result).toMatchObject({
@@ -111,7 +111,6 @@ describe("AvjohoActorSource", () => {
           success: true,
           profile: {
             name: "北川美玖",
-            aliases: ["きたがわみく", "みく", "北川みく"],
             birth_date: "1996-01-31",
             birth_place: "東京都",
             blood_type: "AB",

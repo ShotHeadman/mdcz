@@ -48,6 +48,7 @@ import { LibraryService } from "./services/libraryService";
 import { LibraryWatchService } from "./services/libraryWatchService";
 import { MaintenanceService } from "./services/maintenanceService";
 import { MediaRootService } from "./services/mediaRootService";
+import { NameMappingService } from "./services/nameMappingService";
 import { ServerPersistenceService } from "./services/persistenceService";
 import { PersonSyncService } from "./services/personSyncService";
 import { QbittorrentService } from "./services/qbittorrentService";
@@ -56,6 +57,7 @@ import { RuntimeLogService } from "./services/runtimeLogService";
 import { ScanQueueService } from "./services/scanQueueService";
 import { ScrapeService, type ScrapeServiceResources } from "./services/scrapeService";
 import { ServerPathService } from "./services/serverPathService";
+import { StageNameChecker } from "./services/stageNameChecker";
 import { SystemService } from "./services/systemService";
 import { ToolsService } from "./services/toolsService";
 import { createTaskEventBus } from "./taskEvents";
@@ -161,6 +163,13 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
         (await libraries.list()).flatMap((library) => [library.sourcePath, library.outputPath].filter(Boolean)),
       options.resources?.avjohoCookieResolver,
     );
+  const stageNames = new StageNameChecker({
+    filePath: path.join(config.runtimePaths.dataDir, "actor-stage-names.json"),
+    actorSources: actorSourceProvider,
+    configuration: async () => await config.get(),
+    logger: runtimeLoggerService.getLogger("StageNames"),
+    onChange: () => taskEvents.invalidate("stage-names"),
+  });
   const taskGate = new LibraryTaskGate();
   const personSyncLock = new PersonSyncLock();
   const actorSync =
@@ -181,6 +190,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
       actorImageService,
       actorSourceProvider,
       actorSync,
+      stageNames,
       mappingStore,
       taskGate,
       aggregationService: options.resources?.aggregationService,
@@ -252,6 +262,9 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
       maintenanceRuntime,
       onChanged: () => taskEvents.invalidate("pending", "scrape-history"),
     });
+  const libraryEdit =
+    options.services?.libraryEdit ??
+    new LibraryEditService(config, persistence, mediaRoots, taskEvents, taskGate, networkClient);
   const services: ServerServices = {
     activity,
     actorSync,
@@ -263,11 +276,11 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
     libraries,
     libraryWatch,
     library,
-    libraryEdit:
-      options.services?.libraryEdit ??
-      new LibraryEditService(config, persistence, mediaRoots, taskEvents, taskGate, networkClient),
+    libraryEdit,
     maintenance,
     mediaRoots,
+    nameMappings:
+      options.services?.nameMappings ?? new NameMappingService(persistence, mappingStore, libraryEdit, stageNames),
     persistence,
     personSync:
       options.services?.personSync ??
@@ -354,6 +367,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
     results.push(
       ...(await Promise.allSettled([services.scans.close(), services.scrape.close(), services.maintenance.close()])),
     );
+    results.push(...(await Promise.allSettled([stageNames.close()])));
     results.push(...(await Promise.allSettled([imageHostCooldownStore.flush()])));
     results.push(...(await Promise.allSettled([services.persistence.close()])));
     const errors = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));

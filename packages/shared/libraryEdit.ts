@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { normalizeActorName } from "./actorAliases";
-import type { CrawlerData } from "./types";
+import { normalizeActorName, toUniqueActorNames } from "./actorNames";
+import { createNameResolver, nameMappingKey } from "./nameMappings";
+import type { ActorProfile, CrawlerData } from "./types";
 
 export const LIBRARY_EDIT_FIELDS = ["studio", "publisher", "director", "series", "genres", "actors"] as const;
 const scalarField = z.enum(["studio", "publisher", "director", "series"]);
@@ -13,6 +14,8 @@ export const libraryEditSchema = z.discriminatedUnion("operation", [
   z.object({ field: listField, operation: z.literal("add"), value }),
   z.object({ field: listField, operation: z.literal("remove"), value }),
   z.object({ field: listField, operation: z.literal("rename"), from: value, to: value }),
+  // A name mapping applied to movies already published: what a scrape would now write, not someone's edit.
+  z.object({ field: z.enum(LIBRARY_EDIT_FIELDS), operation: z.literal("map"), from: z.array(value).min(1), to: value }),
 ]);
 export type LibraryEdit = z.infer<typeof libraryEditSchema>;
 
@@ -43,6 +46,7 @@ export type LibraryEditJobDto = z.infer<typeof libraryEditJobSchema>;
 
 /** Null means the operation leaves this movie alone. Inputs are never mutated. */
 export const applyLibraryEdit = (data: CrawlerData, edit: LibraryEdit): CrawlerData | null => {
+  if (edit.operation === "map") return applyNameMap(data, edit);
   if (edit.operation === "set" || edit.operation === "clear") {
     const next = edit.operation === "set" ? edit.value : undefined;
     if ((data[edit.field] ?? "") === (next ?? "")) return null;
@@ -72,4 +76,30 @@ export const applyLibraryEdit = (data: CrawlerData, edit: LibraryEdit): CrawlerD
     });
   }
   return result;
+};
+
+const applyNameMap = (data: CrawlerData, edit: Extract<LibraryEdit, { operation: "map" }>): CrawlerData | null => {
+  const resolve = createNameResolver([{ name: edit.to, aliases: edit.from }]);
+  const rename = (name: string) => resolve(name)?.name ?? name;
+  if (edit.field !== "genres" && edit.field !== "actors") {
+    const current = data[edit.field];
+    return current && rename(current) !== current ? { ...data, [edit.field]: edit.to } : null;
+  }
+  const names = data[edit.field];
+  const next = toUniqueActorNames(names.map(rename));
+  if (next.length === names.length && next.every((name, index) => name === names[index])) return null;
+  if (edit.field === "genres" || !data.actor_profiles) return { ...data, [edit.field]: next };
+
+  // Profiles that now share a name become one; the spellings it replaced stay as aliases for photo lookups.
+  const profiles = new Map<string, ActorProfile>();
+  for (const profile of data.actor_profiles) {
+    const name = rename(profile.name);
+    const key = nameMappingKey(name);
+    const kept = profiles.get(key) ?? { ...profile, name };
+    const aliases = toUniqueActorNames([...(kept.aliases ?? []), ...(profile.aliases ?? []), profile.name]).filter(
+      (alias) => nameMappingKey(alias) !== key,
+    );
+    profiles.set(key, aliases.length ? { ...kept, aliases } : kept);
+  }
+  return { ...data, actors: next, actor_profiles: [...profiles.values()] };
 };

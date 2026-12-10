@@ -20,7 +20,7 @@ import { useT } from "../i18n";
 export type ChipArrayOption = string | { value: string; label: string };
 
 // A wrapping FormControl passes these; the focusable control takes them so the field label and error point at it.
-type ControlProps = Pick<ComponentProps<"input">, "id" | "aria-describedby" | "aria-invalid">;
+type ControlProps = Pick<ComponentProps<"input">, "id" | "aria-describedby" | "aria-invalid" | "aria-label">;
 
 interface ChipArrayFieldProps extends ControlProps {
   values: string[];

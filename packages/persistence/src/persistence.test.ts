@@ -764,13 +764,17 @@ describe("LibraryRepository", () => {
     await expect(ids({ actor: "Bob" })).resolves.toEqual(["bare", "translated"]);
     await expect(ids({ studio: "S2", tag: "drama" })).resolves.toEqual([]);
     await expect(ids({ tag: "3p" })).resolves.toEqual(["bare"]);
-    // A list field gives each of its entries, a scalar field its one value, from the movies the filter lists.
-    expect(repository.crawlerFieldValues({}, "genres").sort()).toEqual(["3p", "drama"]);
-    expect(repository.crawlerFieldValues({ pathPrefixes: [resolve("/root-1")] }, "studio").sort()).toEqual([
-      "S1",
-      "S2",
+    // A list field counts each of its entries, a scalar field its one value, among the movies the filter lists.
+    expect(repository.crawlerFieldValueCounts({}, "genres")).toEqual([
+      { name: "drama", count: 2 },
+      { name: "3p", count: 1 },
     ]);
-    expect(repository.crawlerFieldValues({ tag: "3p" }, "studio")).toEqual(["S1"]);
+    expect(repository.crawlerFieldValueCounts({ pathPrefixes: [resolve("/root-1")] }, "studio")).toEqual([
+      { name: "S1", count: 1 },
+      { name: "S2", count: 1 },
+    ]);
+    expect(repository.crawlerFieldValueCounts({ tag: "3p" }, "studio")).toEqual([{ name: "S1", count: 1 }]);
+    expect(repository.idsWithCrawlerFieldValues("genres", ["3p", "unknown"])).toEqual(["bare"]);
 
     // An ignored issue stops counting for that movie only; its other issues still list it.
     repository.ignoreHealth({ health: "missingSynopsis" });

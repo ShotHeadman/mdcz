@@ -10,6 +10,7 @@ import {
   mediaLibraryUpdateInputSchema,
 } from "@mdcz/shared/mediaLibrary";
 import { rootFileRefSchema } from "@mdcz/shared/mediaRef";
+import { nameMappingApplyInputSchema } from "@mdcz/shared/nameMappings";
 import {
   pendingConfirmUncensoredInputSchema,
   pendingIdInputSchema,
@@ -266,6 +267,17 @@ export const appRouter = t.router({
     removeRecentAcquisition: protectedProcedure
       .input(libraryDetailInputSchema)
       .mutation(async ({ ctx, input }) => await ctx.services.library.removeRecentAcquisition(input.id)),
+  }),
+  nameMappings: t.router({
+    sources: protectedProcedure.query(async ({ ctx }) => await ctx.services.nameMappings.sources()),
+    stageNames: protectedProcedure.query(async ({ ctx }) => await ctx.services.nameMappings.stageNames()),
+    checkStageNames: protectedProcedure.mutation(async ({ ctx }) => await ctx.services.nameMappings.checkStageNames()),
+    cancelStageNameCheck: protectedProcedure.mutation(
+      async ({ ctx }) => await ctx.services.nameMappings.cancelStageNameCheck(),
+    ),
+    applyToLibrary: protectedProcedure
+      .input(nameMappingApplyInputSchema)
+      .mutation(async ({ ctx, input }) => await ctx.services.nameMappings.applyToLibrary(input)),
   }),
   tools: t.router({
     catalog: protectedProcedure.query(({ ctx }) => ctx.services.tools.catalog()),

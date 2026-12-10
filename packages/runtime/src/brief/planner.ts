@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { normalizeActorName } from "@mdcz/shared/actorAliases";
+import { normalizeActorName } from "@mdcz/shared/actorNames";
 import {
   BRIEF_CATALOG,
   BRIEF_WORKFLOWS,

@@ -1,4 +1,4 @@
-import { normalizeActorName } from "@mdcz/shared/actorAliases";
+import { normalizeActorName } from "@mdcz/shared/actorNames";
 import { Website } from "@mdcz/shared/enums";
 import type { ActorProfile, CrawlerData, NfoEditorField } from "@mdcz/shared/types";
 import { getT } from "../i18n";

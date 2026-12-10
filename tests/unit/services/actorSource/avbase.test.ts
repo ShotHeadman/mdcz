@@ -14,7 +14,7 @@ class FakeNetworkClient {
 }
 
 describe("AvbaseActorSource", () => {
-  it("matches exact names and ruby aliases through the AVBase search and talent APIs", async () => {
+  it("reads a talent's profile and other stage names through the AVBase search and talent APIs", async () => {
     const cases = [
       {
         query: "北川美玖",
@@ -91,8 +91,8 @@ describe("AvbaseActorSource", () => {
             success: true,
             profile: {
               name: "北川美玖",
-              // Other stage names are aliases; notes describe a name and are not.
-              aliases: ["きたがわみく", "北川みく"],
+              // Other stage names are aliases; readings and notes describe a name and are not.
+              aliases: ["北川みく"],
               birth_date: "1996-01-31",
               birth_place: "東京都",
               blood_type: "AB",

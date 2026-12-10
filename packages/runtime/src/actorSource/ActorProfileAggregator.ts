@@ -1,5 +1,5 @@
 import { ACTOR_PROFILE_METADATA_FIELDS, hasActorProfileFieldValue } from "@mdcz/runtime/shared";
-import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorAliases";
+import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorNames";
 import type { Configuration } from "@mdcz/shared/config";
 import type { ActorProfile } from "@mdcz/shared/types";
 import type { ActorLookupQuery, ActorLookupResult, ActorSourceName, ActorSourceResult } from "./types";

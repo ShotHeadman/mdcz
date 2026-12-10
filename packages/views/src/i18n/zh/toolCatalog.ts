@@ -37,4 +37,11 @@ export const toolCatalog: Messages["toolCatalog"] = {
     detailTitle: "批量翻译 NFO",
     detailDescription: "扫描现有媒体库中的 NFO，使用当前 LLM 配置批量翻译标题和简介后回写。",
   },
+  "name-mappings": {
+    title: "名称映射",
+    description: "统一演员、标签、片商、系列等在不同站点或译名中的多种写法。",
+    detailTitle: "名称映射",
+    detailDescription:
+      "将同一演员、标签、片商等的不同写法统一为主名称。保存后将应用于后续刮削与维护，也可一键更新媒体库中已有影片。",
+  },
 };

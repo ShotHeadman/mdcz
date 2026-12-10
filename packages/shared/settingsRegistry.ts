@@ -1,3 +1,5 @@
+import { NAME_MAPPING_FIELDS } from "./nameMappings";
+
 export const SECTION_ORDER = [
   "paths",
   "scrape",
@@ -116,7 +118,6 @@ const RAW_FIELD_REGISTRY = [
   { key: "naming.actorNameMax", anchor: "naming" },
   { key: "naming.actorNameMore", anchor: "naming" },
   { key: "naming.actorFallbackToStudio", anchor: "naming" },
-  { key: "personSync.actorAliases", anchor: "naming" },
   { key: "naming.releaseRule", anchor: "naming" },
   { key: "naming.folderNameMax", anchor: "naming" },
   { key: "naming.fileNameMax", anchor: "naming" },
@@ -230,6 +231,11 @@ export const SETTINGS_SCHEMA_EXEMPTIONS: SettingsSchemaExemption[] = [
     kind: "dynamic-record",
     reason: "Number mappings are user-defined file name keywords, saved from pending-list repairs.",
   },
+  ...NAME_MAPPING_FIELDS.map((field) => ({
+    path: `nameMappings.${field}`,
+    kind: "internal" as const,
+    reason: "Name mappings are edited in the name mapping tool, next to the library names they merge.",
+  })),
   { path: "ui.theme", kind: "internal", reason: "Theme is controlled by the application shell." },
   {
     path: "behavior.updateCheck",

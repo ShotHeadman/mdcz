@@ -9,30 +9,27 @@ import {
 import { parseConfigurationContent, serializeConfiguration } from "./configCodec";
 
 describe("configuration codec", () => {
-  it("round-trips actor alias groups through TOML and validates them", () => {
+  it("round-trips name mappings through TOML and validates them", () => {
     const parsed = parseConfigurationContent(
-      '[[personSync.actorAliases]]\nname = "河北彩花"\naliases = ["河北彩伽", "河北彩花（河北彩伽）"]\n',
+      '[[nameMappings.actors]]\nname = "河北彩花"\naliases = ["河北彩伽", "河北彩花（河北彩伽）"]\n\n[[nameMappings.studio]]\nname = "S1"\naliases = []\n',
       "toml",
     );
 
-    expect(parsed.personSync.actorAliases).toEqual([
-      { name: "河北彩花", aliases: ["河北彩伽", "河北彩花（河北彩伽）"] },
-    ]);
+    expect(parsed.nameMappings).toMatchObject({
+      actors: [{ name: "河北彩花", aliases: ["河北彩伽", "河北彩花（河北彩伽）"] }],
+      genres: [],
+      studio: [{ name: "S1", aliases: [] }],
+    });
     expect(parseConfigurationContent(serializeConfiguration(parsed, "toml"), "toml")).toEqual(parsed);
     expect(
-      parseConfigurationContent('[personSync]\npersonImageSources = ["local"]\n', "toml").personSync.actorAliases,
-    ).toEqual([]);
-    expect(parseConfigurationContent("[personSync.actorAliases]\n", "toml").personSync.actorAliases).toEqual([]);
-
-    expect(
       configurationSchema.parse({
-        personSync: { actorAliases: [{ name: " 河北彩花 ", aliases: ["河北彩伽", " 河北彩伽 ", "河北彩花"] }] },
-      }).personSync.actorAliases,
-    ).toEqual([{ name: "河北彩花", aliases: ["河北彩伽"] }]);
+        nameMappings: { genres: [{ name: " 中出 ", aliases: ["内射", " 内射 ", "中出"] }] },
+      }).nameMappings.genres,
+    ).toEqual([{ name: "中出", aliases: ["内射"] }]);
 
     const collision = configurationSchema.safeParse({
-      personSync: {
-        actorAliases: [
+      nameMappings: {
+        actors: [
           { name: "河北彩花", aliases: ["河北彩伽"] },
           { name: "河北彩伽", aliases: ["别名"] },
         ],
@@ -41,16 +38,8 @@ describe("configuration codec", () => {
 
     expect(collision.success).toBe(false);
     if (!collision.success) {
-      expect(collision.error.issues[0]?.path).toEqual(["personSync", "actorAliases", 1, "name"]);
+      expect(collision.error.issues[0]?.path).toEqual(["nameMappings", "actors", 1, "name"]);
     }
-
-    expect(
-      configurationSchema.safeParse({ personSync: { actorAliases: [{ name: "河北彩花", aliases: [] }] } }).success,
-    ).toBe(false);
-    // The earlier canonical-name map is not read any more; such a file fails validation instead.
-    expect(configurationSchema.safeParse({ personSync: { actorAliases: { 河北彩花: ["河北彩伽"] } } }).success).toBe(
-      false,
-    );
   });
   it("defaults filename token lists to empty and round-trips configured literal values", () => {
     expect(defaultConfiguration.scrape).toMatchObject({

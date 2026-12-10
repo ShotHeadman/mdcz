@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { normalizeActorAliasGroups, normalizeActorName, toTrimmedActorName } from "./actorAliases";
 import { ACTOR_IMAGE_SOURCE_OPTIONS, ACTOR_OVERVIEW_SOURCE_OPTIONS } from "./actorSource";
 import { ProxyType, ThemeMode, TRANSLATION_TARGET_OPTIONS, TranslateEngine, UI_LOCALES, Website } from "./enums";
 import {
@@ -10,6 +9,7 @@ import {
   LLM_SERVICE_TYPE_OPTIONS,
 } from "./llm";
 import { localPathStyle } from "./localPath";
+import { nameMappingsSchema } from "./nameMappings";
 import {
   DEFAULT_POSTER_TAG_BADGE_TYPES,
   POSTER_TAG_BADGE_POSITION_OPTIONS,
@@ -202,74 +202,17 @@ export const downloadSchema = z.object({
 
 /** Custom issue messages are codes so the UI can localize them. */
 export type ConfigIssueCode =
-  | "actorCanonicalNameEmpty"
-  | "actorAliasListNoValidAlias"
-  | "actorAliasEmpty"
-  | "actorAliasConflict"
+  | "mappingNameEmpty"
+  | "mappingAliasEmpty"
+  | "mappingAliasConflict"
   | "globalTimeoutNotGreater"
   | "actorPhotoFolderNotAbsolute"
   | "jellyfinUserIdNotUuid";
-
-const actorAliasesSchema = z
-  .preprocess(
-    // Releases up to 0.19 wrote an empty `[personSync.actorAliases]` table into every config file.
-    (value) =>
-      typeof value === "object" && value !== null && !Array.isArray(value) && !Object.keys(value).length ? [] : value,
-    z.array(z.object({ name: z.string(), aliases: z.array(z.string()) })),
-  )
-  .default([])
-  .superRefine((groups, ctx) => {
-    const owners = new Map<string, number>();
-
-    for (const [groupIndex, group] of groups.entries()) {
-      const canonicalName = toTrimmedActorName(group.name);
-      if (!canonicalName) {
-        ctx.addIssue({
-          code: "custom",
-          path: [groupIndex, "name"],
-          message: "actorCanonicalNameEmpty" satisfies ConfigIssueCode,
-        });
-        continue;
-      }
-
-      if (
-        !group.aliases.some((alias) => {
-          const normalizedAlias = toTrimmedActorName(alias);
-          return normalizedAlias && normalizeActorName(normalizedAlias) !== normalizeActorName(canonicalName);
-        })
-      ) {
-        ctx.addIssue({
-          code: "custom",
-          path: [groupIndex, "aliases"],
-          message: "actorAliasListNoValidAlias" satisfies ConfigIssueCode,
-        });
-      }
-
-      for (const [index, rawName] of [group.name, ...group.aliases].entries()) {
-        const name = toTrimmedActorName(rawName);
-        const path = index === 0 ? [groupIndex, "name"] : [groupIndex, "aliases", index - 1];
-        if (!name) {
-          ctx.addIssue({ code: "custom", path, message: "actorAliasEmpty" satisfies ConfigIssueCode });
-          continue;
-        }
-
-        const normalizedName = normalizeActorName(name);
-        const owner = owners.get(normalizedName);
-        if (owner !== undefined && owner !== groupIndex) {
-          ctx.addIssue({ code: "custom", path, message: "actorAliasConflict" satisfies ConfigIssueCode });
-          continue;
-        }
-        owners.set(normalizedName, groupIndex);
-      }
-    }
-  })
-  .transform(normalizeActorAliasGroups);
 
 const personSyncSchema = z.object({
   personOverviewSources: z.array(z.enum(ACTOR_OVERVIEW_SOURCE_OPTIONS)).default(["official", "avjoho", "avbase"]),
   personImageSources: z.array(z.enum(ACTOR_IMAGE_SOURCE_OPTIONS)).default(["local", "gfriends", "official", "avbase"]),
   downloadActorPhotos: z.boolean().default(true),
-  actorAliases: actorAliasesSchema,
   /**
    * After a scrape run, syncs the actors it published on every server that was asked to scan the published folders
    * (`notifyAfterPublish`); other servers never create those people.
@@ -549,6 +492,7 @@ export const configurationSchema = z
     llm: llmSchema.default(() => llmSchema.parse({})),
     download: downloadSchema.default(() => downloadSchema.parse({})),
     personSync: personSyncSchema.default(() => personSyncSchema.parse({})),
+    nameMappings: nameMappingsSchema.default(() => nameMappingsSchema.parse({})),
     jellyfin: jellyfinSchema.default(() => jellyfinSchema.parse({})),
     emby: embySchema.default(() => embySchema.parse({})),
     shortcuts: shortcutsSchema.default(() => shortcutsSchema.parse({})),

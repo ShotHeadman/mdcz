@@ -1,5 +1,5 @@
 import { hasActorProfileContent, parseActorBloodType, parseActorDate, parseActorMetricCm } from "@mdcz/runtime/shared";
-import { normalizeActorName } from "@mdcz/shared/actorAliases";
+import { normalizeActorName } from "@mdcz/shared/actorNames";
 import { Website } from "@mdcz/shared/enums";
 import type { ActorProfile } from "@mdcz/shared/types";
 import {

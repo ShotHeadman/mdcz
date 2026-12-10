@@ -1,5 +1,7 @@
 import { toErrorMessage } from "@mdcz/shared/error";
+import type { LibraryEditJobDto } from "@mdcz/shared/libraryEdit";
 import { isRemoteAssetUrl } from "@mdcz/shared/mediaRef";
+import type { NameMapping, NameMappingApplyInput, NameMappingField } from "@mdcz/shared/nameMappings";
 import type { PersonSyncJobDto, PersonSyncStartInput } from "@mdcz/shared/serverDtos";
 import type { ToolId } from "@mdcz/shared/toolCatalog";
 import type {
@@ -16,6 +18,7 @@ import {
   AmazonPosterWorkspaceDetail,
   BatchNfoTranslatorWorkspaceDetail,
   CrawlerTesterDetail,
+  NameMappingsDetail,
   PersonMediaLibraryDetail,
   type PersonServer,
   type PersonSyncMode,
@@ -123,6 +126,42 @@ export const ToolDetail = ({
       queryClient.setQueryData(queryKeys.personSync, (current: PersonSyncJobDto | null | undefined) =>
         current?.id === job.id ? current : job,
       ),
+  });
+  const nameMappingsOpen = toolId === "name-mappings";
+  const nameMappingSourcesQ = useQuery({
+    queryKey: queryKeys.library.nameMappings,
+    queryFn: () => api.nameMappings.sources(),
+    enabled: nameMappingsOpen,
+  });
+  const stageNamesQ = useQuery({
+    queryKey: queryKeys.library.stageNames,
+    queryFn: () => api.nameMappings.stageNames(),
+    enabled: nameMappingsOpen,
+  });
+  const configQ = useQuery({
+    queryKey: queryKeys.config.current,
+    queryFn: () => api.config.read(),
+    enabled: nameMappingsOpen,
+  });
+  const libraryEditQ = useQuery({
+    queryKey: queryKeys.libraryEdit,
+    queryFn: () => api.library.edit.status(),
+    enabled: nameMappingsOpen,
+  });
+  const saveNameMappingsM = useMutation({
+    mutationFn: ({ field, mappings }: { field: NameMappingField; mappings: NameMapping[] }) =>
+      api.config.update({ nameMappings: { [field]: mappings } }),
+    onSuccess: (config) => queryClient.setQueryData(queryKeys.config.current, config),
+  });
+  const applyNameMappingM = useMutation({
+    mutationFn: (input: NameMappingApplyInput) => api.nameMappings.applyToLibrary(input),
+    // A short job's completion event can arrive before this response; the stream's state is then the newer one.
+    onSuccess: (job) => {
+      if (job)
+        queryClient.setQueryData(queryKeys.libraryEdit, (current: LibraryEditJobDto | null | undefined) =>
+          current?.id === job.id ? current : job,
+        );
+    },
   });
   const personSync = personSyncQ.data ?? null;
   const runningSync = personSync?.status === "running" ? personSync : null;
@@ -273,6 +312,28 @@ export const ToolDetail = ({
             <p className="text-sm text-muted-foreground">{t.tools.personSyncSummary(personSync.result)}</p>
           ) : null}
         </>
+      )}
+      {toolId === "name-mappings" && (
+        <NameMappingsDetail
+          sources={nameMappingSourcesQ.data}
+          mappings={configQ.data?.nameMappings}
+          translationEnabled={configQ.data?.translate.enableTranslation ?? false}
+          job={libraryEditQ.data ?? null}
+          error={
+            nameMappingSourcesQ.error || configQ.error || stageNamesQ.error
+              ? toErrorMessage(nameMappingSourcesQ.error ?? configQ.error ?? stageNamesQ.error)
+              : null
+          }
+          onSave={async (field, mappings) => void (await saveNameMappingsM.mutateAsync({ field, mappings }))}
+          onApply={async (input) => await applyNameMappingM.mutateAsync(input)}
+          stageNames={stageNamesQ.data}
+          onCheckStageNames={async () =>
+            void queryClient.setQueryData(queryKeys.library.stageNames, await api.nameMappings.checkStageNames())
+          }
+          onCancelStageNameCheck={async () =>
+            void queryClient.setQueryData(queryKeys.library.stageNames, await api.nameMappings.cancelStageNameCheck())
+          }
+        />
       )}
       {toolId === "amazon-poster" && (
         <AmazonPosterWorkspaceDetail

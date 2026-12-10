@@ -312,12 +312,6 @@ export const settingsFields: Messages["settingsFields"] = {
       description:
         "开启后，{actor} 在没有演员名时会回退到片商或卖家名称；如需显示来源，可在模板中使用 {actorFallbackPrefix}{actor}。",
     },
-    "personSync.actorAliases": {
-      label: "演员别名映射",
-      description:
-        "将同一位演员在不同站点的不同译名或曾用名（如：河北彩花 / 河北彩伽）统一为规范名称。后续刮削写入的演员名、{actor} 路径与 NFO 均会使用规范名称，原写法保留为别名用于检索头像与简介；已刮削的影片不会自动重命名。",
-      aliases: ["别名", "演员别名", "别名映射", "统一演员名"],
-    },
     "naming.releaseRule": { label: "发行日期格式" },
     "naming.folderNameMax": { label: "文件夹名最大长度" },
     "naming.fileNameMax": { label: "文件名最大长度" },

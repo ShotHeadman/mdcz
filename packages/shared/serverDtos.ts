@@ -649,7 +649,9 @@ export type ActorSyncCancelInput = z.infer<typeof actorSyncCancelInputSchema>;
 export const taskNotificationSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("invalidate"),
-    resources: z.array(z.enum(["ready", "scan", "scrape-live", "scrape-history", "maintenance", "pending", "library"])),
+    resources: z.array(
+      z.enum(["ready", "scan", "scrape-live", "scrape-history", "maintenance", "pending", "library", "stage-names"]),
+    ),
   }),
   z.object({ kind: z.literal("log"), log: logEntrySchema }),
   z.object({ kind: z.literal("library-edit"), job: libraryEditJobSchema }),

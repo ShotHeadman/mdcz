@@ -10,6 +10,7 @@ export {
   LocalActorSource,
   type LocalActorSourceDependencies,
 } from "./sources/local";
+export { MinnanoActorSource, type MinnanoActorSourceDependencies } from "./sources/minnano";
 export { OfficialActorSource, type OfficialActorSourceDependencies } from "./sources/official";
 export {
   ACTOR_IMAGE_SOURCE_OPTIONS,
