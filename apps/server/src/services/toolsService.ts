@@ -17,6 +17,7 @@ import {
   TranslateService,
   toTarget,
 } from "@mdcz/runtime/scrape";
+import { normalizeTypedNumber } from "@mdcz/runtime/scrape/utils/number";
 import { runtimeLoggerService } from "@mdcz/runtime/shared";
 import {
   applyAmazonPosters,
@@ -90,11 +91,14 @@ export class ToolsService {
       }
       case "crawler-tester": {
         const config = await this.config.get();
-        const result = await new AggregationService(this.crawlerProvider, { config }).aggregate(input.number, {
-          manualScrape:
-            resolveManualScrapeRoute(input.manualUrl, config.network) ??
-            (input.site ? { site: input.site } : undefined),
-        });
+        const result = await new AggregationService(this.crawlerProvider, { config }).aggregate(
+          normalizeTypedNumber(input.number),
+          {
+            manualScrape:
+              resolveManualScrapeRoute(input.manualUrl, config.network) ??
+              (input.site ? { site: input.site } : undefined),
+          },
+        );
         return { toolId: input.toolId, ok: true, data: result };
       }
       case "media-library-tools": {

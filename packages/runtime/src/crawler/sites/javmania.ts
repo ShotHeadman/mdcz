@@ -11,65 +11,50 @@ import { parseIsoDurationToSeconds, readFirstJsonLdRecord, readJsonLdActors } fr
 const BASE_URL = "https://www.jav-mania.net";
 
 // Uncensored studios without an official crawler; JAV Mania keeps one page per release at /movies/<slug>/<id>/.
-const STUDIOS: Array<{ pattern: RegExp; slug: string; studio: string }> = [
-  { pattern: /^PACO-(\d{6}_\d{3})$/u, slug: "pacopacomama", studio: "パコパコママ" },
-  { pattern: /^CARIBPR-(\d{6}_\d{3})$/u, slug: "caribbeanpremium", studio: "カリビアンコムプレミアム" },
-  { pattern: /^MURA-(\d{6}_\d{3,4})$/u, slug: "muramura", studio: "ムラムラ" },
-  { pattern: /^KIN8(?:TENGOKU)?-?(\d{3,4})$/u, slug: "kin8", studio: "金8天国" },
-  { pattern: /^NYOSHIN-((?:N|LES)\d{3,4})$/u, slug: "nyoshin", studio: "女体のしんぴ" },
-  { pattern: /^HGMO-(\d{4})$/u, slug: "hgmo", studio: "Hey動画" },
-  { pattern: /^C0930-([A-Z]{2,8}\d{3,6})$/u, slug: "c0930", studio: "C0930" },
-  { pattern: /^PIKKUR-(\d{5})$/u, slug: "pikkur", studio: "pikkur" },
-  { pattern: /^AV9898-(\d{2,4})$/u, slug: "av9898", studio: "AV9898" },
+const STUDIOS = [
+  { prefix: "PACO", id: String.raw`\d{6}_\d{3}`, slug: "pacopacomama", studio: "パコパコママ" },
+  { prefix: "CARIBPR", id: String.raw`\d{6}_\d{3}`, slug: "caribbeanpremium", studio: "カリビアンコムプレミアム" },
+  { prefix: "MURA", id: String.raw`\d{6}_\d{3,4}`, slug: "muramura", studio: "ムラムラ" },
+  { prefix: "KIN8", id: String.raw`\d{3,4}`, slug: "kin8", studio: "金8天国" },
+  { prefix: "NYOSHIN", id: String.raw`(?:N|LES)\d{3,4}`, slug: "nyoshin", studio: "女体のしんぴ" },
+  { prefix: "HGMO", id: String.raw`\d{4}`, slug: "hgmo", studio: "Hey動画" },
+  { prefix: "C0930", id: String.raw`[A-Z]{2,8}\d{3,6}`, slug: "c0930", studio: "C0930" },
+  { prefix: "PIKKUR", id: String.raw`\d{5}`, slug: "pikkur", studio: "pikkur" },
+  { prefix: "AV9898", id: String.raw`\d{2,4}`, slug: "av9898", studio: "AV9898" },
 ];
 
-const releasePath = (number: string): { path: string; studio: string } | undefined => {
-  const normalized = number.normalize("NFKC").toUpperCase().trim();
-  for (const { pattern, slug, studio } of STUDIOS) {
-    const id = normalized.match(pattern)?.[1];
-    if (id) return { path: `/movies/${slug}/${id.toLowerCase()}/`, studio };
-  }
-  return undefined;
-};
-
-// Same release whatever the language prefix (/ja/movies/…) or trailing slash; only JAV Mania's own hosts count.
-const releaseUrlPath = (url: string): string | undefined => {
-  const parsed = new URL(url);
-  if (!["www.jav-mania.net", "jav-mania.net"].includes(parsed.hostname)) return undefined;
-  return `${parsed.pathname
-    .toLowerCase()
-    .replace(/^\/[a-z]{2}(?=\/movies\/)/u, "")
-    .replace(/\/?$/u, "")}/`;
-};
+const RELEASE_PATH = /\/movies\/([^/]+)\/([^/?#]+)/u;
 
 const stringList = (value: unknown): string[] =>
   (Array.isArray(value) ? value : [value]).filter((item): item is string => typeof item === "string" && !!item.trim());
 
 export class JavManiaCrawler extends BaseCrawler {
-  static readonly numberPattern =
-    /^(?:PACO-\d{6}_\d{3}|CARIBPR-\d{6}_\d{3}|MURA-\d{6}_\d{3,4}|KIN8(?:TENGOKU)?-?\d{3,4}|NYOSHIN-(?:N|LES)\d{3,4}|HGMO-\d{4}|C0930-[A-Z]{2,8}\d{3,6}|PIKKUR-\d{5}|AV9898-\d{2,4})$/iu;
+  static readonly numberPattern = new RegExp(
+    `^(?:${STUDIOS.map(({ prefix, id }) => `${prefix}-${id}`).join("|")})$`,
+    "iu",
+  );
+
   site(): Website {
     return Website.JAVMANIA;
   }
 
   protected async generateSearchUrl(context: Context): Promise<string | null> {
-    const release = releasePath(context.number);
-    return release ? `${BASE_URL}${release.path}` : null;
+    const [, prefix, id] = context.number.match(/^([^-]+)-(.+)$/u) ?? [];
+    const studio = STUDIOS.find((candidate) => candidate.prefix === prefix);
+    return studio ? `${BASE_URL}/movies/${studio.slug}/${id.toLowerCase()}/` : null;
   }
 
   protected async parseSearchPage(_context: Context, _$: CheerioAPI, searchUrl: string): Promise<SearchPageResolution> {
     return this.reuseSearchDocument(searchUrl);
   }
 
-  protected async parseDetailPage(context: Context, $: CheerioAPI, detailUrl: string): Promise<CrawlerData | null> {
-    const release = releasePath(context.number);
+  protected async parseDetailPage(_context: Context, $: CheerioAPI, detailUrl: string): Promise<CrawlerData | null> {
     const video = readFirstJsonLdRecord($);
-    // The canonical URL and the VideoObject URL name the release the page belongs to; anything else (redirect,
-    // landing page, another release) is a miss.
-    const canonical = toAbsoluteUrl(detailUrl, pageIdentityUrl($));
-    if (!release || video?.["@type"] !== "VideoObject" || typeof video.name !== "string" || !canonical) return null;
-    const identities = [canonical, typeof video.url === "string" ? toAbsoluteUrl(detailUrl, video.url) : canonical];
-    if (identities.some((url) => !url || releaseUrlPath(url) !== release.path)) return null;
+    const [path, slug, id] = pageIdentityUrl($).match(RELEASE_PATH) ?? [];
+    const release = STUDIOS.find((candidate) => candidate.slug === slug);
+    if (!release || video?.["@type"] !== "VideoObject" || typeof video.name !== "string") return null;
+    // The page's first VideoObject could describe another release, such as a related one.
+    if (typeof video.url === "string" && video.url.match(RELEASE_PATH)?.[0] !== path) return null;
 
     // Performer names: the Japanese name follows each English one in a <span lang="ja">【…】</span>.
     const performerCell = $("table.detail-table tr")
@@ -89,7 +74,7 @@ export class JavManiaCrawler extends BaseCrawler {
     const thumb = toAbsoluteUrl(detailUrl, stringList(video.thumbnailUrl)[0]);
 
     return {
-      number: context.number.normalize("NFKC").toUpperCase().trim(),
+      number: `${release.prefix}-${id.toUpperCase()}`,
       title: video.name.replace(/\s*\([^()]*\)$/u, "").trim() || video.name,
       actors: japaneseNames.length > 0 ? japaneseNames : readJsonLdActors(video.actor),
       genres: stringList(video.genre),

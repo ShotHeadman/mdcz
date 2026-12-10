@@ -74,11 +74,10 @@ describe("JavManiaCrawler", () => {
   it.each([
     ["CARIBPR-112426_001", "https://www.jav-mania.net/movies/caribbeanpremium/112426_001/"],
     ["MURA-112126_1276", "https://www.jav-mania.net/movies/muramura/112126_1276/"],
-    ["KIN8TENGOKU-4278", "https://www.jav-mania.net/movies/kin8/4278/"],
+    ["KIN8-4278", "https://www.jav-mania.net/movies/kin8/4278/"],
     ["NYOSHIN-LES001", "https://www.jav-mania.net/movies/nyoshin/les001/"],
     ["C0930-HITOZUMA0051", "https://www.jav-mania.net/movies/c0930/hitozuma0051/"],
     ["AV9898-100", "https://www.jav-mania.net/movies/av9898/100/"],
-    ["KIN84278", "https://www.jav-mania.net/movies/kin8/4278/"],
   ])("requests the release page for %s", async (number, detailUrl) => {
     const canonicalPath = new URL(detailUrl).pathname;
     const networkClient = new FixtureNetworkClient(new Map([[detailUrl, createDetailHtml(canonicalPath)]]));
@@ -116,34 +115,25 @@ describe("JavManiaCrawler", () => {
     expect(response.result.success).toBe(false);
   });
 
-  it("accepts a language-prefixed manual detail URL for the same release", async () => {
+  it("reads the release from a manual detail URL and rejects a number that names another one", async () => {
     const detailUrl = "https://www.jav-mania.net/ja/movies/pacopacomama/112426_100";
     const networkClient = new FixtureNetworkClient(
       new Map([[detailUrl, createDetailHtml("/ja/movies/pacopacomama/112426_100")]]),
     );
     const crawler = new JavManiaCrawler(withGateway(networkClient));
+    const crawl = async (number: string) =>
+      (await crawler.crawl({ number, site: Website.JAVMANIA, options: { detailUrl } })).result;
 
-    const response = await crawler.crawl({
-      number: "PACO-112426_100",
-      site: Website.JAVMANIA,
-      options: { detailUrl },
-    });
-
-    expect(response.result.success).toBe(true);
-  });
-
-  it("accepts a manual detail URL for the same release", async () => {
-    const detailUrl = "https://www.jav-mania.net/movies/pacopacomama/112426_100/";
-    const networkClient = new FixtureNetworkClient(new Map([[detailUrl, createDetailHtml()]]));
-    const crawler = new JavManiaCrawler(withGateway(networkClient));
-
-    const response = await crawler.crawl({
-      number: "PACO-112426_100",
-      site: Website.JAVMANIA,
-      options: { detailUrl },
-    });
-
-    expect(response.result.success).toBe(true);
+    for (const number of ["PACO-112426_100", "112426_100"]) {
+      expect(await crawl(number)).toMatchObject({
+        success: true,
+        data: { number: "PACO-112426_100", studio: "パコパコママ" },
+      });
+    }
+    // 1pondo numbers the same day's releases in the same form.
+    for (const number of ["1PON-112426_100", "112426_101", "ABC-123"]) {
+      expect(await crawl(number)).toMatchObject({ success: false, reason: "not_found" });
+    }
   });
 
   it("serves only the studio codes it covers", () => {

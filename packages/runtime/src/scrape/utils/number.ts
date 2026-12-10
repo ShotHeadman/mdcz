@@ -71,6 +71,8 @@ const SHORT_TOKEN_PATTERNS = [
 const COMMON_DOMAIN_PATTERN =
   /(?:^|[-_.\s[])(?:WWW\.)?[A-Z0-9_-]+\.(?:COM|NET|ORG|LA|CC|ME|XYZ|TOP|VIP|TV)[@_\-\s]*/giu;
 
+const KIN8_TAG = /KIN8(?:TENGOKU)?[-_\s]?(?=\d)/giu;
+
 const stripTrailingTokens = (value: string, options: { stripBarePart: boolean }): string => {
   let current = value;
 
@@ -111,6 +113,7 @@ const normalizeName = (rawName: string, escapeStrings: string[] = [], options: {
   normalized = normalized
     .replace(/FC2[-_ ]?PPV/giu, "FC2-")
     .replace(/GACHIPPV/giu, "GACHI")
+    .replace(KIN8_TAG, "KIN8-")
     .replace(/--+/gu, "-")
     .replace(/\d{4}[-_.]\d{1,2}[-_.]\d{1,2}/gu, "")
     .replace(/[-[]\d{2}[-_.]\d{2}[-_.]\d{2}\]?/gu, "")
@@ -164,9 +167,10 @@ const formatFirstCapture = (prefix: string): NonNullable<NumberExtractionRule["f
   return (match) => `${prefix}-${match[1]}`;
 };
 
-// Caribbeancompr is a separate studio that shares Caribbeancom's prefix.
+// Caribbeancompr is a separate studio that shares Caribbeancom's prefix. Surnames end or start with "mura"
+// (`Nakamura`, `Murakami`), so that tag alone must not touch other letters.
 const DATE_SEQUENCE_STUDIO =
-  "(?<studio>1PON(?:DO)?|10MU(?:SUME)?|CARIB(?:BEANCOM)?PR|CARIB(?:BEANCOM)?|PACO(?:PACOMAMA)?|MURA(?:MURA)?)";
+  "(?<studio>1PON(?:DO)?|10MU(?:SUME)?|CARIB(?:BEANCOM)?(?:PR)?|PACO(?:PACOMAMA)?|MURAMURA|(?<![A-Z])MURA(?![A-Z]))";
 const DATE_SEQUENCE = String.raw`(?<date>\d{6})[-_](?<sequence>\d{2,4})`;
 // Canonical prefix, separator and sequence length of each date-sequence studio.
 const DATE_SEQUENCE_FORMATS: Record<string, { separator: string; sequence: RegExp }> = {
@@ -177,25 +181,32 @@ const DATE_SEQUENCE_FORMATS: Record<string, { separator: string; sequence: RegEx
   PACO: { separator: "_", sequence: /^\d{3}$/u },
   MURA: { separator: "_", sequence: /^\d{3,4}$/u },
 };
-// Studio tags lead (`1pon-100524_001`) or trail (`100524_001-1pon`) the number as whole words, so `SAMURA-…` or
-// `…-CARIBPRINCE` keep their own reading.
+// Studio tags lead (`1pon-100524_001`) or trail (`100524_001-1pon`) the number.
 const TAGGED_DATE_SEQUENCE_PATTERNS = [
-  new RegExp(String.raw`(?<![A-Z\d])${DATE_SEQUENCE_STUDIO}[-_.\s]*${DATE_SEQUENCE}(?!\d)`, "giu"),
-  new RegExp(String.raw`(?<!\d)${DATE_SEQUENCE}[-_.\s]*${DATE_SEQUENCE_STUDIO}(?![A-Z\d])`, "giu"),
+  new RegExp(String.raw`${DATE_SEQUENCE_STUDIO}[-_.\s]*${DATE_SEQUENCE}(?!\d)`, "giu"),
+  new RegExp(String.raw`(?<!\d)${DATE_SEQUENCE}[-_.\s]*${DATE_SEQUENCE_STUDIO}`, "giu"),
 ];
 
-const extractTaggedDateSequence = (fileName: string): string | undefined => {
+/** The studio and its own label of a date-sequence number that names its studio, e.g. `1PON` and `100524_001`. */
+export const readTaggedDateSequence = (text: string): { studio: string; label: string } | undefined => {
   for (const pattern of TAGGED_DATE_SEQUENCE_PATTERNS) {
-    for (const { groups } of fileName.matchAll(pattern)) {
+    for (const { groups } of text.matchAll(pattern)) {
       if (!groups) continue;
       const tag = groups.studio.toUpperCase();
       const studio = tag.startsWith("CARIB") ? (tag.endsWith("PR") ? "CARIBPR" : "CARIB") : tag.slice(0, 4);
       const format = DATE_SEQUENCE_FORMATS[studio];
       if (!format?.sequence.test(groups.sequence)) continue;
-      return `${studio}-${groups.date}${format.separator}${groups.sequence}`;
+      return { studio, label: `${groups.date}${format.separator}${groups.sequence}` };
     }
   }
   return undefined;
+};
+
+/** A number the user typed, with its studio spelled the way file names are read (`PACOPACOMAMA-…` → `PACO-…`). */
+export const normalizeTypedNumber = (number: string): string => {
+  const typed = number.trim().toUpperCase();
+  const tagged = readTaggedDateSequence(typed);
+  return tagged ? `${tagged.studio}-${tagged.label}` : typed.replace(KIN8_TAG, "KIN8-");
 };
 
 const ORDERED_NUMBER_EXTRACTION_RULES: NumberExtractionRule[] = [
@@ -212,7 +223,7 @@ const ORDERED_NUMBER_EXTRACTION_RULES: NumberExtractionRule[] = [
   { pattern: /(T28-?\d{3,})/iu },
   { pattern: /(S2M[BD]*-\d{3,})/iu },
   { pattern: /(MCB3D[BD]*-\d{2,})/iu },
-  { pattern: /(KIN8(?:TENGOKU)?-?\d{3,})/iu },
+  { pattern: /(KIN8-\d{3,})/iu },
   { pattern: /(CW3D2D?BD-?\d{2,})/iu },
   { pattern: /(MMR-?[A-Z]{2,}-?\d+[A-Z]*)/iu },
   { pattern: /(XXX-AV-\d{4,})/iu },
@@ -230,9 +241,9 @@ const ORDERED_NUMBER_EXTRACTION_RULES: NumberExtractionRule[] = [
 ];
 
 export const extractNumber = (fileName: string, escapeStrings: string[] = []): string => {
-  const taggedDateSequence = extractTaggedDateSequence(fileName);
-  if (taggedDateSequence) {
-    return taggedDateSequence;
+  const tagged = readTaggedDateSequence(fileName);
+  if (tagged) {
+    return `${tagged.studio}-${tagged.label}`;
   }
 
   const normalized = normalizeRawName(fileName, escapeStrings);
@@ -455,7 +466,7 @@ export const parseFileInfo = (filePath: string, rules: FilenameRules = {}): File
   const uncensoredChoice = umr ? "umr" : leak ? "leak" : uncensored ? "uncensored" : undefined;
   const resolutionMatch = RESOLUTION_PATTERNS.map((pattern) => normalizedUpper.match(pattern)).find(Boolean);
   const tokens = rules.filenameIgnoreTokens ?? [];
-  const number = mapped?.trim().toUpperCase() ?? extractNumber(markerFreeStem, tokens);
+  const number = mapped ? normalizeTypedNumber(mapped) : extractNumber(markerFreeStem, tokens);
   const part =
     detectNamedPart(markerFreeStem, number) ??
     detectBareNumericPart(markerFreeStem, number, tokens) ??

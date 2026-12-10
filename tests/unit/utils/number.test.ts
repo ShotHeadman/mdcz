@@ -48,13 +48,19 @@ describe("extractNumber", () => {
       { input: "caribbeancompr-112426_001", expected: "CARIBPR-112426_001" },
       { input: "muramura 112126_1276", expected: "MURA-112126_1276" },
       { input: "muramura-112126_332", expected: "MURA-112126_332" },
+      { input: "kin8tengoku-4278", expected: "KIN8-4278" },
+      { input: "kin84278", expected: "KIN8-4278" },
       { input: "c0930-ki261027", expected: "C0930-KI261027" },
       { input: "c0930 hitozuma0051", expected: "C0930-HITOZUMA0051" },
       { input: "nyoshin n3424", expected: "NYOSHIN-N3424" },
       { input: "nyoshin-les001", expected: "NYOSHIN-LES001" },
-      { input: "XPACO-112426_100", expected: "XPACO-112426" },
+      { input: "javcarib-100524-001", expected: "CARIB-100524-001" },
+      { input: "100524_001-1ponHD", expected: "1PON-100524_001" },
+      { input: "112426_100-pacoHD", expected: "PACO-112426_100" },
+      { input: "112426_001-caribprHD", expected: "CARIBPR-112426_001" },
+      { input: "112126_332-muramuraHD", expected: "MURA-112126_332" },
       { input: "SAMURA-112126_332", expected: "SAMURA-112126" },
-      { input: "100524_001-CARIBPRINCE", expected: "100524_001" },
+      { input: "100524_001-Murakami", expected: "100524_001" },
       { input: "PACO-112426_1000-1PON-100524_001", expected: "1PON-100524_001" },
       { input: "XC0930-KI261027", expected: "XC-0930" },
       { input: "XNYOSHIN-N3424", expected: "N3424" },
@@ -107,7 +113,7 @@ describe("extractNumber", () => {
 });
 
 describe("parseFileInfo", () => {
-  it("ignores configured literal tokens without changing the original file identity", () => {
+  it("applies ignored tokens and mapped numbers without changing the original file identity", () => {
     const filePath = "/tmp/[7SiS-001]+ ABF-252-CD2.mkv";
 
     expect(parseFileInfo(filePath).number).toBe("7SIS-001");
@@ -120,6 +126,15 @@ describe("parseFileInfo", () => {
         suffix: "-CD2",
       },
     });
+    for (const [typed, number] of [
+      ["pacopacomama-112426_100", "PACO-112426_100"],
+      ["MURAMURA 112126_1276", "MURA-112126_1276"],
+      ["KIN8TENGOKU-4278", "KIN8-4278"],
+      ["KIN84278", "KIN8-4278"],
+      ["abf-252", "ABF-252"],
+    ]) {
+      expect(parseFileInfo(filePath, { numberMappings: { "7sis": typed } }).number).toBe(number);
+    }
   });
 
   it("recognizes configured marker words as whole words and reads the number and part without them", () => {
@@ -148,6 +163,7 @@ describe("parseFileInfo", () => {
   });
 
   it("parses multipart suffixes and preserves their raw text", () => {
+    expect(parseFileInfo("/tmp/kin8tengoku-4278-2.mp4")).toMatchObject({ number: "KIN8-4278", part: { number: 2 } });
     expect(parseFileInfo("/tmp/1PON-100524_001-2.mp4")).toMatchObject({
       number: "1PON-100524_001",
       part: { number: 2, suffix: "-2" },

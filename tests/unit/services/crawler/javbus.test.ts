@@ -89,19 +89,22 @@ describe("JavbusCrawler", () => {
         },
       },
       {
-        number: "1PON-091026_001",
-        directUrl: "https://www.javbus.com/091026_001",
-        searchUrl: "https://www.javbus.com/search/091026_001",
-        detailUrl: "https://www.javbus.com/091026_001",
+        number: "091026-1276",
+        directUrl: "https://www.javbus.com/091026_1276",
+        searchUrl: "https://www.javbus.com/search/091026_1276",
+        detailUrl: "https://www.javbus.com/091026_1276",
         searchHtml: "",
         detailHtml: `
           <html><body>
-            <h3>091026_001 1pondo Title</h3>
-            <p><span class="header">識別碼:</span> <span>091026_001</span></p>
+            <h3>091026_1276 Muramura Title</h3>
+            <p><span class="header">識別碼:</span> <span>091026_1276</span></p>
           </body></html>
         `,
         assert: (data: Awaited<ReturnType<JavbusCrawler["crawl"]>>) => {
-          expect(data.result).toMatchObject({ success: true, data: { number: "091026_001", title: "1pondo Title" } });
+          expect(data.result).toMatchObject({
+            success: true,
+            data: { number: "091026_1276", title: "Muramura Title" },
+          });
         },
       },
       {
