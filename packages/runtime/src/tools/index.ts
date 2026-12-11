@@ -13,6 +13,7 @@ export {
   type BatchNfoTranslatorDependencies,
   scanBatchNfoTranslations,
 } from "./batchNfoTranslator";
+export { matchSubtitles } from "./subtitleMatcher";
 
 const DEFAULT_MEDIA_EXTENSIONS = new Set([
   ".mp4",

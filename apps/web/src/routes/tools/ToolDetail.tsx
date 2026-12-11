@@ -12,6 +12,7 @@ import type {
   BatchTranslateMode,
   BatchTranslateScanItem,
   MediaServerConnectionCheckResult,
+  SubtitleMatchResult,
 } from "@mdcz/shared/toolTypes";
 import { useT } from "@mdcz/views/i18n";
 import {
@@ -23,6 +24,7 @@ import {
   type PersonServer,
   type PersonSyncMode,
   SingleFileScraperDetail,
+  SubtitleMatcherDetail,
   SymlinkManagerDetail,
   ToolDetailShell,
 } from "@mdcz/views/tools";
@@ -68,6 +70,8 @@ const resolveToolImageCandidates = (candidates: string[], roots: Array<{ hostPat
     })
     .filter((value, index, values) => value.length > 0 && values.indexOf(value) === index);
 };
+
+const suggestDirectory = async (path: string) => await api.serverPaths.suggest({ path, intent: "workbench-scan" });
 
 export const ToolDetail = ({
   toolId,
@@ -222,6 +226,13 @@ export const ToolDetail = ({
           onBrowseSourceDir={browseDirectory}
           onBrowseDestDir={browseDirectory}
           onRun={(input) => void executeM.mutate({ toolId, ...input })}
+        />
+      )}
+      {toolId === "subtitle-matcher" && (
+        <SubtitleMatcherDetail
+          loadDirectorySuggestions={suggestDirectory}
+          onBrowseDirectory={browseDirectory}
+          onMatch={async (input) => (await api.tools.execute({ toolId, ...input })).data as SubtitleMatchResult}
         />
       )}
       {toolId === "batch-nfo-translator" && (

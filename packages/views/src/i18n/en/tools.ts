@@ -3,6 +3,7 @@ import type {
   ConnectionCheckReason,
   MediaServerCheckKey,
   PersonSyncResult,
+  SubtitleMatchResult,
 } from "@mdcz/shared/toolTypes";
 
 export const tools = {
@@ -103,6 +104,31 @@ export const tools = {
     rewriteDone: "Library updated",
     rewriteFailed: "Library update failed",
     nothingToRewrite: "No movies in your library need updating.",
+  },
+  subtitleMatcher: {
+    directory: "Subtitle folder",
+    directoryPlaceholder: "Enter the folder that holds your subtitles",
+    hint: "Includes all subfolders. Matches the number and part in each file name, and never overwrites a subtitle.",
+    match: "Match subtitles",
+    matching: "Matching…",
+    copying: "Copying…",
+    confirmTitle: (count: number) => `Copy ${count} ${count === 1 ? "subtitle" : "subtitles"}?`,
+    confirmDescription: (movies: number, skipped: string) =>
+      `They will be copied next to ${movies} ${movies === 1 ? "movie" : "movies"}, and the originals stay where they are. This can't be undone in one click.${skipped && `\nSkipped: ${skipped}`}`,
+    confirmCopy: "Copy",
+    done: (count: number, movies: number) =>
+      `Added ${count} ${count === 1 ? "subtitle" : "subtitles"} to ${movies} ${movies === 1 ? "movie" : "movies"}`,
+    nothingToCopy: "No subtitles to copy",
+    noSubtitles: "No subtitle files in this folder",
+    copyFailed: "Could not copy the subtitles",
+    skipped: ({ existing, unmatched, failed }: SubtitleMatchResult): string =>
+      [
+        failed && `${failed} failed, see the logs`,
+        existing && `${existing} already there`,
+        unmatched && `${unmatched} without a matching movie`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
   },
   connectionCheck: {
     stepLabels: {

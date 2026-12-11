@@ -54,4 +54,11 @@ export const toolCatalog: Record<ToolId, ToolText> = {
     detailDescription:
       "Merge variant names from your library into one preferred name. Future scrapes and maintenance will use it automatically, and you can update existing movies right away.",
   },
+  "subtitle-matcher": {
+    title: "Subtitle matching",
+    description: "Find subtitles for your library movies in a folder and place them beside each movie.",
+    detailTitle: "Subtitle matching",
+    detailDescription:
+      "Match subtitles to library movies by number, then copy each one next to its movie, named after the video.",
+  },
 };

@@ -96,6 +96,30 @@ export const tools: Messages["tools"] = {
     rewriteFailed: "媒体库更新失败",
     nothingToRewrite: "媒体库中没有需要更新的影片。",
   },
+  subtitleMatcher: {
+    directory: "字幕文件夹",
+    directoryPlaceholder: "输入存放字幕的文件夹路径",
+    hint: "包含所有子文件夹。按文件名中的番号和分段匹配，已有的字幕不会被覆盖。",
+    match: "匹配字幕",
+    matching: "正在匹配…",
+    copying: "正在复制…",
+    confirmTitle: (count: number) => `复制 ${count} 个字幕？`,
+    confirmDescription: (movies: number, skipped: string) =>
+      `字幕将复制到 ${movies} 部影片旁，原文件保留不动。复制后无法一键撤销。${skipped && `\n将跳过：${skipped}`}`,
+    confirmCopy: "复制",
+    done: (count: number, movies: number) => `已为 ${movies} 部影片添加 ${count} 个字幕`,
+    nothingToCopy: "没有需要复制的字幕",
+    noSubtitles: "文件夹中没有字幕文件",
+    copyFailed: "字幕复制失败",
+    skipped: ({ existing, unmatched, failed }) =>
+      [
+        failed && `${failed} 个复制失败，详见日志`,
+        existing && `${existing} 个已存在`,
+        unmatched && `${unmatched} 个没有对应影片`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+  },
   connectionCheck: {
     stepLabels: {
       server: "服务可访问",

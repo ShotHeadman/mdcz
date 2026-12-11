@@ -1292,6 +1292,11 @@ export const toolExecuteInputSchema = z.discriminatedUnion("toolId", [
     dryRun: z.boolean().optional(),
   }),
   z.object({
+    toolId: z.literal("subtitle-matcher"),
+    directory: z.string().trim().min(1),
+    dryRun: z.boolean(),
+  }),
+  z.object({
     toolId: z.literal("batch-nfo-translator"),
     action: z.enum(["translate-text", "scan", "apply"]).optional().default("translate-text"),
     mode: z.enum(["untranslated", "all", "restore"]).optional(),

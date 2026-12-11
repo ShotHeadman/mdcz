@@ -628,6 +628,26 @@ export class LibraryRepository {
     );
   }
 
+  /** Every numbered video at the path a media server plays it through: its link where it has one, else the file. */
+  listPlayedFiles() {
+    return this.database.db
+      .select({
+        movieId: libraryItemFiles.itemId,
+        number: sql<string>`${libraryItems.number}`,
+        partNumber: libraryItemFiles.partNumber,
+        rootId: sql<string>`coalesce(${libraryItemAssets.rootId}, ${libraryItemFiles.rootId})`,
+        relativePath: sql<string>`coalesce(${libraryItemAssets.relativePath}, ${libraryItemFiles.rootRelativePath})`,
+      })
+      .from(libraryItemFiles)
+      .innerJoin(libraryItems, eq(libraryItems.id, libraryItemFiles.itemId))
+      .leftJoin(
+        libraryItemAssets,
+        and(eq(libraryItemAssets.fileId, libraryItemFiles.id), eq(libraryItemAssets.kind, "link")),
+      )
+      .where(isNotNull(libraryItems.number))
+      .all();
+  }
+
   /**
    * Raw crawler payloads only — no file/asset joins and no record mapping. For callers that need a
    * single field out of every entry, this avoids the per-entry work a full listing would do.

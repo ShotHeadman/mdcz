@@ -44,4 +44,10 @@ export const toolCatalog: Messages["toolCatalog"] = {
     detailDescription:
       "将同一演员、标签、片商等的不同写法统一为主名称。保存后将应用于后续刮削与维护，也可一键更新媒体库中已有影片。",
   },
+  "subtitle-matcher": {
+    title: "字幕匹配",
+    description: "从字幕文件夹中找出媒体库影片的字幕，放到影片旁。",
+    detailTitle: "字幕匹配",
+    detailDescription: "按番号为媒体库中的影片匹配字幕，复制到影片旁并以影片文件名命名。",
+  },
 };

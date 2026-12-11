@@ -24,6 +24,7 @@ import {
   applyBatchNfoTranslations,
   createSymlinks,
   lookupAmazonPoster,
+  matchSubtitles,
   scanAmazonPosters,
   scanBatchNfoTranslations,
 } from "@mdcz/runtime/tools";
@@ -115,6 +116,19 @@ export class ToolsService {
       }
       case "symlink-manager": {
         const result = await createSymlinks(input);
+        return { toolId: input.toolId, ok: result.failed === 0, data: result };
+      }
+      case "subtitle-matcher": {
+        const [config, state, roots] = await Promise.all([
+          this.config.get(),
+          this.persistence.getState(),
+          this.mediaRoots.listRoots(),
+        ]);
+        const result = await matchSubtitles(input, {
+          videos: state.repositories.library.listPlayedFiles(),
+          roots,
+          filenameRules: config.scrape,
+        });
         return { toolId: input.toolId, ok: result.failed === 0, data: result };
       }
       case "batch-nfo-translator": {
