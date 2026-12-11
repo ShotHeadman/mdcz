@@ -1301,21 +1301,27 @@ describe("buildServer scrape integration", () => {
     expect(await pendingItems()).toEqual([]);
   });
 
-  it("copies a failed .strm as-is into a copy library output without an NFO, replacing an earlier copy", async () => {
+  it("copies failed .strm files as-is as library movies, which later scrapes of their sources leave out or replace", async () => {
     const root = await createTempRoot("pending-copy-strm-source");
     const output = await createTempRoot("pending-copy-strm-output");
-    const relativePath = "nested/MISS-404.strm";
-    const sourceFile = join(root, relativePath);
-    const targetFile = join(output, relativePath);
-    await mkdir(dirname(sourceFile), { recursive: true });
-    await writeFile(sourceFile, "cloud/raw.mp4\n", "utf8");
+    const numbered = "nested/MISS-404.strm";
+    const unnumbered = "nested/女教师的秘密.strm";
+    await mkdir(join(root, "nested"));
+    await writeFile(join(root, numbered), "cloud/raw.mp4\n", "utf8");
+    await writeFile(join(root, unnumbered), "https://cloud.invalid/raw.mp4\n", "utf8");
 
-    const { fastify } = await createTestServer({
+    let listed = false;
+    const aggregation = createTestAggregation("https://unused.example/image.png");
+    const { fastify, services } = await createTestServer({
       scrapeAggregation: {
-        async aggregate() {
-          throw new ScrapeFailureError("not_found", "Simulated not found");
+        async aggregate(...args) {
+          if (!listed) throw new ScrapeFailureError("not_found", "Simulated not found");
+          return await aggregation.aggregate(...args);
         },
       },
+    });
+    await services.config.update({
+      download: { downloadThumb: false, downloadPoster: false, downloadFanart: false, downloadSceneImages: false },
     });
     const token = await loginAsAdmin(fastify);
     const headers = { authorization: `Bearer ${token}` };
@@ -1324,49 +1330,73 @@ describe("buildServer scrape integration", () => {
       outputPath: output,
       directWrite: true,
     });
-    const pendingItems = async () =>
-      (await fastify.inject({ method: "GET", url: "/trpc/pending.list", headers })).json().result.data.items as Array<{
-        id: string;
-      }>;
-    const failScrapeThenCopyAsIs = async () => {
+    const scrape = async (files: object, status: "completed" | "failed") => {
       const started = await fastify.inject({
         method: "POST",
         url: "/trpc/scrape.start",
         headers,
-        payload: { executionMode: "batch", refs: [{ rootId, relativePath }], libraryId },
+        payload: { executionMode: "batch", libraryId, ...files },
       });
-      expect(started.statusCode).toBe(200);
-      await waitForScrapeRunStatus(fastify, token, started.json().result.data.runId, "failed");
-      const listed = await pendingItems();
-      expect(listed).toHaveLength(1);
-      const copied = await fastify.inject({
-        method: "POST",
-        url: "/trpc/pending.copyAsIs",
-        headers,
-        payload: { ids: [listed[0].id] },
-      });
-      expect(copied.statusCode, copied.body).toBe(200);
-      expect(await pendingItems()).toEqual([]);
+      expect(started.statusCode, started.body).toBe(200);
+      const taskId: string = started.json().result.data.runId;
+      await waitForScrapeRunStatus(fastify, token, taskId, status);
+      return (await services.scrape.snapshot({ taskId })).items.length;
     };
+    const folder = { source: { kind: "directory", scanDir: root, recursive: true } };
+    const pendingIds = async () =>
+      (
+        (await fastify.inject({ method: "GET", url: "/trpc/pending.list", headers })).json().result.data
+          .items as Array<{
+          id: string;
+        }>
+      ).map((item) => item.id);
+    const movies = async () =>
+      (await (await services.persistence.getState()).repositories.library.listEntries())
+        .map(({ title, number, mediaIdentity, files }) => ({
+          title,
+          number,
+          mediaIdentity,
+          files: files.map((file) => file.rootRelativePath),
+        }))
+        .sort((left, right) => (left.number ?? "").localeCompare(right.number ?? ""));
 
-    await failScrapeThenCopyAsIs();
-    await expect(readFile(sourceFile, "utf8")).resolves.toBe("cloud/raw.mp4\n");
-    await expect(readFile(targetFile, "utf8")).resolves.toBe(`${join(dirname(sourceFile), "cloud/raw.mp4")}\n`);
-    const outputFiles = (await readdir(output, { recursive: true, withFileTypes: true }))
-      .filter((entry) => entry.isFile())
-      .map((entry) => entry.name);
-    expect(outputFiles).toEqual(["MISS-404.strm"]);
-    const libraryResponse = await fastify.inject({
+    expect(await scrape(folder, "failed")).toBe(2);
+    const copied = await fastify.inject({
       method: "POST",
-      url: "/trpc/library.list",
+      url: "/trpc/pending.copyAsIs",
       headers,
-      payload: { limit: 20 },
+      payload: { ids: await pendingIds() },
     });
-    expect(libraryResponse.json().result.data.entries).toEqual([]);
+    expect(copied.statusCode, copied.body).toBe(200);
+    expect(await pendingIds()).toEqual([]);
+    await expect(readFile(join(root, numbered), "utf8")).resolves.toBe("cloud/raw.mp4\n");
+    await expect(readFile(join(output, numbered), "utf8")).resolves.toBe(`${join(root, "nested/cloud/raw.mp4")}\n`);
+    expect((await readdir(join(output, "nested"))).sort()).toEqual(["MISS-404.strm", "女教师的秘密.strm"]);
+    const unnumberedMovie = {
+      title: "女教师的秘密",
+      number: null,
+      mediaIdentity: "女教师的秘密",
+      files: [unnumbered],
+    };
+    expect(await movies()).toEqual([
+      unnumberedMovie,
+      { title: "MISS-404", number: "MISS-404", mediaIdentity: "MISS-404", files: [numbered] },
+    ]);
 
-    await writeFile(sourceFile, "https://cloud.invalid/refreshed.mp4\n", "utf8");
-    await failScrapeThenCopyAsIs();
-    await expect(readFile(targetFile, "utf8")).resolves.toBe("https://cloud.invalid/refreshed.mp4\n");
+    expect(await scrape(folder, "completed")).toBe(0);
+    expect(await pendingIds()).toEqual([]);
+
+    listed = true;
+    await scrape({ refs: [{ rootId, relativePath: numbered }] }, "completed");
+    expect(await movies()).toEqual([
+      unnumberedMovie,
+      {
+        title: "Runtime Title MISS-404",
+        number: "MISS-404",
+        mediaIdentity: "MISS-404",
+        files: ["Actor A/MISS-404/MISS-404.strm"],
+      },
+    ]);
   });
 
   it("accepts scrape refs that span multiple registered media roots", async () => {

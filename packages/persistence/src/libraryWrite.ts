@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { filesystemPathKey } from "@mdcz/media-store";
-import { eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import type { PersistenceDatabase } from "./database";
 import type { LibraryFileInput, LibraryMovieInput } from "./libraryRepository";
 import { libraryItemAssets, libraryItemFiles, libraryItems, mediaRoots } from "./schema";
@@ -62,7 +62,16 @@ export const writeLibraryRows = (
       .select()
       .from(libraryItemFiles)
       .where(
-        or(eq(libraryItemFiles.id, fileId), inArray(libraryItemFiles.entryIdentity, [sourceIdentity, entryIdentity])),
+        or(
+          eq(libraryItemFiles.id, fileId),
+          inArray(libraryItemFiles.entryIdentity, [sourceIdentity, entryIdentity]),
+          input.retainedSourceIdentity
+            ? and(
+                eq(libraryItemFiles.rootId, input.rootId),
+                eq(libraryItemFiles.retainedSourceIdentity, input.retainedSourceIdentity),
+              )
+            : undefined,
+        ),
       )
       .all();
     const declared = matches.find((file) => file.id === fileId);
@@ -71,7 +80,7 @@ export const writeLibraryRows = (
     if (declared && source && declared.id !== source.id) throw new Error("Library source belongs to another file");
     // A row already registered at the destination whose file is gone from disk is relinked rather than
     // duplicated; the caller verified the destination is unoccupied on disk before committing.
-    return { input, occupant: declared ?? source ?? target, target };
+    return { input, occupant: declared ?? source ?? target, matches };
   });
 
   const occupantItemIds = new Set(occupants.flatMap(({ occupant }) => (occupant ? [occupant.itemId] : [])));
@@ -81,8 +90,10 @@ export const writeLibraryRows = (
   if (id !== movie.id && database.db.select().from(libraryItems).where(eq(libraryItems.id, movie.id)).get())
     throw new Error("Library write cannot merge independent movies");
   const movingFileIds = new Set(occupants.flatMap(({ occupant }) => (occupant ? [occupant.id] : [])));
-  // A file only moves onto a path publication found empty, so another row still registered there is out of date.
-  for (const { target } of occupants) if (target && !movingFileIds.has(target.id)) removeLibraryFile(database, target);
+  // The other rows matched are out of date: a file only moves onto a path publication found empty, and a source copied
+  // again to another path is still one movie, not a second entry beside its earlier copy.
+  for (const { matches } of occupants)
+    for (const file of matches) if (!movingFileIds.has(file.id)) removeLibraryFile(database, file);
 
   const resolved = occupants.map(({ input, occupant }) => {
     const declaredFileId = input.fileId;

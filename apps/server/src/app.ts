@@ -260,7 +260,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
       getConfiguration: async () => await config.get(),
       updateConfiguration: async (patch) => await config.update(patch),
       maintenanceRuntime,
-      onChanged: () => taskEvents.invalidate("pending", "scrape-history"),
+      onChanged: () => taskEvents.invalidate("pending", "scrape-history", "library"),
     });
   const libraryEdit =
     options.services?.libraryEdit ??

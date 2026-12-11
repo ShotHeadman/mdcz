@@ -721,10 +721,15 @@ describe("LibraryRepository", () => {
       },
       files: [{ rootId: "root-1", rootRelativePath: "none/clip.mp4" }],
     });
+    // Copied as-is without metadata, so nothing counts as missing from it.
+    await repository.upsertEntry({
+      movie: { id: "copied", number: "MISS-404" },
+      files: [{ rootId: "root-1", rootRelativePath: "none/MISS-404.strm" }],
+    });
 
     const summary = repository.summary({});
     expect(summary).toEqual({
-      total: 4,
+      total: 5,
       issues: { missingPoster: 2, missingBackdrop: 2, missingSynopsis: 1, noNfo: 1, duplicate: 2 },
       ignored: 0,
       facets: {

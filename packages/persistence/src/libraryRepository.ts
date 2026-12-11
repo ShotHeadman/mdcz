@@ -1011,7 +1011,8 @@ const unresolvedCondition = (
   filter: Pick<LibraryEntryFilter, "includeBackdrop" | "pathPrefixes">,
 ): SQL => {
   if (issue === "missingBackdrop" && filter.includeBackdrop === false) return sql`0`;
-  if (issue !== "duplicate") return HEALTH_CONDITIONS[issue];
+  // A video copied as-is has no metadata because no site has it, so nothing it lacks is a problem to fix.
+  if (issue !== "duplicate") return sql`${libraryItems.crawlerDataJson} IS NOT NULL AND ${HEALTH_CONDITIONS[issue]}`;
   // The same number in another library is a different copy, not a duplicate.
   const sameScope = filter.pathPrefixes ? sql`AND ${pathPrefixCondition(filter.pathPrefixes, sql`other.id`)}` : sql``;
   return sql`trim(coalesce(${libraryItems.number}, '')) <> '' AND EXISTS (
