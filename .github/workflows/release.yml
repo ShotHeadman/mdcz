@@ -48,7 +48,7 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - uses: jdx/mise-action@v4
+      - uses: jdx/mise-action@v5
 
       # The release number is declared by the merged branch name (feat/X.Y.Z or fix/X.Y.Z),
       # so commit prefixes inside a branch cannot change it. A merge that declares none

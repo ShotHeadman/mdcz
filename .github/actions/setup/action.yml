@@ -3,7 +3,7 @@ description: Install the pinned toolchain and restore the pnpm store
 runs:
   using: composite
   steps:
-    - uses: jdx/mise-action@v4
+    - uses: jdx/mise-action@v5
     - name: Get pnpm store directory
       id: pnpm-store
       shell: bash
