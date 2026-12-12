@@ -59,9 +59,7 @@ export function SectionAnchor({
                   {title}
                 </h2>
               )}
-              {description && (
-                <p className="mt-1.5 max-w-prose text-sm leading-6 text-muted-foreground">{description}</p>
-              )}
+              {description && <p className="mt-1.5 max-w-xl text-sm leading-6 text-muted-foreground">{description}</p>}
             </div>
             <CollapsibleTrigger
               aria-label={title ?? label}

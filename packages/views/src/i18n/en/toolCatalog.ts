@@ -29,13 +29,13 @@ export const toolCatalog: Record<ToolId, ToolText> = {
   },
   "media-library-tools": {
     title: "Emby / Jellyfin maintenance",
-    description: "Complete person profiles and check library status to keep media information consistent.",
+    description: "Complete person profiles and check library status.",
     detailTitle: "Person tools",
     detailDescription: "Diagnose the connection and sync person photos and overviews.",
   },
   "symlink-manager": {
     title: "Symlink manager",
-    description: "Create or verify directory mappings in bulk to keep the library structure tidy.",
+    description: "Create or verify directory mappings in bulk.",
     detailTitle: "Symlink manager",
     detailDescription:
       "Mirror a file layout between directories, useful for separating raw storage from the media display directory.",

@@ -10,7 +10,7 @@ export const libraries = {
   createFirstDescription: "Set up source and output directories where finished movies are organized.",
   importExisting: "I already have a library",
   importExistingDescription:
-    "Point MDCz at a directory that already holds videos and NFOs. It reads what is there; nothing is moved or rewritten.",
+    "Point MDCz at a directory that already holds videos and NFOs; nothing in it is moved or rewritten.",
   importTitle: "Import an existing library",
   importSave: "Save and import",
   health: {
@@ -90,7 +90,7 @@ export const libraries = {
     metadataOnly: {
       label: "Metadata only",
       description:
-        "Keep videos in place and export only NFOs and images to the output directory for archiving (the output directory contains no video files, so media servers cannot play them).",
+        "Keep videos in place and export only NFOs and images to the output directory for archiving; media servers can't play from the output directory.",
     },
     inPlace: {
       label: "In-place",
@@ -117,7 +117,7 @@ export const libraries = {
     },
   } satisfies Record<DiscoveryMode, { label: string; description: string }>,
   baselineNotice:
-    "When automation is first enabled, existing files in the source directory are recorded as a baseline and will not be scraped automatically. Scrape them manually from the workbench.",
+    "When automation is first enabled, files already in the source directory are not scraped automatically; scrape them from the workbench.",
   issues: {
     libraryPathNotAbsolute: "Enter an absolute path",
     libraryOutputRequired: "This placement needs an output directory",

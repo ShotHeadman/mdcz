@@ -1,6 +1,11 @@
 import path from "node:path";
 import { ASSET_NAMING_MODES, NFO_NAMING_MODES } from "@mdcz/shared/assetNaming";
 import type { MediaLibrarySettings } from "@mdcz/shared/mediaLibrary";
+import {
+  DEFAULT_POSTER_TAG_BADGE_PLACEMENTS,
+  POSTER_TAG_BADGE_CORNERS,
+  POSTER_TAG_BADGE_TYPE_OPTIONS,
+} from "@mdcz/shared/posterBadges";
 
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -84,6 +89,31 @@ const moveActorAliases = (document: Record<string, unknown>): boolean => {
   return true;
 };
 
+/** Until 0.24 a list said which poster badges to draw and one corner held them all; each badge has its own corner now. */
+const splitBadgeCorners = (document: Record<string, unknown>): boolean => {
+  const download = record(document.download);
+  const { tagBadgeTypes, tagBadgePosition } = download;
+  if (tagBadgeTypes === undefined && tagBadgePosition === undefined) return false;
+  const drawn = (type: (typeof POSTER_TAG_BADGE_TYPE_OPTIONS)[number]) =>
+    Array.isArray(tagBadgeTypes) ? tagBadgeTypes.includes(type) : DEFAULT_POSTER_TAG_BADGE_PLACEMENTS[type] !== "off";
+  const corner = option(tagBadgePosition, POSTER_TAG_BADGE_CORNERS, "topLeft");
+  download.tagBadgeCorners = Object.fromEntries(
+    POSTER_TAG_BADGE_TYPE_OPTIONS.map((type) => [type, drawn(type) ? corner : "off"]),
+  );
+  delete download.tagBadgeTypes;
+  delete download.tagBadgePosition;
+  return true;
+};
+
+/** Until 0.24 a switch turned the proxy on and off apart from its type; the type "none" is that switch now. */
+const mergeProxySwitch = (document: Record<string, unknown>): boolean => {
+  const network = record(document.network);
+  if (network.useProxy === undefined) return false;
+  if (network.useProxy !== true) network.proxyType = "none";
+  delete network.useProxy;
+  return true;
+};
+
 /**
  * Settings that moved into libraries or into sections of their own. This is the only code that reads them: it rewrites
  * `raw` in place for the current schema and returns what libraries take over, which is empty when only a section
@@ -94,7 +124,12 @@ const moveActorAliases = (document: Record<string, unknown>): boolean => {
  */
 export const convertLegacyConfiguration = (raw: unknown): LegacyConfigurationConversion | undefined => {
   const document = record(raw);
-  const movedSection = [moveLlmSettings(document), moveActorAliases(document)].some(Boolean);
+  const movedSection = [
+    moveLlmSettings(document),
+    moveActorAliases(document),
+    splitBadgeCorners(document),
+    mergeProxySwitch(document),
+  ].some(Boolean);
   const naming = readLibraryNaming(document);
   if (!isSingleDirectoryConfiguration(document)) return naming ? { naming } : movedSection ? {} : undefined;
 

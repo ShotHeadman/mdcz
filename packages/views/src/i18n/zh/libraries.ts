@@ -7,7 +7,7 @@ export const libraries: Messages["libraries"] = {
   createFirst: "创建第一个库",
   createFirstDescription: "配置视频来源与整理输出目录，刮削完成后将自动归档入库。",
   importExisting: "我已有媒体库",
-  importExistingDescription: "指向一个已有视频和 NFO 的目录，MDCz 只读取现有内容，不移动也不改写任何文件。",
+  importExistingDescription: "指向一个已有视频和 NFO 的目录，MDCz 不会移动或改写其中的文件。",
   importTitle: "导入已有媒体库",
   importSave: "保存并导入",
   health: {
@@ -72,8 +72,7 @@ export const libraries: Messages["libraries"] = {
     },
     metadataOnly: {
       label: "仅元数据",
-      description:
-        "视频保留原位，仅将 NFO 和图片导出到输出目录用于归档备份（输出目录不含视频，媒体服务器无法直接播放）。",
+      description: "视频保留原位，仅将 NFO 和图片导出到输出目录用于归档备份；媒体服务器无法从输出目录播放。",
     },
     inPlace: { label: "原地整理", description: "视频保留原始位置和文件名，元数据写在视频同级目录，无需指定输出目录。" },
   },
@@ -89,8 +88,7 @@ export const libraries: Messages["libraries"] = {
       description: "由 CloudDrive2 把变更通知给 MDCz；在其文件系统监控中设置向下方 Webhook 发送 POST。",
     },
   },
-  baselineNotice:
-    "首次开启自动化时，来源目录中现存的文件仅作为基线记录，不会自动触发刮削；存量文件请前往工作台手动刮削。",
+  baselineNotice: "首次开启自动化时，来源目录中已有的文件不会自动刮削，请在工作台手动刮削。",
   issues: {
     libraryPathNotAbsolute: "请输入绝对路径",
     libraryOutputRequired: "这种放置方式需要输出目录",

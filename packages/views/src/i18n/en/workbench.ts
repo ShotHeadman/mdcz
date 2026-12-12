@@ -21,8 +21,7 @@ export const workbench = {
   pause: "Pause",
   stopScrape: "Stop scrape task",
   stop: "Stop",
-  scrapeReturnDescription:
-    "Returning will clear the current scrape results and return to the workbench setup. Are you sure you want to continue?",
+  scrapeReturnDescription: "Returning will clear the current scrape results. Are you sure you want to continue?",
   rescrapeDirectory: "Rescrape this directory",
   taskStateVideos: "Videos",
   taskStateSkipped: "Skipped",

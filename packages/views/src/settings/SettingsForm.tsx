@@ -1,10 +1,11 @@
 import { Search } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useMemo } from "react";
+import { useLoad } from "../common/useLoad";
 import { useT } from "../i18n";
 import { AdvancedSettingsFooterContent } from "./SettingsFooter";
 import { useSettingsSearch } from "./SettingsSearchContext";
-import { useCrawlerSiteOptions } from "./settingsContent";
-import type { FieldAnchor } from "./settingsRegistry";
+import { useSettingsServices } from "./SettingsServices";
+import { type FieldAnchor, isRecord } from "./settingsRegistry";
 import { useToc } from "./TocContext";
 import {
   AdvancedTopLevelSection,
@@ -15,11 +16,45 @@ import {
   MediaServerTopLevelSection,
   NamingTopLevelSection,
   NetworkTopLevelSection,
-  PathsTopLevelSection,
   ScrapeTopLevelSection,
   SystemTopLevelSection,
   TranslateTopLevelSection,
 } from "./TopLevelSections";
+
+function toStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter((item): item is string => typeof item === "string");
+}
+
+function toSiteOptions(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const outputs: string[] = [];
+  for (const item of value) {
+    if (typeof item === "string") {
+      outputs.push(item);
+      continue;
+    }
+    if (isRecord(item) && typeof item.site === "string") {
+      outputs.push(item.site);
+    }
+  }
+  return outputs;
+}
+
+function useCrawlerSiteOptions(flatDefaults: Record<string, unknown>): string[] {
+  const services = useSettingsServices();
+  const { data } = useLoad(() => services.listCrawlerSites(), "sites");
+
+  return useMemo(() => {
+    const fromConfig = toStringArray(flatDefaults["scrape.sites"]);
+    return Array.from(new Set([...toSiteOptions(data?.sites), ...fromConfig]));
+  }, [data, flatDefaults]);
+}
 
 interface SettingsFormProps {
   extraContent?: ReactNode;
@@ -48,7 +83,6 @@ export function SettingsForm({
         <SettingsEmptyState />
       ) : (
         <>
-          <PathsTopLevelSection />
           <ScrapeTopLevelSection siteOptions={siteOptions} />
           <NetworkTopLevelSection />
           <TranslateTopLevelSection />

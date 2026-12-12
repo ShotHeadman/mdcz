@@ -50,7 +50,7 @@ export const tools = {
     clearSelection: "Cancel",
     rules: "Rules",
     rulesHint:
-      "Future scrapes and maintenance replace aliases with the main name. Leave aliases empty to keep a name as-is (overriding built-in rules or translation).",
+      "Future scrapes and maintenance replace aliases with the main name. Without aliases, built-in rules and translation leave the name as written.",
     noRules: "No rules for this field yet.",
     addRule: "Add rule",
     name: "Main name",
@@ -114,7 +114,7 @@ export const tools = {
     copying: "Copying…",
     confirmTitle: (count: number) => `Copy ${count} ${count === 1 ? "subtitle" : "subtitles"}?`,
     confirmDescription: (movies: number, skipped: string) =>
-      `They will be copied next to ${movies} ${movies === 1 ? "movie" : "movies"}, and the originals stay where they are. This can't be undone in one click.${skipped && `\nSkipped: ${skipped}`}`,
+      `They will be copied next to ${movies} ${movies === 1 ? "movie" : "movies"}. This can't be undone in one click.${skipped && `\nSkipped: ${skipped}`}`,
     confirmCopy: "Copy",
     done: (count: number, movies: number) =>
       `Added ${count} ${count === 1 ? "subtitle" : "subtitles"} to ${movies} ${movies === 1 ? "movie" : "movies"}`,
@@ -183,7 +183,7 @@ export const tools = {
     ready: "Ready for person sync",
   },
   emptyPersonLibraryMessage: ({ server, target }: { server: string; target: string }) =>
-    `${server} person library is empty. Connection and permissions are normal, but ${target} sync cannot run. Please create person entries in ${server} first.`,
+    `${server} person library is empty; connection and permissions are fine. Create person entries in ${server} first, then run the ${target} sync.`,
   targetInfo: "person metadata",
   targetPhoto: "person photo",
   diagnosticResult: (server: string) => `${server} diagnostics`,
@@ -209,7 +209,7 @@ export const tools = {
   library: "Library",
   unpin: "Search by number (drop pinned detail page)",
   targetDirectoryPlaceholder: "Enter scraped output directory",
-  amazonPosterScanNote: "After scanning, a batch processing dialog will open to review and select posters to replace.",
+  amazonPosterScanNote: "After scanning, choose the posters to replace in a dialog.",
   startScan: "Start scan",
   scanning: "Scanning…",
   amazonPosterEnhance: "Amazon poster enhancement",
@@ -235,7 +235,7 @@ export const tools = {
   confirmReplace: "Confirm replacement",
   confirmReplaceTitle: "Confirm poster replacement",
   confirmReplaceDescription: (count: number) =>
-    `About to replace poster files for ${count} items, cut to 2:3 by the chosen area and badged with the current settings. This will overwrite existing posters.`,
+    `About to replace poster files for ${count} items, cut to 2:3 by the chosen area and badged with the current settings.`,
   replacing: "Replacing…",
   replaceOutcome: ({ replaced, failed }: { replaced: number; failed: number }) =>
     `Replaced ${replaced} poster${replaced === 1 ? "" : "s"}${failed > 0 ? `, ${failed} failed` : ""}`,
@@ -286,8 +286,7 @@ export const tools = {
   batchTranslateModeHelp: {
     untranslated: "Translate only titles and plots that have no translation yet.",
     all: "Use after switching translation models; existing translations are replaced.",
-    restore:
-      "Remove translations so titles and plots show the source text. With translation on, the next refresh translates again.",
+    restore: "Restores titles and plots to the source text. With translation on, the next refresh translates again.",
   },
   batchTranslateModeOptions: { untranslated: "Untranslated only", all: "Retranslate all", restore: "Restore source" },
   batchTranslateBatchSize: "Items per batch",

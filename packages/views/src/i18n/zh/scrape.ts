@@ -42,7 +42,7 @@ export const scrape: Messages["scrape"] = {
   taskStopped: "任务已停止",
   taskInterrupted: "任务已中断",
   preparingTask: "正在准备任务",
-  taskInterruptedHint: "任务在完成前被中断，可以重新刮削此目录再次运行。",
+  taskInterruptedHint: "可重新刮削此目录。",
 
   // ResultTreeAdapter
   numberCopied: "已复制番号",

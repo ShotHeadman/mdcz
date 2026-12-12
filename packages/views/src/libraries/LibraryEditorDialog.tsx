@@ -32,7 +32,7 @@ import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useLoad } from "../common/useLoad";
 import { useT } from "../i18n";
 import { PathAutocompleteInput, type PathAutocompleteResult } from "../path";
-import { NamingTemplateHelp } from "../settings/settingsContent";
+import { NamingTemplateHelp } from "../settings/NamingTemplateHelp";
 
 export interface LibraryEditorDialogProps {
   open: boolean;

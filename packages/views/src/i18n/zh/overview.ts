@@ -33,7 +33,7 @@ export const overview: Messages["overview"] = {
   },
   maintenance: {
     title: "维护",
-    description: "预览目录变更、修复元数据并处理批量重写，让输出目录保持干净一致。",
+    description: "预览目录变更、修复元数据并处理批量重写。",
     action: "去工作台",
   },
   recent: {

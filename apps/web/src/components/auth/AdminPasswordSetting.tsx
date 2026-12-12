@@ -25,17 +25,15 @@ export const AdminPasswordSetting = () => {
   const [dialogOpen, setDialogOpen] = useState(false);
 
   if (authQ.data?.environmentPasswordConfigured) {
-    return <p className="py-2 text-xs text-muted-foreground">{t.web.passwordManagedByEnvironment}</p>;
+    return <p className="text-xs text-muted-foreground">{t.web.passwordManagedByEnvironment}</p>;
   }
 
   return (
     <>
-      <div className="py-2">
-        <Button variant="outline" onClick={() => setDialogOpen(true)}>
-          <KeyRound />
-          {t.web.changePassword}
-        </Button>
-      </div>
+      <Button variant="outline" onClick={() => setDialogOpen(true)}>
+        <KeyRound />
+        {t.web.changePassword}
+      </Button>
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         {dialogOpen ? <ChangePasswordDialog onDone={() => setDialogOpen(false)} /> : null}
       </Dialog>

@@ -58,12 +58,15 @@ describe("applyPosterTagBadgesIfNeeded", () => {
     await rm(directory, { recursive: true, force: true });
   });
 
-  it("draws badges only on a newly produced poster and records the look with the file's hash", async () => {
+  it.each([
+    ["each badge's corner", "topLeft", "topLeft,bottomRight"],
+    ["a shared corner once", "bottomRight", "bottomRight"],
+  ] as const)("draws badges only on a newly produced poster and records %s with the file's hash", async (_case, subtitle, stampedCorners) => {
+    const tagBadgeCorners = { ...defaultConfiguration.download.tagBadgeCorners, subtitle };
     const watermarkService = { applyTagBadges: vi.fn().mockResolvedValue(undefined) };
     const input = {
       config: createConfiguration({
-        tagBadgeTypes: ["subtitle", "fourK"],
-        tagBadgePosition: "bottomRight",
+        tagBadgeCorners,
         tagBadgeImageOverrides: true,
       }),
       crawlerData: createCrawlerData(),
@@ -79,15 +82,18 @@ describe("applyPosterTagBadgesIfNeeded", () => {
       posterPath,
       [expect.objectContaining({ label: "中字" }), expect.objectContaining({ label: "4K" })],
       expect.objectContaining({
+        corners: tagBadgeCorners,
         imageOverrides: true,
-        position: "bottomRight",
         sizePercent: 100,
         opacity: 100,
         insetPercent: 3,
         onWarn: expect.any(Function),
       }),
     );
-    expect(assets.posterRecord).toEqual({ stamp: "subtitle,fourK|bottomRight|100|100|3|images", sha256: POSTER_SHA });
+    expect(assets.posterRecord).toEqual({
+      stamp: `subtitle,fourK|${stampedCorners}|100|100|3|images`,
+      sha256: POSTER_SHA,
+    });
 
     const kept = createAssets(false);
     await expect(applyPosterTagBadgesIfNeeded({ ...input, assets: kept })).resolves.toBe(kept);
@@ -96,7 +102,10 @@ describe("applyPosterTagBadgesIfNeeded", () => {
 
   it.each([
     ["badges are off", { tagBadges: false }],
-    ["no enabled badge matches", { tagBadgeTypes: ["subtitle" as const] }],
+    [
+      "the only matching badge is off",
+      { tagBadgeCorners: { ...defaultConfiguration.download.tagBadgeCorners, fourK: "off" as const } },
+    ],
   ])("records an unbadged poster when %s", async (_case, download) => {
     const watermarkService = { applyTagBadges: vi.fn().mockResolvedValue(undefined) };
 
@@ -105,7 +114,7 @@ describe("applyPosterTagBadgesIfNeeded", () => {
       config: createConfiguration(download),
       crawlerData: createCrawlerData(),
       dataDir: "/tmp/data",
-      fileInfo: createFileInfo(),
+      fileInfo: createFileInfo({ resolution: "2160P" }),
       logger: { warn: vi.fn() },
       watermarkService,
     });
@@ -119,7 +128,7 @@ describe("applyPosterTagBadgesIfNeeded", () => {
 
     const assets = await applyPosterTagBadgesIfNeeded({
       assets: createAssets(true),
-      config: createConfiguration({ tagBadgeTypes: ["subtitle"] }),
+      config: createConfiguration(),
       crawlerData: createCrawlerData(),
       dataDir: "/tmp/data",
       fileInfo: createFileInfo({ isSubtitled: true }),
@@ -140,7 +149,7 @@ describe("applyPosterTagBadgesIfNeeded", () => {
     });
     const input = {
       assets: createAssets(true),
-      config: createConfiguration({ tagBadgeTypes: ["subtitle"] }),
+      config: createConfiguration(),
       crawlerData: createCrawlerData(),
       dataDir: "/tmp/data",
       fileInfo: createFileInfo({ isSubtitled: true }),

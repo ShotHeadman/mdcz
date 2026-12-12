@@ -21,13 +21,13 @@ export const toolCatalog: Messages["toolCatalog"] = {
   },
   "media-library-tools": {
     title: "Emby / Jellyfin 维护",
-    description: "补全人物资料并检查库状态，让媒体信息保持一致。",
+    description: "补全人物资料并检查库状态。",
     detailTitle: "人物工具",
     detailDescription: "诊断连接状态并同步人物头像与简介。",
   },
   "symlink-manager": {
     title: "软链接管理",
-    description: "批量创建或校验目录映射，保持库结构整洁稳定。",
+    description: "批量创建或校验目录映射。",
     detailTitle: "软链接管理",
     detailDescription: "在不同目录间建立文件组织结构映射，适合分离原始存储与媒体展示目录。",
   },

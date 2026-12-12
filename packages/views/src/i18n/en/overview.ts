@@ -32,8 +32,7 @@ export const overview = {
   },
   maintenance: {
     title: "Maintenance",
-    description:
-      "Preview directory changes, repair metadata, and handle batch reorganizations to keep the output directory clean and consistent.",
+    description: "Preview directory changes, repair metadata, and handle batch reorganizations.",
     action: "Go to workbench",
   },
   recent: {

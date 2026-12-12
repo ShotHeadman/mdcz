@@ -42,7 +42,7 @@ export const scrape = {
   taskStopped: "Task stopped",
   taskInterrupted: "Task interrupted",
   preparingTask: "Preparing task",
-  taskInterruptedHint: "The task was interrupted before it finished. Rescrape this directory to run it again.",
+  taskInterruptedHint: "Rescrape this directory to run it again.",
 
   // ResultTreeAdapter
   numberCopied: "Code copied",

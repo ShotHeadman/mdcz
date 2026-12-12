@@ -1,7 +1,7 @@
 import { NAME_MAPPING_FIELDS } from "./nameMappings";
+import { POSTER_TAG_BADGE_TYPE_OPTIONS, type PosterTagBadgeType } from "./posterBadges";
 
 export const SECTION_ORDER = [
-  "paths",
   "scrape",
   "network",
   "translate",
@@ -40,6 +40,8 @@ export const AGGREGATION_PRIORITY_KEYS = [
 
 export type AggregationPriorityKey = (typeof AGGREGATION_PRIORITY_KEYS)[number];
 
+export const badgeCornerKey = <T extends PosterTagBadgeType>(type: T) => `download.tagBadgeCorners.${type}` as const;
+
 const ADVANCED_FIELD_KEYS = new Set<string>([
   "download.sceneImageConcurrency",
   "aggregation.maxParallelCrawlers",
@@ -60,9 +62,9 @@ interface RawFieldEntry {
 }
 
 const RAW_FIELD_REGISTRY = [
-  { key: "paths.defaultScanExcludeDirs", anchor: "paths" },
-  { key: "paths.actorPhotoFolder", anchor: "paths" },
-  { key: "paths.sceneImagesFolder", anchor: "paths" },
+  { key: "paths.defaultScanExcludeDirs", anchor: "scrape" },
+  { key: "paths.actorPhotoFolder", anchor: "mediaServer" },
+  { key: "paths.sceneImagesFolder", anchor: "download" },
   { key: "scrape.sites", anchor: "scrape" },
   { key: "scrape.r18MetadataLanguage", anchor: "scrape", visibility: "hidden" },
   { key: "scrape.filenameIgnoreTokens", anchor: "scrape" },
@@ -79,7 +81,6 @@ const RAW_FIELD_REGISTRY = [
   { key: "scrape.restDuration", anchor: "scrape" },
   { key: "network.proxyType", anchor: "network" },
   { key: "network.proxy", anchor: "network" },
-  { key: "network.useProxy", anchor: "network" },
   { key: "network.directSites", anchor: "network", visibility: "hidden" },
   { key: "network.timeout", anchor: "network" },
   { key: "network.retryCount", anchor: "network" },
@@ -95,8 +96,7 @@ const RAW_FIELD_REGISTRY = [
   { key: "download.downloadThumb", anchor: "download" },
   { key: "download.downloadPoster", anchor: "download" },
   { key: "download.tagBadges", anchor: "download" },
-  { key: "download.tagBadgeTypes", anchor: "download" },
-  { key: "download.tagBadgePosition", anchor: "download" },
+  ...POSTER_TAG_BADGE_TYPE_OPTIONS.map((type) => ({ key: badgeCornerKey(type), anchor: "download" as const })),
   { key: "download.tagBadgeSizePercent", anchor: "download" },
   { key: "download.tagBadgeOpacity", anchor: "download" },
   { key: "download.tagBadgeInsetPercent", anchor: "download" },
@@ -270,10 +270,6 @@ export const FIELD_REGISTRY_BY_KEY = Object.fromEntries(FIELD_REGISTRY.map((entr
   FieldKey,
   FieldEntry
 >;
-
-export function isFieldManagedBySettingsSearch(key: string): boolean {
-  return Object.hasOwn(FIELD_REGISTRY_BY_KEY, key);
-}
 
 export function getNestedValue(obj: Record<string, unknown>, path: string): unknown {
   const parts = path.split(".");

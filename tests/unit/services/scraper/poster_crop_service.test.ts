@@ -45,7 +45,7 @@ const networkClient = {
 const service = new PosterCropService(
   new DownloadManager(networkClient, { imageHostCooldownStore: new MemoryImageHostCooldownStore() }),
 );
-const config = configurationSchema.parse({ download: { tagBadges: true, tagBadgeTypes: ["censored"] } });
+const config = configurationSchema.parse({ download: { tagBadges: true, tagBadgeCorners: { censored: "topLeft" } } });
 const image = async (width: number, height: number) =>
   await sharp({ create: { width, height, channels: 3, background: { r: 200, g: 70, b: 48 } } })
     .composite([
@@ -181,7 +181,7 @@ describe("PosterCropService", () => {
     await new PosterWatermarkService({ dataDir: root }).applyTagBadges(
       expectedPath,
       listPosterBadgeDefinitions(["censored"]),
-      { position: "topLeft", sizePercent: 100, insetPercent: 3, opacity: 100 },
+      { sizePercent: 100, insetPercent: 3, opacity: 100 },
     );
     const poster = await readFile(join(root, "poster.jpg"));
     expect(await sharp(poster).raw().toBuffer()).toEqual(await sharp(expectedPath).raw().toBuffer());

@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { Configuration } from "@mdcz/shared/config";
-import { POSTER_TAG_BADGE_TYPE_OPTIONS, type PosterTagBadgeType } from "@mdcz/shared/posterBadges";
+import {
+  POSTER_TAG_BADGE_COLORS,
+  POSTER_TAG_BADGE_TYPE_OPTIONS,
+  type PosterTagBadgeType,
+} from "@mdcz/shared/posterBadges";
 import type { CrawlerData, FileInfo, NfoLocalState, PosterRebuild, PosterRecord } from "@mdcz/shared/types";
 import sharp from "sharp";
 import { buildMovieTags, normalizeNfoLocalState } from "../maintenance/movieTags";
@@ -36,17 +40,13 @@ const POSTER_BADGE_DEFINITIONS: Array<
   {
     id: "subtitle",
     label: "中字",
-    colorStart: "#F04A3A",
-    colorEnd: "#B91C1C",
-    accentColor: "#FFD5D0",
+    ...POSTER_TAG_BADGE_COLORS.subtitle,
     matches: ({ tags }) => ["中文字幕", "字幕", "中字"].some((candidate) => tags.has(candidate)),
   },
   {
     id: "censored",
     label: "有码",
-    colorStart: "#0F766E",
-    colorEnd: "#115E59",
-    accentColor: "#CCFBF1",
+    ...POSTER_TAG_BADGE_COLORS.censored,
     matches: ({ classification, fileInfo }) =>
       fileInfo !== undefined &&
       classification !== undefined &&
@@ -57,49 +57,37 @@ const POSTER_BADGE_DEFINITIONS: Array<
   {
     id: "umr",
     label: "破解",
-    colorStart: "#E77A0C",
-    colorEnd: "#B45309",
-    accentColor: "#FDE5C2",
+    ...POSTER_TAG_BADGE_COLORS.umr,
     matches: ({ tags }) => tags.has("破解"),
   },
   {
     id: "leak",
     label: "流出",
-    colorStart: "#2B6CB0",
-    colorEnd: "#1E3A5F",
-    accentColor: "#D6E8FF",
+    ...POSTER_TAG_BADGE_COLORS.leak,
     matches: ({ tags }) => tags.has("流出"),
   },
   {
     id: "uncensored",
     label: "无码",
-    colorStart: "#505B67",
-    colorEnd: "#1F2937",
-    accentColor: "#E5E7EB",
+    ...POSTER_TAG_BADGE_COLORS.uncensored,
     matches: ({ tags }) => tags.has("无码"),
   },
   {
     id: "fullHd",
     label: "1080P",
-    colorStart: "#6D28D9",
-    colorEnd: "#5B21B6",
-    accentColor: "#E9D5FF",
+    ...POSTER_TAG_BADGE_COLORS.fullHd,
     matches: ({ fileInfo }) => matchesResolution(fileInfo, ["1080P"]),
   },
   {
     id: "fourK",
     label: "4K",
-    colorStart: "#166534",
-    colorEnd: "#14532D",
-    accentColor: "#DCFCE7",
+    ...POSTER_TAG_BADGE_COLORS.fourK,
     matches: ({ fileInfo }) => matchesResolution(fileInfo, ["4K", "2160P"]),
   },
   {
     id: "eightK",
     label: "8K",
-    colorStart: "#7C2D12",
-    colorEnd: "#9A3412",
-    accentColor: "#FFEDD5",
+    ...POSTER_TAG_BADGE_COLORS.eightK,
     matches: ({ fileInfo }) => matchesResolution(fileInfo, ["8K"]),
   },
 ];
@@ -126,6 +114,9 @@ export const resolvePosterBadgeDefinitions = (
   ).map(toBadgeDefinition);
 };
 
+export const listDrawnBadgeTypes = (corners: Configuration["download"]["tagBadgeCorners"]): PosterTagBadgeType[] =>
+  POSTER_TAG_BADGE_TYPE_OPTIONS.filter((type) => corners[type] !== "off");
+
 /** The badges a poster should carry now, and a stamp of everything that decides how they look. */
 export const resolvePosterBadgeStamp = (
   data: CrawlerData,
@@ -134,12 +125,14 @@ export const resolvePosterBadgeStamp = (
   download: Configuration["download"],
 ): { badges: PosterBadgeDefinition[]; stamp: string } => {
   const badges = download.tagBadges
-    ? resolvePosterBadgeDefinitions(data, fileInfo, localState, download.tagBadgeTypes)
+    ? resolvePosterBadgeDefinitions(data, fileInfo, localState, listDrawnBadgeTypes(download.tagBadgeCorners))
     : [];
+  const corners = badges.map((badge) => download.tagBadgeCorners[badge.id]);
   const stamp = badges.length
     ? [
         badges.map((badge) => badge.id).join(","),
-        download.tagBadgePosition,
+        // One shared corner is stamped once, as 0.23 stamped every poster; those posters keep their badges.
+        new Set(corners).size === 1 ? corners[0] : corners.join(","),
         download.tagBadgeSizePercent,
         download.tagBadgeOpacity,
         download.tagBadgeInsetPercent,

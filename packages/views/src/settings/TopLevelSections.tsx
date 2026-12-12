@@ -1,122 +1,50 @@
-import type { ReactNode } from "react";
 import { useT } from "../i18n";
 import { SectionAnchor } from "./SectionAnchor";
 import { useSettingsSearch } from "./SettingsSearchContext";
 import { SettingsSectionModeProvider } from "./SettingsSectionModeContext";
 import { useSettingsServices } from "./SettingsServices";
-import { SitePriorityEditorField } from "./SitePriorityEditorField";
-import { Subsection } from "./Subsection";
-import { IntegrationAccessPanel, QbittorrentStatusLine, useIntegrationStatus } from "./sections/IntegrationAccessPanel";
+import { AdvancedSection } from "./sections/AdvancedSection";
+import { AutomationSection } from "./sections/AutomationSection";
+import { DownloadSection } from "./sections/DownloadSection";
 import { LanguageSection } from "./sections/LanguageSection";
+import { LlmSection } from "./sections/LlmSection";
 import { MediaServerSection } from "./sections/MediaServerSections";
-import {
-  AggregationBehaviorSection,
-  AggregationPrioritySection,
-  AggregationScrapeSection,
-  AssetDownloadsSection,
-  FilenameFilteringSection,
-  FilenameMarkersSection,
-  LlmSection,
-  NamingSection,
-  NetworkConnectionSection,
-  NetworkSiteAccessSection,
-  NfoSection,
-  NotificationsSection,
-  PathMappingsField,
-  PathsSection,
-  QbittorrentSection,
-  ScrapePacingSection,
-  ShortcutsSection,
-  TranslateSection,
-  UiSection,
-} from "./settingsContent";
-import type { FieldAnchor } from "./settingsRegistry";
+import { NamingSection } from "./sections/NamingSection";
+import { NetworkSection } from "./sections/NetworkSection";
+import { ScrapeSection } from "./sections/ScrapeSection";
+import { SystemSection } from "./sections/SystemSection";
+import { TranslateSection } from "./sections/TranslateSection";
 
 interface SiteOptionsProps {
   siteOptions: string[];
   forceOpen?: boolean;
 }
 
-interface SystemSectionProps {
-  initialUseCustomTitleBar: boolean;
-  forceOpen?: boolean;
-}
-
-export function PathsTopLevelSection({ forceOpen = false }: { forceOpen?: boolean }) {
-  const t = useT();
-  return (
-    <SectionAnchor
-      id="paths"
-      label={t.settingsFields.sections.paths.label}
-      title={t.settingsFields.sections.paths.label}
-      forceOpen={forceOpen}
-    >
-      <PathsSection />
-    </SectionAnchor>
-  );
-}
-
 export function ScrapeTopLevelSection({ siteOptions, forceOpen = false }: SiteOptionsProps) {
   const t = useT();
+  const { label } = t.settingsFields.sections.scrape;
   return (
-    <SectionAnchor
-      id="scrape"
-      label={t.settingsFields.sections.scrape.label}
-      title={t.settingsFields.sections.scrape.label}
-      forceOpen={forceOpen}
-    >
-      <Subsection
-        title={t.settings.subsections.scrapeSites}
-        description={t.settings.subsections.scrapeSitesDescription}
-        className="mb-6 last:mb-0"
-      >
-        <SitePriorityEditorField options={siteOptions} />
-      </Subsection>
-      <Subsection title={t.settings.subsections.scrapePacing} className="mb-6 last:mb-0">
-        <ScrapePacingSection />
-      </Subsection>
-      <Subsection title={t.settings.subsections.filenameFiltering} className="mb-6 last:mb-0">
-        <FilenameFilteringSection />
-      </Subsection>
-      <Subsection
-        title={t.settings.subsections.filenameMarkers}
-        description={t.settings.subsections.filenameMarkersDescription}
-        className="mb-6 last:mb-0"
-      >
-        <FilenameMarkersSection />
-      </Subsection>
+    <SectionAnchor id="scrape" label={label} title={label} forceOpen={forceOpen}>
+      <ScrapeSection siteOptions={siteOptions} />
     </SectionAnchor>
   );
 }
 
 export function NetworkTopLevelSection({ forceOpen = false }: { forceOpen?: boolean }) {
   const t = useT();
+  const { label } = t.settingsFields.sections.network;
   return (
-    <SectionAnchor
-      id="network"
-      label={t.settingsFields.sections.network.label}
-      title={t.settingsFields.sections.network.label}
-      forceOpen={forceOpen}
-    >
-      <Subsection title={t.settings.subsections.proxyAndRequests} className="mb-6 last:mb-0">
-        <NetworkConnectionSection />
-      </Subsection>
-      <Subsection title={t.settings.subsections.siteAccess} className="mb-6 last:mb-0">
-        <NetworkSiteAccessSection />
-      </Subsection>
+    <SectionAnchor id="network" label={label} title={label} forceOpen={forceOpen}>
+      <NetworkSection />
     </SectionAnchor>
   );
 }
 
 export function TranslateTopLevelSection({ forceOpen = false }: { forceOpen?: boolean }) {
   const t = useT();
+  const { label } = t.settingsFields.sections.translate;
   return (
-    <SectionAnchor
-      id="translate"
-      label={t.settingsFields.sections.translate.label}
-      title={t.settingsFields.sections.translate.label}
-      forceOpen={forceOpen}
-    >
+    <SectionAnchor id="translate" label={label} title={label} forceOpen={forceOpen}>
       <TranslateSection />
     </SectionAnchor>
   );
@@ -124,13 +52,9 @@ export function TranslateTopLevelSection({ forceOpen = false }: { forceOpen?: bo
 
 export function LlmTopLevelSection({ forceOpen = false }: { forceOpen?: boolean }) {
   const t = useT();
+  const { label } = t.settingsFields.sections.llm;
   return (
-    <SectionAnchor
-      id="llm"
-      label={t.settingsFields.sections.llm.label}
-      title={t.settingsFields.sections.llm.label}
-      forceOpen={forceOpen}
-    >
+    <SectionAnchor id="llm" label={label} title={label} forceOpen={forceOpen}>
       <LlmSection />
     </SectionAnchor>
   );
@@ -138,11 +62,13 @@ export function LlmTopLevelSection({ forceOpen = false }: { forceOpen?: boolean 
 
 export function NamingTopLevelSection({ forceOpen = false }: { forceOpen?: boolean }) {
   const t = useT();
+  const { label } = t.settingsFields.sections.naming;
   return (
     <SectionAnchor
       id="naming"
-      label={t.settingsFields.sections.naming.label}
-      title={t.settingsFields.sections.naming.label}
+      label={label}
+      title={label}
+      description={t.settings.namingTopics.description}
       forceOpen={forceOpen}
     >
       <NamingSection />
@@ -152,107 +78,58 @@ export function NamingTopLevelSection({ forceOpen = false }: { forceOpen?: boole
 
 export function DownloadTopLevelSection({ forceOpen = false }: { forceOpen?: boolean }) {
   const t = useT();
+  const { label } = t.settingsFields.sections.download;
   return (
     <SectionAnchor
       id="download"
-      label={t.settingsFields.sections.download.label}
-      title={t.settingsFields.sections.download.label}
+      label={label}
+      title={label}
+      description={t.settings.downloadTopics.description}
       forceOpen={forceOpen}
     >
-      <Subsection title={t.settings.subsections.assetDownloads} className="mb-6 last:mb-0">
-        <AssetDownloadsSection />
-      </Subsection>
-      <Subsection title="NFO" className="mb-6 last:mb-0">
-        <NfoSection />
-      </Subsection>
+      <DownloadSection />
     </SectionAnchor>
   );
 }
 
 export function MediaServerTopLevelSection({ forceOpen = false }: { forceOpen?: boolean }) {
   const t = useT();
+  const { label } = t.settingsFields.sections.mediaServer;
   return (
-    <SectionAnchor
-      id="mediaServer"
-      label={t.settingsFields.sections.mediaServer.label}
-      title={t.settingsFields.sections.mediaServer.label}
-      forceOpen={forceOpen}
-    >
+    <SectionAnchor id="mediaServer" label={label} title={label} forceOpen={forceOpen}>
       <MediaServerSection />
     </SectionAnchor>
   );
 }
 
-/** Downloader access, qBittorrent polling and notifications; only the server receives callbacks and sends messages. */
+/** Only the server receives downloader callbacks and sends notifications. */
 export function AutomationTopLevelSection({ forceOpen = false }: { forceOpen?: boolean }) {
   const t = useT();
   const services = useSettingsServices();
-  const search = useSettingsSearch();
-  const status = useIntegrationStatus(services.integrations);
   if (services.settingsTarget !== "server") return null;
-
+  const { label } = t.settingsFields.sections.automation;
   return (
-    <SectionAnchor
-      id="automation"
-      label={t.settingsFields.sections.automation.label}
-      title={t.settingsFields.sections.automation.label}
-      forceOpen={forceOpen}
-    >
-      {services.adminPassword && !search.hasActiveFilters ? (
-        <Subsection title={t.web.adminPassword} description={t.web.adminPasswordDescription} className="mb-6 last:mb-0">
-          {services.adminPassword}
-        </Subsection>
-      ) : null}
-      <Subsection
-        title={t.settings.integrations.access}
-        description={t.settings.integrations.accessDescription}
-        className="mb-6 last:mb-0"
-      >
-        {/* The key panel holds no settings fields, so a search only ever matches the fields around it. */}
-        {services.integrations && !search.hasActiveFilters ? (
-          <IntegrationAccessPanel
-            integrations={services.integrations}
-            cloudDriveLastEventAt={status?.cloudDrive.lastEventAt ?? null}
-          />
-        ) : null}
-        <PathMappingsField />
-      </Subsection>
-      <Subsection
-        title={t.settings.integrations.qbittorrent}
-        description={t.settings.integrations.qbittorrentDescription}
-        className="mb-6 last:mb-0"
-      >
-        <QbittorrentSection
-          status={status && !search.hasActiveFilters ? <QbittorrentStatusLine status={status.qbittorrent} /> : null}
-        />
-      </Subsection>
-      <Subsection title={t.settings.integrations.notifications} className="mb-6 last:mb-0">
-        <NotificationsSection />
-      </Subsection>
+    <SectionAnchor id="automation" label={label} title={label} forceOpen={forceOpen}>
+      <AutomationSection />
     </SectionAnchor>
   );
 }
 
-export function SystemTopLevelSection({ initialUseCustomTitleBar, forceOpen = false }: SystemSectionProps) {
+/** The window and its shortcuts exist on the desktop only. */
+export function SystemTopLevelSection({
+  initialUseCustomTitleBar,
+  forceOpen = false,
+}: {
+  initialUseCustomTitleBar: boolean;
+  forceOpen?: boolean;
+}) {
   const t = useT();
   const services = useSettingsServices();
-  if (services.settingsTarget === "server") {
-    return null;
-  }
-
+  if (services.settingsTarget === "server") return null;
+  const { label } = t.settingsFields.sections.system;
   return (
-    <SectionAnchor
-      id="system"
-      label={t.settingsFields.sections.system.label}
-      title={t.settingsFields.sections.system.label}
-      forceOpen={forceOpen}
-    >
-      <Subsection title={t.settings.subsections.interface} className="mb-6 last:mb-0">
-        <UiSection initialUseCustomTitleBar={initialUseCustomTitleBar} />
-      </Subsection>
-      <Subsection title={t.settings.subsections.shortcuts} className="mb-6 last:mb-0">
-        <ShortcutsSection />
-      </Subsection>
+    <SectionAnchor id="system" label={label} title={label} forceOpen={forceOpen}>
+      <SystemSection initialUseCustomTitleBar={initialUseCustomTitleBar} />
     </SectionAnchor>
   );
 }
@@ -262,7 +139,6 @@ export function LanguageTopLevelSection({ forceOpen = false }: { forceOpen?: boo
   const t = useT();
   const search = useSettingsSearch();
   if (search.hasActiveFilters) return null;
-
   return (
     <SectionAnchor
       id="language"
@@ -278,11 +154,7 @@ export function LanguageTopLevelSection({ forceOpen = false }: { forceOpen?: boo
 export function AdvancedTopLevelSection({ siteOptions, forceOpen = false }: SiteOptionsProps) {
   const t = useT();
   const search = useSettingsSearch();
-
-  if (!search.hasVisibleAdvancedEntries) {
-    return null;
-  }
-
+  if (!search.hasVisibleAdvancedEntries) return null;
   return (
     <SectionAnchor
       id="advancedSettings"
@@ -291,31 +163,8 @@ export function AdvancedTopLevelSection({ siteOptions, forceOpen = false }: Site
       forceOpen={forceOpen}
     >
       <SettingsSectionModeProvider mode="advanced">
-        <AdvancedDomainSubsection anchor="scrape">
-          <AggregationPrioritySection siteOptions={siteOptions} />
-          <AggregationScrapeSection />
-          <AggregationBehaviorSection />
-        </AdvancedDomainSubsection>
-
-        <AdvancedDomainSubsection anchor="download">
-          <AssetDownloadsSection />
-        </AdvancedDomainSubsection>
+        <AdvancedSection siteOptions={siteOptions} />
       </SettingsSectionModeProvider>
     </SectionAnchor>
-  );
-}
-
-function AdvancedDomainSubsection({ anchor, children }: { anchor: FieldAnchor; children: ReactNode }) {
-  const t = useT();
-  const search = useSettingsSearch();
-
-  if (!search.isAdvancedAnchorVisible(anchor)) {
-    return null;
-  }
-
-  return (
-    <Subsection title={t.settingsFields.sections[anchor].label} className="mb-6 last:mb-0">
-      {children}
-    </Subsection>
   );
 }

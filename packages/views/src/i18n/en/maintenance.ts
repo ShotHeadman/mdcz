@@ -3,7 +3,7 @@ export const maintenance = {
   pathChange: "Path change",
   currentPath: "Current path",
   targetPath: "Target path",
-  pathAlreadyCompliant: "Current path already conforms to organization rules, no change needed.",
+  pathAlreadyCompliant: "Current path already conforms to organization rules.",
 
   // ChangeDiffView
   empty: "(Empty)",
@@ -27,7 +27,7 @@ export const maintenance = {
   posterRedrawNotice:
     "The poster badges no longer match the current tags or badge settings, and will be redrawn with the current settings.",
   posterKeptNotice:
-    "The poster badges no longer match the current tags or badge settings, but MDCz didn't make this poster, so it is kept as it is and its badges aren't updated. To update them, run Amazon poster enhancement again for an Amazon poster, or crop the poster again from the detail panel.",
+    "The poster badges no longer match the current tags or badge settings, but MDCz didn't make this poster, so it is kept as it is. To update its badges, run Amazon poster enhancement again for an Amazon poster, or crop the poster again from the detail panel.",
 
   // MaintenanceBatchBarView
   refreshDiff: "Refresh comparison",

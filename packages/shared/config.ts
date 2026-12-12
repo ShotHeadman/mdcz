@@ -11,9 +11,9 @@ import {
 import { localPathStyle } from "./localPath";
 import { nameMappingsSchema } from "./nameMappings";
 import {
-  DEFAULT_POSTER_TAG_BADGE_TYPES,
-  POSTER_TAG_BADGE_POSITION_OPTIONS,
-  POSTER_TAG_BADGE_TYPE_OPTIONS,
+  DEFAULT_POSTER_TAG_BADGE_PLACEMENTS,
+  POSTER_TAG_BADGE_PLACEMENT_OPTIONS,
+  type PosterTagBadgeType,
 } from "./posterBadges";
 import { DEFAULT_R18_METADATA_LANGUAGE, R18_METADATA_LANGUAGE_OPTIONS } from "./r18";
 
@@ -77,7 +77,6 @@ export const mirrorUrlSchema = z
 const networkSchema = z.object({
   proxyType: z.enum(ProxyType).default(ProxyType.NONE),
   proxy: z.string().default(""),
-  useProxy: z.boolean().default(false),
   /** Sites that connect directly while the proxy is on. */
   directSites: z.array(z.enum(Website)).default([]),
   timeout: z.number().int().min(1).max(300).default(10),
@@ -95,7 +94,7 @@ const scrapeSchema = z.object({
   filenameBlacklistTokens: z.array(z.string()).default([]),
   /** File-name words, beside the built-in ones, that mark a Chinese-subtitled, cracked, leaked or uncensored file. */
   filenameSubtitleTokens: z.array(z.string()).default([]),
-  filenameUmrTokens: z.array(z.string()).default([]),
+  filenameUmrTokens: z.array(z.string()).default(["LTX"]),
   filenameLeakTokens: z.array(z.string()).default([]),
   filenameUncensoredTokens: z.array(z.string()).default([]),
   minVideoSizeMb: z.number().int().min(0).max(10240).default(0),
@@ -177,12 +176,24 @@ export type LlmSettingsInput = z.input<typeof llmSchema>;
 
 export const resolveBriefLlmSettings = (llm: LlmSettings): LlmConnectionSettings => llm.briefModel ?? llm;
 
+const badgePlacementSchema = (type: PosterTagBadgeType) =>
+  z.enum(POSTER_TAG_BADGE_PLACEMENT_OPTIONS).default(DEFAULT_POSTER_TAG_BADGE_PLACEMENTS[type]);
+const badgeCornersSchema = z.object({
+  subtitle: badgePlacementSchema("subtitle"),
+  censored: badgePlacementSchema("censored"),
+  umr: badgePlacementSchema("umr"),
+  leak: badgePlacementSchema("leak"),
+  uncensored: badgePlacementSchema("uncensored"),
+  fullHd: badgePlacementSchema("fullHd"),
+  fourK: badgePlacementSchema("fourK"),
+  eightK: badgePlacementSchema("eightK"),
+} satisfies Record<PosterTagBadgeType, z.ZodType>);
+
 export const downloadSchema = z.object({
   downloadThumb: z.boolean().default(true),
   downloadPoster: z.boolean().default(true),
   tagBadges: z.boolean().default(false),
-  tagBadgeTypes: z.array(z.enum(POSTER_TAG_BADGE_TYPE_OPTIONS)).default(() => [...DEFAULT_POSTER_TAG_BADGE_TYPES]),
-  tagBadgePosition: z.enum(POSTER_TAG_BADGE_POSITION_OPTIONS).default("topLeft"),
+  tagBadgeCorners: badgeCornersSchema.default(() => badgeCornersSchema.parse({})),
   tagBadgeSizePercent: z.number().int().min(25).max(300).default(100),
   tagBadgeOpacity: z.number().int().min(10).max(100).default(100),
   tagBadgeInsetPercent: z.number().int().min(0).max(20).default(3),

@@ -22,7 +22,7 @@ export const workbench: Messages["workbench"] = {
   pause: "暂停",
   stopScrape: "停止刮削任务",
   stop: "停止",
-  scrapeReturnDescription: "返回后会清空当前刮削结果并回到工作台初始页面。确定继续吗？",
+  scrapeReturnDescription: "返回后会清空当前刮削结果。确定继续吗？",
   rescrapeDirectory: "重新刮削此目录",
   taskStateVideos: "视频",
   taskStateSkipped: "跳过",

@@ -261,8 +261,8 @@ export const ToolDetail = ({
               infoSyncRunning: syncRunning("jellyfin", "info"),
               photoSyncRunning: syncRunning("jellyfin", "photo"),
               progress: syncProgress("jellyfin"),
-              infoText: jellyfinInfoMode === "missing" ? t.web.jellyfinInfoMissing : t.web.jellyfinInfoAll,
-              photoText: jellyfinPhotoMode === "missing" ? t.web.jellyfinPhotoMissing : t.web.jellyfinPhotoAll,
+              infoText: jellyfinInfoMode === "missing" ? t.web.personInfoMissing : t.web.personInfoAll,
+              photoText: jellyfinPhotoMode === "missing" ? t.web.personPhotoMissing : t.web.personPhotoAll,
             }}
             emby={{
               checkPending: executeM.isPending && executeM.variables?.toolId === "media-library-tools",
@@ -272,8 +272,8 @@ export const ToolDetail = ({
               infoSyncRunning: syncRunning("emby", "info"),
               photoSyncRunning: syncRunning("emby", "photo"),
               progress: syncProgress("emby"),
-              infoText: embyInfoMode === "missing" ? t.web.embyInfoMissing : t.web.embyInfoAll,
-              photoText: embyPhotoMode === "missing" ? t.web.embyPhotoMissing : t.web.embyPhotoAll,
+              infoText: embyInfoMode === "missing" ? t.web.personInfoMissing : t.web.personInfoAll,
+              photoText: embyPhotoMode === "missing" ? t.web.personPhotoMissing : t.web.personPhotoAll,
               photoNotice: t.web.photoAdminNotice,
             }}
             onCheck={async (server) => {

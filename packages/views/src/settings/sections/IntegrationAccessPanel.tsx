@@ -34,10 +34,10 @@ export function QbittorrentStatusLine({ status }: { status: IntegrationStatusRes
   const t = useT();
   const text = t.settings.integrations;
   if (!status.configured || !status.lastPollAt)
-    return <p className="py-2 text-xs text-muted-foreground">{text.qbittorrentOff}</p>;
-  if (status.error) return <p className="py-2 text-xs text-destructive">{text.qbittorrentError(status.error)}</p>;
+    return <p className="text-xs text-muted-foreground">{text.qbittorrentOff}</p>;
+  if (status.error) return <p className="text-xs text-destructive">{text.qbittorrentError(status.error)}</p>;
   return (
-    <div className="space-y-1 py-2 text-xs">
+    <div className="space-y-1 text-xs">
       <p className="text-muted-foreground">
         {text.qbittorrentChecked(formatDateTime(status.lastPollAt), status.library?.name ?? null)}
       </p>
@@ -89,7 +89,7 @@ export function IntegrationAccessPanel({
   }, [integrations]);
 
   return (
-    <div className="space-y-5 py-2">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label={t.settings.integrations.keyName}

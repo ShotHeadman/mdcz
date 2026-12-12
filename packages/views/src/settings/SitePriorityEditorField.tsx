@@ -15,7 +15,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  FormItem,
   Switch,
 } from "@mdcz/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -25,9 +24,6 @@ import { OrderedSiteFieldEditor, type OrderedSiteFieldRow } from "../config-form
 import { useT } from "../i18n";
 import { describeSiteHealth } from "../overview/SiteHealthCard";
 import { normalizeEnabledSites } from "./orderedSite";
-import { ResetToDefaultButton } from "./ResetToDefaultButton";
-import { SettingRow } from "./SettingRow";
-import { useOptionalSettingsSearch } from "./SettingsSearchContext";
 import { useSettingsServices } from "./SettingsServices";
 import { SiteConnectivityPill } from "./SiteConnectivityPill";
 import {
@@ -100,7 +96,6 @@ export function SitePriorityEditorField({ options }: SitePriorityEditorFieldProp
   const name = SITE_PRIORITY_FIELD_NAME;
   const label = t.settingsFields.fields[name].label;
   const form = useFormContext<FieldValues>();
-  const search = useOptionalSettingsSearch();
   const value = (useWatch({ control: form.control, name }) as string[] | undefined) ?? [];
   const r18Language = normalizeR18Language(useWatch({ control: form.control, name: R18_LANGUAGE_FIELD_NAME }));
   const [javdbUrl = "", javbusUrl = ""] =
@@ -112,10 +107,11 @@ export function SitePriorityEditorField({ options }: SitePriorityEditorFieldProp
     javdbUrl: mirrorUrlSchema.safeParse(javdbUrl).data ?? "",
     javbusUrl: mirrorUrlSchema.safeParse(javbusUrl).data ?? "",
   };
-  const [useProxy, directSites = []] =
-    (useWatch({ control: form.control, name: ["network.useProxy", DIRECT_SITES_FIELD_NAME] }) as
-      | [boolean | undefined, Website[] | undefined]
+  const [proxyType, directSites = []] =
+    (useWatch({ control: form.control, name: ["network.proxyType", DIRECT_SITES_FIELD_NAME] }) as
+      | [string | undefined, Website[] | undefined]
       | undefined) ?? [];
+  const proxyOn = proxyType !== undefined && proxyType !== "none";
   useAutoSaveField(DIRECT_SITES_FIELD_NAME, { mode: "immediate" });
   const services = useSettingsServices();
   const [siteHealth, setSiteHealth] = useState<Partial<Record<Website, SiteHealth>>>({});
@@ -137,7 +133,7 @@ export function SitePriorityEditorField({ options }: SitePriorityEditorFieldProp
     () => buildGroupedSitePrioritySummary(t, normalizedValue, availableOptions),
     [availableOptions, normalizedValue, t],
   );
-  const { resetToDefault } = useAutoSaveField(name, { mode: "immediate" });
+  useAutoSaveField(name, { mode: "immediate" });
   useAutoSaveField(R18_LANGUAGE_FIELD_NAME, { mode: "immediate" });
   const [open, setOpen] = useState(false);
   const [draftValue, setDraftValue] = useState<string[]>(normalizedValue);
@@ -194,9 +190,6 @@ export function SitePriorityEditorField({ options }: SitePriorityEditorFieldProp
     void refreshSiteHealth();
   }, [normalizedValue, open, refreshSiteHealth]);
 
-  const visible = search ? search.isFieldVisible(name) : true;
-  const highlighted = search ? search.isFieldHighlighted(name) : false;
-  const modified = search ? search.isFieldModified(name) : false;
   const hasChanges = !valuesEqual(normalizeEnabledSites(draftValue), normalizedValue);
   const rowError = (() => {
     const error = form.getFieldState(name, fieldFormState).error;
@@ -210,46 +203,32 @@ export function SitePriorityEditorField({ options }: SitePriorityEditorFieldProp
     setOpen(false);
   };
 
-  if (!visible) {
-    return null;
-  }
-
   return (
     <>
-      <FormItem className="block space-y-0">
-        <SettingRow
-          fieldName={name}
-          label={label}
-          error={rowError}
-          headerAction={modified ? <ResetToDefaultButton label={label} onClick={resetToDefault} /> : null}
-          highlighted={highlighted}
-          control={
-            <div className="flex items-center gap-3">
-              <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-muted-foreground">
-                <span className="rounded-[var(--radius-quiet-capsule)] border border-border/50 bg-surface-low px-2.5 py-1">
-                  {t.settings.sitePriority.enabledSummary(summary.enabledCount, summary.totalCount)}
-                </span>
-                {summary.preview.map((site) => (
-                  <span
-                    key={site}
-                    className="rounded-[var(--radius-quiet-capsule)] border border-border/40 bg-surface px-2.5 py-1 text-[11px] font-medium text-foreground/80"
-                  >
-                    {site}
-                  </span>
-                ))}
-                {summary.remainingCount > 0 && (
-                  <span className="rounded-[var(--radius-quiet-capsule)] bg-surface-low px-2.5 py-1">
-                    +{summary.remainingCount}
-                  </span>
-                )}
-              </div>
-              <Button type="button" variant="secondary" size="sm" onClick={() => setOpen(true)}>
-                {t.settings.editorDialog.edit}
-              </Button>
-            </div>
-          }
-        />
-      </FormItem>
+      <div data-field-name={name} className="space-y-1">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span className="rounded-[var(--radius-quiet-capsule)] border border-border/50 bg-surface-low px-2.5 py-1">
+            {t.settings.sitePriority.enabledSummary(summary.enabledCount, summary.totalCount)}
+          </span>
+          {summary.preview.map((site) => (
+            <span
+              key={site}
+              className="rounded-[var(--radius-quiet-capsule)] border border-border/40 bg-surface px-2.5 py-1 text-[11px] font-medium text-foreground/80"
+            >
+              {site}
+            </span>
+          ))}
+          {summary.remainingCount > 0 && (
+            <span className="rounded-[var(--radius-quiet-capsule)] bg-surface-low px-2.5 py-1">
+              +{summary.remainingCount}
+            </span>
+          )}
+          <Button type="button" variant="secondary" size="sm" className="ml-1" onClick={() => setOpen(true)}>
+            {t.settings.editorDialog.edit}
+          </Button>
+        </div>
+        {rowError && <p className="text-xs text-destructive">{rowError}</p>}
+      </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className={EDITOR_DIALOG_CLASS_NAME} aria-describedby={undefined}>
@@ -306,14 +285,14 @@ export function SitePriorityEditorField({ options }: SitePriorityEditorFieldProp
                             </span>
                             <span
                               className="flex items-center gap-1.5 text-[11px] text-muted-foreground"
-                              title={useProxy ? undefined : t.domain.siteHealth.proxyOff}
+                              title={proxyOn ? undefined : t.domain.siteHealth.proxyOff}
                             >
                               {t.domain.siteHealth.useProxy}
                               <Switch
                                 size="sm"
                                 aria-label={`${site} ${t.domain.siteHealth.useProxy}`}
-                                checked={Boolean(useProxy) && !directSites.includes(site)}
-                                disabled={!useProxy}
+                                checked={proxyOn && !directSites.includes(site)}
+                                disabled={!proxyOn}
                                 onCheckedChange={(checked) => setSiteProxy(site, checked)}
                               />
                             </span>

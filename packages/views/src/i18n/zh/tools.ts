@@ -43,7 +43,7 @@ export const tools: Messages["tools"] = {
     merge: (count: number) => `合并 ${count} 项`,
     clearSelection: "取消",
     rules: "映射规则",
-    rulesHint: "后续刮削与维护会自动将别名替换为主名称；不填别名则表示保留该名称原样，不被内置规则或翻译改写。",
+    rulesHint: "后续刮削与维护会将别名替换为主名称；不填别名时，该名称不会被内置规则或翻译改写。",
     noRules: "该字段还没有映射规则。",
     addRule: "添加规则",
     name: "主名称",
@@ -105,7 +105,7 @@ export const tools: Messages["tools"] = {
     copying: "正在复制…",
     confirmTitle: (count: number) => `复制 ${count} 个字幕？`,
     confirmDescription: (movies: number, skipped: string) =>
-      `字幕将复制到 ${movies} 部影片旁，原文件保留不动。复制后无法一键撤销。${skipped && `\n将跳过：${skipped}`}`,
+      `字幕将复制到 ${movies} 部影片旁，复制后无法一键撤销。${skipped && `\n将跳过：${skipped}`}`,
     confirmCopy: "复制",
     done: (count: number, movies: number) => `已为 ${movies} 部影片添加 ${count} 个字幕`,
     nothingToCopy: "没有需要复制的字幕",
@@ -172,7 +172,7 @@ export const tools: Messages["tools"] = {
     ready: "可以执行人物同步",
   },
   emptyPersonLibraryMessage: ({ server, target }: { server: string; target: string }) =>
-    `${server} 人物库为空。已确认连接与权限状态正常，当前无法执行${target}同步。请先在 ${server} 中生成人物条目后重试。`,
+    `${server} 人物库为空，连接与权限均正常。请先在 ${server} 中生成人物条目，再同步${target}。`,
   targetInfo: "人物信息",
   targetPhoto: "人物头像",
   diagnosticResult: (server: string) => `${server} 诊断结果`,
@@ -198,7 +198,7 @@ export const tools: Messages["tools"] = {
   library: "库",
   unpin: "按番号搜索（解除固定的详情页链接）",
   targetDirectoryPlaceholder: "输入已刮削完成的输出目录",
-  amazonPosterScanNote: "扫描完成后会打开批量处理弹窗，便于集中确认需要替换的海报条目。",
+  amazonPosterScanNote: "扫描完成后在弹窗中确认要替换的海报。",
   startScan: "开始扫描",
   scanning: "正在扫描...",
   amazonPosterEnhance: "Amazon 海报增强",
@@ -224,7 +224,7 @@ export const tools: Messages["tools"] = {
   confirmReplace: "确认替换",
   confirmReplaceTitle: "确认替换海报",
   confirmReplaceDescription: (count: number) =>
-    `即将替换 ${count} 个条目的海报文件：按所选区域裁剪为 2:3，并按当前设置添加角标。此操作会覆盖现有海报。`,
+    `即将替换 ${count} 个条目的海报文件：按所选区域裁剪为 2:3，并按当前设置添加角标。`,
   replacing: "替换中...",
   replaceOutcome: ({ replaced, failed }) => `已替换 ${replaced} 张海报${failed > 0 ? `，${failed} 张失败` : ""}`,
 
@@ -274,7 +274,7 @@ export const tools: Messages["tools"] = {
   batchTranslateModeHelp: {
     untranslated: "只翻译还没有译文的标题和简介。",
     all: "更换翻译服务或模型后使用，会覆盖已有译文。",
-    restore: "清除译文，将标题和简介还原为日文原文。若后续开启翻译，刷新时将重新翻译。",
+    restore: "将标题和简介还原为日文原文。若后续开启翻译，刷新时将重新翻译。",
   },
   batchTranslateModeOptions: { untranslated: "仅未翻译", all: "全部重新翻译", restore: "恢复原文" },
   batchTranslateBatchSize: "每批翻译条数",

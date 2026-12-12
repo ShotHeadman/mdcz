@@ -1,5 +1,5 @@
 import type { ManualScrapeUrlInvalidReason } from "@mdcz/shared/manualScrapeUrl";
-import type { PosterTagBadgePosition, PosterTagBadgeType } from "@mdcz/shared/posterBadges";
+import type { PosterTagBadgePlacement, PosterTagBadgeType } from "@mdcz/shared/posterBadges";
 import type { FailureReason } from "@mdcz/shared/siteResults";
 import type { MaintenanceDiffField, MaintenancePresetId } from "@mdcz/shared/types";
 
@@ -64,12 +64,13 @@ export const domain = {
     fourK: "4K",
     eightK: "8K",
   } as Record<PosterTagBadgeType, string>,
-  posterBadgePositions: {
+  posterBadgePlacements: {
+    off: "Not shown",
     topLeft: "Top left",
     topRight: "Top right",
     bottomLeft: "Bottom left",
     bottomRight: "Bottom right",
-  } as Record<PosterTagBadgePosition, string>,
+  } as Record<PosterTagBadgePlacement, string>,
   manualScrapeUrlInvalid: {
     invalid_url: "Enter a valid URL",
     unsupported_site: "Unsupported site URL",

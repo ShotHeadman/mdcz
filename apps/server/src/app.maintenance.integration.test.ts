@@ -448,7 +448,7 @@ describe("buildServer maintenance integration", () => {
       ]);
     await services.config.update({
       translate: { enableTranslation: false },
-      download: { tagBadges: true, tagBadgeTypes: ["censored"] },
+      download: { tagBadges: true, tagBadgeCorners: { censored: "topLeft" } },
     });
     const preview = async () => {
       const previewed = await startMaintenancePreview(
@@ -490,7 +490,7 @@ describe("buildServer maintenance integration", () => {
       await new PosterWatermarkService({ dataDir: root }).applyTagBadges(
         expectedPath,
         listPosterBadgeDefinitions(["censored"]),
-        { position: "topLeft", sizePercent: 100, insetPercent: 3, opacity: 100 },
+        { sizePercent: 100, insetPercent: 3, opacity: 100 },
       );
       expect(await sharp(posterPath).raw().toBuffer(), row.name).toEqual(await sharp(expectedPath).raw().toBuffer());
       expect(record?.sha256, row.name).toBe(sha256(poster));
@@ -537,7 +537,7 @@ describe("buildServer maintenance integration", () => {
     await onlineServer.services.config.update({
       scrape: { sites: [Website.DMM] },
       translate: { enableTranslation: false },
-      download: { tagBadges: true, tagBadgeTypes: ["censored"] },
+      download: { tagBadges: true, tagBadgeCorners: { censored: "topLeft" } },
     });
     const onlineRefresh = await startMaintenancePreview(
       onlineServer.fastify,

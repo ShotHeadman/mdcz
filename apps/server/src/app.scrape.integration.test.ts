@@ -778,8 +778,7 @@ describe("buildServer scrape integration", () => {
           downloadSceneImages: false,
           downloadTrailer: false,
           tagBadges: true,
-          tagBadgeTypes: ["censored"],
-          tagBadgePosition: "bottomRight",
+          tagBadgeCorners: { censored: "bottomRight" },
         },
       },
     });
@@ -809,7 +808,7 @@ describe("buildServer scrape integration", () => {
           accentColor: "#CCFBF1",
         },
       ],
-      { position: "bottomRight", insetPercent: defaultConfiguration.download.tagBadgeInsetPercent },
+      { corners: { censored: "bottomRight" }, insetPercent: defaultConfiguration.download.tagBadgeInsetPercent },
     );
 
     const serverPoster = await readFile(join(root, "JAV_output/Actor A/ABC-123/poster.png"));
@@ -1112,7 +1111,7 @@ describe("buildServer scrape integration", () => {
     const token = await loginAsAdmin(fastify);
     const headers = { authorization: `Bearer ${token}` };
     const { rootId, libraryId } = await createTestLibrary(fastify, token, root);
-    await services.config.update({ download: { tagBadges: true, tagBadgeTypes: ["uncensored", "leak"] } });
+    await services.config.update({ download: { tagBadges: true, tagBadgeCorners: { leak: "topLeft" } } });
     const startResponse = await fastify.inject({
       method: "POST",
       url: "/trpc/scrape.start",

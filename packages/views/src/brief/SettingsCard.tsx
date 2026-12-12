@@ -12,8 +12,15 @@ import {
   validateSettingsValues,
 } from "@mdcz/shared/briefSettings";
 import type { Configuration } from "@mdcz/shared/config";
+import { POSTER_TAG_BADGE_TYPE_OPTIONS } from "@mdcz/shared/posterBadges";
 import { appPreviewPosterBadgesInputSchema } from "@mdcz/shared/serverDtos";
-import { FIELD_REGISTRY_BY_KEY, type FieldKey, getNestedValue, unflattenConfig } from "@mdcz/shared/settingsRegistry";
+import {
+  badgeCornerKey,
+  FIELD_REGISTRY_BY_KEY,
+  type FieldKey,
+  getNestedValue,
+  unflattenConfig,
+} from "@mdcz/shared/settingsRegistry";
 import {
   Button,
   Command,
@@ -32,6 +39,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useLoad } from "../common/useLoad";
 import { type Messages, useT } from "../i18n";
+import { mergeConfigWithFlatPayload } from "../settings/autoSaveUtils";
 import type { BriefFieldRecord } from "./briefStore";
 import {
   type BriefCardProps,
@@ -57,8 +65,9 @@ const optionLabels = (t: Messages, key: FieldKey): Record<string, string> | unde
     "llm.briefSendKey": t.settings.options.briefSendKey,
     "naming.partStyle": t.settings.options.partStyle,
     "personSync.bioLabelLanguage": t.settings.options.bioLabelLanguage,
-    "download.tagBadgePosition": t.domain.posterBadgePositions,
-    "download.tagBadgeTypes": t.domain.posterBadgeTypes,
+    ...Object.fromEntries(
+      POSTER_TAG_BADGE_TYPE_OPTIONS.map((type) => [badgeCornerKey(type), t.domain.posterBadgePlacements]),
+    ),
     "download.nfoIgnoreFields": t.settings.nfoFields,
     "notifications.channels": t.settings.notificationChannels,
   };
@@ -480,12 +489,7 @@ function SettingsPreview({
   const t = useT();
   const badgeKeys = [...values.keys()].filter((key) => key.startsWith("download.tagBadge"));
   const badgeInput = appPreviewPosterBadgesInputSchema.safeParse(
-    Object.fromEntries(
-      Object.keys(appPreviewPosterBadgesInputSchema.shape).map((field) => {
-        const key = `download.${field}` as FieldKey;
-        return [field, values.has(key) ? values.get(key) : getNestedValue(configuration, key)];
-      }),
-    ),
+    mergeConfigWithFlatPayload(configuration, Object.fromEntries(values)).download,
   );
   const badges = useLoad(
     async () => (badgeInput.success ? await port.previewPosterBadges(badgeInput.data) : null),

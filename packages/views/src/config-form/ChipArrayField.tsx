@@ -14,7 +14,7 @@ import {
   PopoverTrigger,
 } from "@mdcz/ui";
 import { Check, ChevronsUpDown, X } from "lucide-react";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { useT } from "../i18n";
 
 export type ChipArrayOption = string | { value: string; label: string };
@@ -29,10 +29,6 @@ interface ChipArrayFieldProps extends ControlProps {
   options?: ChipArrayOption[]; // If provided, use a multi-select dropdown instead of free-form input
   showBulkActions?: boolean;
   defaultOpen?: boolean;
-  /** Values may contain spaces (romanized actor names), so only commas and line breaks separate them. */
-  allowSpaces?: boolean;
-  /** Shown under a free-form field with no values; null shows nothing. */
-  emptyText?: ReactNode;
 }
 
 export function ChipArrayField({
@@ -42,14 +38,12 @@ export function ChipArrayField({
   options,
   showBulkActions = false,
   defaultOpen = false,
-  allowSpaces = false,
-  emptyText,
   ...control
 }: ChipArrayFieldProps) {
   const t = useT();
   const [inputValue, setInputValue] = useState("");
   const [open, setOpen] = useState(defaultOpen);
-  const separators = allowSpaces ? /[,，\r\n]+/u : /[,，\s]+/u;
+  const separators = /[,，\s]+/u;
   const resolvedOptions = Array.isArray(options)
     ? options.map((option) => (typeof option === "string" ? { value: option, label: option } : option))
     : [];
@@ -238,7 +232,7 @@ export function ChipArrayField({
             </Button>
           </div>
 
-          {values.length > 0 ? (
+          {values.length > 0 && (
             <div className="flex flex-wrap gap-1.5 p-2 rounded-md bg-muted/20 border border-dashed border-border/50">
               {values.map((value: string) => (
                 <Badge
@@ -253,10 +247,6 @@ export function ChipArrayField({
                   />
                 </Badge>
               ))}
-            </div>
-          ) : emptyText === null ? null : (
-            <div className="text-[11px] text-muted-foreground/60 italic px-1">
-              {emptyText ?? t.configForm.chipArray.empty}
             </div>
           )}
         </div>
