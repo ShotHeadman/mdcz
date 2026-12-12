@@ -52,7 +52,7 @@ export function OverviewPage() {
   const recent = overviewQ.data?.recentAcquisitions ?? [];
 
   return (
-    <main className="h-full overflow-y-auto bg-surface-canvas text-foreground">
+    <div className="h-full overflow-y-auto bg-surface-canvas text-foreground">
       <div className="mx-auto grid w-full max-w-[1600px] grid-cols-12 gap-6 px-6 py-6 md:px-10 lg:px-12 lg:py-8">
         <section className="col-span-12 grid grid-cols-1 gap-6 lg:grid-cols-3">
           <OverviewHeroStartCard
@@ -117,7 +117,7 @@ export function OverviewPage() {
           });
         }}
       />
-    </main>
+    </div>
   );
 }
 

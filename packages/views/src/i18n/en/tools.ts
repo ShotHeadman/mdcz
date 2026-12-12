@@ -81,11 +81,13 @@ export const tools = {
     stageNamesHint:
       "Finds actors listed under multiple stage names in your library using avbase and みんなのAV. Once checked, newly scraped actors are checked automatically. Results are cached locally for ~90 days, and merging only includes names already in your library.",
     stageNamesChecked: (checked: number, total: number) => `${checked} of ${total} actors checked`,
-    // About two seconds a name: avbase answers one request a second and takes two.
-    checkStageNames: (unchecked: number, checked: number) =>
-      checked === 0
-        ? `Check ${unchecked} ${unchecked === 1 ? "actor" : "actors"} (~${Math.ceil(unchecked / 30)} min)`
-        : `Check remaining ${unchecked} (~${Math.ceil(unchecked / 30)} min)`,
+    // About two seconds a name: avbase answers one request a second and takes two. Under half a minute gets no estimate.
+    checkStageNames: (unchecked: number, checked: number) => {
+      const estimate = Math.round(unchecked / 30) ? ` (~${Math.round(unchecked / 30)} min)` : "";
+      return checked === 0
+        ? `Check ${unchecked} ${unchecked === 1 ? "actor" : "actors"}${estimate}`
+        : `Check remaining ${unchecked}${estimate}`;
+    },
     checkingStageNames: (pending: number) => `Checking… ${pending} remaining`,
     stopChecking: "Stop",
     stageNamesFailed: (count: number) => `${count} failed to check and will be retried next time.`,

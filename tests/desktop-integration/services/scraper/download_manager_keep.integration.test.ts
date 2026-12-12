@@ -222,13 +222,6 @@ const expectSceneImages = async (
   );
 };
 
-const downloadPrimary = (
-  manager: DownloadManager,
-  root: string,
-  data: Partial<CrawlerData>,
-  alternatives: { thumb_url?: string[]; poster_url?: string[] } = {},
-) => download(manager, root, createCrawlerData(data), primaryOnly(), alternatives);
-
 const expectPrimary = async (
   root: string,
   assets: Awaited<ReturnType<DownloadManager["downloadAll"]>>,
@@ -890,6 +883,11 @@ describe("DownloadManager keep flags", () => {
         },
         expectedThumb: "https://cdn.example.com/thumb-high.jpg",
         expectedPoster: "https://cdn.example.com/poster-high.jpg",
+        // The scraped images failed, so the saved ones are reported as their sources.
+        fallbackSources: [
+          ["thumb", "https://cdn.example.com/thumb-high.jpg"],
+          ["poster", "https://cdn.example.com/poster-high.jpg"],
+        ],
         expectedDownloadCalls: ["https://cdn.example.com/thumb-high.jpg", "https://cdn.example.com/poster-high.jpg"],
         rejectedDownloads: ["https://example.com/thumb-missing.jpg", "https://example.com/poster-missing.jpg"],
       },
@@ -974,8 +972,20 @@ describe("DownloadManager keep flags", () => {
       vi.restoreAllMocks();
       const { root, manager, networkClient } = await createSubject();
       testCase.setup(networkClient);
-      const assets = await downloadPrimary(manager, root, testCase.data, testCase.alternatives);
+      const onFallbackImageSource = vi.fn();
+      const assets = await download(
+        manager,
+        root,
+        createCrawlerData(testCase.data),
+        primaryOnly(),
+        testCase.alternatives,
+        {
+          onFallbackImageSource,
+        },
+      );
       await expectPrimary(root, assets, testCase.expectedThumb, testCase.expectedPoster);
+      // A larger alternative beside a scraped image that worked is still the scraped image's copy.
+      expect(onFallbackImageSource.mock.calls).toEqual("fallbackSources" in testCase ? testCase.fallbackSources : []);
       const downloadedUrls = networkClient.download.mock.calls.map(([url]) => url);
       expect(downloadedUrls).toEqual(expect.arrayContaining(testCase.expectedDownloadCalls));
       for (const rejectedUrl of testCase.rejectedDownloads) {

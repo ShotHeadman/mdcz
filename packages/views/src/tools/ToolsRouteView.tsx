@@ -65,15 +65,15 @@ export function ToolsRouteView({ tools, request, renderDetail }: ToolsRouteViewP
   return (
     <div ref={pageScrollRef} className="h-full w-full overflow-y-auto bg-surface-canvas scroll-smooth">
       {selectedToolId === null ? (
-        <main className="mx-auto w-full max-w-[1120px] px-6 py-8 md:px-8 lg:px-10 lg:py-10">
+        <div className="mx-auto w-full max-w-[1120px] px-6 py-8 md:px-8 lg:px-10 lg:py-10">
           <ToolCatalogView
             renderIcon={(tool) => <ToolCardIcon icon={tool.overviewIcon} />}
             tools={tools}
             onSelect={handleSelectTool}
           />
-        </main>
+        </div>
       ) : (
-        <main className="mx-auto flex w-full max-w-[1120px] flex-col px-6 py-6 md:px-8 lg:px-10 lg:py-8">
+        <div className="mx-auto flex w-full max-w-[1120px] flex-col px-6 py-6 md:px-8 lg:px-10 lg:py-8">
           <div className="sticky top-0 z-10 mb-6 w-fit rounded-full bg-surface-canvas/92 pt-1 backdrop-blur-sm">
             <Button
               type="button"
@@ -88,7 +88,7 @@ export function ToolsRouteView({ tools, request, renderDetail }: ToolsRouteViewP
 
           {renderDetail(selectedToolId)}
           <div className="h-2" />
-        </main>
+        </div>
       )}
     </div>
   );

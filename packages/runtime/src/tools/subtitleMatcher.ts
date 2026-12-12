@@ -4,7 +4,7 @@ import { dirname, extname, join, parse } from "node:path";
 import { filesystemPathKey, type MediaRoot, resolveRootRelativePath } from "@mdcz/media-store";
 import type { LibraryRepository } from "@mdcz/persistence";
 import type { SubtitleMatchResult } from "@mdcz/shared/toolTypes";
-import { extractNumber, type FilenameRules, parseFileInfo } from "../scrape/utils/number";
+import { extractNumber, type FilenameRules, parseFileInfo, withPartFromRun } from "../scrape/utils/number";
 import { SUBTITLE_EXTENSIONS } from "../scrape/utils/subtitles";
 import { runtimeLoggerService, toErrorMessage } from "../shared";
 
@@ -50,12 +50,26 @@ export const matchSubtitles = async (
     .map((entry) => join(entry.parentPath, entry.name))
     .sort();
 
+  // A bare `-2` or `-B` is a part only beside the rest of its run, read the way video names are read in a folder.
+  const parsed = subtitles.map((subtitle) => {
+    const fileInfo = parseFileInfo(subtitle, library.filenameRules);
+    const namedLanguage = LANGUAGE_SUFFIX.exec(parse(subtitle).name)?.[0] ?? "";
+    const run = JSON.stringify([dirname(subtitle), fileInfo.number.toUpperCase(), namedLanguage.toLowerCase()]);
+    return { subtitle, fileInfo, namedLanguage, run };
+  });
+  const runNames = new Map<string, Set<string>>();
+  for (const { fileInfo, run } of parsed) runNames.set(run, (runNames.get(run) ?? new Set()).add(fileInfo.fileName));
+
   const result: SubtitleMatchResult = { copied: 0, movies: 0, existing: 0, unmatched: 0, failed: 0 };
   const movieIds = new Set<string>();
   const claimedTargets = new Set<string>();
-  for (const subtitle of subtitles) {
-    const { number, part, subtitleTag } = parseFileInfo(subtitle, library.filenameRules);
-    const language = LANGUAGE_SUFFIX.exec(parse(subtitle).name)?.[0] ?? (subtitleTag === "中文字幕" ? ".zh" : "");
+  for (const { subtitle, fileInfo, namedLanguage, run } of parsed) {
+    const { number, part, subtitleTag } = withPartFromRun(
+      fileInfo,
+      [...(runNames.get(run) ?? [])],
+      library.filenameRules,
+    );
+    const language = namedLanguage || (subtitleTag === "中文字幕" ? ".zh" : "");
     const matches: { movieId: string; target: string }[] = [];
     for (const video of (number && videosByNumber.get(number)) || []) {
       if (video.partNumber !== (part?.number ?? null)) continue;

@@ -13,6 +13,8 @@ interface DiffCrawlerDataOptions {
   imageAlternatives?: MaintenanceImageAlternatives;
   /** Keys whose old values someone edited after MDCz published them. */
   userEdited?: ReadonlySet<keyof CrawlerData>;
+  /** Primary images the configuration downloads; a missing local copy of one is fetched again on apply. */
+  downloadedImages?: ReadonlySet<"thumb_url" | "poster_url">;
 }
 
 export interface PartitionedCrawlerDataDiffs {
@@ -235,11 +237,15 @@ const buildImageFieldDiff = (
   oldData: CrawlerData,
   newData: CrawlerData,
   entry: LocalScanEntry | undefined,
-  imageAlternatives: MaintenanceImageAlternatives | undefined,
+  options: DiffCrawlerDataOptions,
 ): FieldDiff => {
+  const { imageAlternatives } = options;
   const oldValue = oldData[field];
   const newValue = newData[field];
-  const oldPreview = buildImagePreview(field, oldValue, entry, "old", imageAlternatives);
+  const missingLocally = Boolean(entry && options.downloadedImages?.has(field) && !getAssetPath(entry, field));
+  const oldPreview = missingLocally
+    ? { src: "", fallbackSrcs: [] }
+    : buildImagePreview(field, oldValue, entry, "old", imageAlternatives);
   const newPreview = buildImagePreview(field, newValue, undefined, "new", imageAlternatives);
 
   const rawChanged = !isEqual(oldValue, newValue);
@@ -253,9 +259,7 @@ const buildImageFieldDiff = (
   const changed =
     field === "poster_url" && !hasNewPosterProposal
       ? false
-      : oldSource || newSource
-        ? oldSource !== newSource
-        : rawChanged;
+      : missingLocally || (oldSource || newSource ? oldSource !== newSource : rawChanged);
 
   return {
     kind: "image",
@@ -299,7 +303,6 @@ export function partitionCrawlerDataWithOptions(
   const fieldDiffs: FieldDiff[] = [];
   const unchangedFieldDiffs: FieldDiff[] = [];
   const entry = options.entry;
-  const imageAlternatives = options.imageAlternatives;
 
   for (const key of VALUE_FIELDS) {
     const diff =
@@ -315,7 +318,7 @@ export function partitionCrawlerDataWithOptions(
   }
 
   for (const key of IMAGE_FIELDS) {
-    const diff = buildImageFieldDiff(key, oldData, newData, entry, imageAlternatives);
+    const diff = buildImageFieldDiff(key, oldData, newData, entry, options);
     if (!diff.changed && !hasPreviewContent(diff, "old")) {
       continue;
     }

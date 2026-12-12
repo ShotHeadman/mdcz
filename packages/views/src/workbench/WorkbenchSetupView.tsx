@@ -189,7 +189,7 @@ export function WorkbenchSetupView({
         previewMode ? "overflow-hidden" : "overflow-y-auto",
       )}
     >
-      <main
+      <div
         className={cn(
           "mx-auto w-full px-5 pb-6 pt-6 md:px-10 lg:px-12 lg:pt-10",
           !previewMode && mode === "scrape" ? "max-w-3xl" : "max-w-6xl",
@@ -386,7 +386,7 @@ export function WorkbenchSetupView({
             />
           </section>
         )}
-      </main>
+      </div>
     </div>
   );
 }

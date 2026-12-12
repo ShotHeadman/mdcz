@@ -17,6 +17,8 @@ export interface DownloadCallbacks {
   /** Reports the exact remote URLs that produced the finalized local scene image set for this scrape. */
   onResolvedSceneImageUrls?: (urls: string[] | undefined) => void;
   onDerivedPosterSource?: (url: string) => void;
+  /** Reports a cover or poster saved from another site's image because the scraped one could not be fetched. */
+  onFallbackImageSource?: (key: PrimaryImageKey, url: string) => void;
   /** Force a primary image to refresh even when its keep flag is enabled. */
   forceReplace?: Partial<Record<RefreshableAssetKey, boolean>>;
   /** Preserve or replace selected maintenance-managed assets regardless of preset keep flags. */

@@ -14,7 +14,11 @@ import {
 import { confirmDialog } from "@mdcz/views/common";
 import { useT } from "@mdcz/views/i18n";
 import { ScrapeStartErrorDialog } from "@mdcz/views/scrape";
-import { changeMaintenancePreset, useMaintenanceStore } from "@mdcz/views/state/maintenanceStore";
+import {
+  changeMaintenancePreset,
+  selectMaintenanceSessionId,
+  useMaintenanceStore,
+} from "@mdcz/views/state/maintenanceStore";
 import {
   runScrapeRequest,
   selectScrapeResults,
@@ -25,7 +29,7 @@ import { useUIStore } from "@mdcz/views/state/uiStore";
 import { useWorkbenchTaskStore } from "@mdcz/views/state/workbenchTaskStore";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 import { createWebSetupPort, createWebWorkbenchPorts } from "../adapters/ports";
@@ -71,6 +75,19 @@ function WorkbenchPage() {
   );
 
   useScrapeTerminalError(setStartError);
+
+  // A run that frees the workbench by applying everything leaves no screen behind, so this is its only confirmation.
+  const maintenanceSessionId = useMaintenanceStore(selectMaintenanceSessionId);
+  const shownMaintenanceSessionId = useRef("");
+  useEffect(() => {
+    if (sessionSnapshot.maintenanceHasWork) {
+      shownMaintenanceSessionId.current = maintenanceSessionId;
+      return;
+    }
+    if (maintenanceSessionId && shownMaintenanceSessionId.current === maintenanceSessionId)
+      toast.success(t.maintenance.taskCompleted, { id: "maintenance" });
+    shownMaintenanceSessionId.current = "";
+  }, [maintenanceSessionId, sessionSnapshot.maintenanceHasWork, t]);
 
   useEffect(() => {
     if (sessionSnapshot.workbenchMode !== workbenchMode) {

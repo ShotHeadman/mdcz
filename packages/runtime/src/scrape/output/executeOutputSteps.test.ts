@@ -71,7 +71,7 @@ describe("shared output steps", () => {
     expect(actorImageService.prepareActorProfilesForMovie).not.toHaveBeenCalled();
   });
 
-  it("publishes resolved scene metadata before host asset post-processing", async () => {
+  it("publishes resolved scene and image sources before host asset post-processing", async () => {
     const crawlerData = createCrawlerData({ scene_images: ["https://old.example/scene.jpg"] });
     const downloadedAssets: DownloadedAssets = {
       downloaded: ["/output/scene-1.jpg"],
@@ -94,6 +94,7 @@ describe("shared output steps", () => {
       ) => {
         callbacks?.onSceneProgress?.(1, 2);
         callbacks?.onResolvedSceneImageUrls?.(["https://new.example/scene-1.jpg", "https://new.example/scene-2.jpg"]);
+        callbacks?.onFallbackImageSource?.("thumb", "https://fallback.example/thumb.jpg");
         return downloadedAssets;
       },
     );
@@ -115,6 +116,7 @@ describe("shared output steps", () => {
       "https://new.example/scene-1.jpg",
       "https://new.example/scene-2.jpg",
     ]);
+    expect(result.crawlerData.thumb_source_url).toBe("https://fallback.example/thumb.jpg");
     expect(result.assets.poster).toBe("/output/2-poster.jpg");
     expect(postProcessAssets).toHaveBeenCalledWith(downloadedAssets, result.crawlerData);
     expect(callerSceneProgress).toHaveBeenCalledWith(1, 2);

@@ -10,6 +10,7 @@ import { cn } from "@mdcz/ui";
 import { Clock, LoaderCircle } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { ImageOptionCard } from "../common";
+import { formatDuration } from "../detail/detailViewAdapters";
 import { type ResolveImageCandidates, SceneImageGallery } from "../detail/SceneImageGallery";
 import { TrailerPlayer } from "../detail/TrailerPlayer";
 import { DETAIL_IMAGE_VARIANTS } from "../detail/types";
@@ -56,9 +57,12 @@ export const resolveMaintenanceDiffImageCollection = (
   return side === "old" ? diff.oldPreview.items : diff.newPreview.items;
 };
 
-const formatValue = (value: unknown): string => {
+const formatValue = (field: FieldDiff["field"], value: unknown): string => {
   if (!hasMaintenanceFieldValue(value)) {
     return getT().maintenance.empty;
+  }
+  if (field === "durationSeconds" && typeof value === "number") {
+    return formatDuration(value) ?? String(value);
   }
   if (Array.isArray(value)) {
     if (value.every((item) => typeof item === "string")) {
@@ -143,13 +147,13 @@ function EmptyValue({ text, className }: { text: string; className?: string }) {
 
 function DiffOption({
   title,
-  value,
+  text,
   selected,
   disabled,
   onClick,
 }: {
   title: string;
-  value: unknown;
+  text: string;
   selected: boolean;
   disabled: boolean;
   onClick: () => void;
@@ -157,9 +161,7 @@ function DiffOption({
   return (
     <button type="button" onClick={onClick} disabled={disabled} className={optionCardClassName(selected, disabled)}>
       <div className="mb-2 text-xs font-medium text-muted-foreground">{title}</div>
-      <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
-        {formatValue(value)}
-      </div>
+      <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">{text}</div>
     </button>
   );
 }
@@ -358,7 +360,7 @@ export function ChangeDiffView({
             <DiffOption
               key={side}
               title={side === "old" && diff.userEdited ? t.maintenance.oldEdited : sideLabels[side]}
-              value={side === "old" ? diff.oldValue : diff.newValue}
+              text={formatValue(diff.field, side === "old" ? diff.oldValue : diff.newValue)}
               selected={selected}
               disabled={!hasValue[side]}
               onClick={choose(side)}
@@ -432,7 +434,7 @@ export function ChangeDiffView({
 
     return (
       <div className="whitespace-pre-wrap rounded-xl text-sm leading-relaxed text-foreground wrap-break-word">
-        {formatValue(diff.oldValue)}
+        {formatValue(diff.field, diff.oldValue)}
       </div>
     );
   };

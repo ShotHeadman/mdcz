@@ -73,11 +73,13 @@ export const tools: Messages["tools"] = {
     stageNamesHint:
       "检测同一演员在媒体库中使用的多个艺名。通过 avbase 与 みんなのAV 联网查询（首次检查后，新刮削的演员也会自动检查），结果本地缓存约 90 天；合并仅纳入库中已有名称。",
     stageNamesChecked: (checked: number, total: number) => `已检查 ${checked} / ${total} 位演员`,
-    // About two seconds a name: avbase answers one request a second and takes two.
-    checkStageNames: (unchecked: number, checked: number) =>
-      checked === 0
-        ? `开始检查（共 ${unchecked} 位，约 ${Math.ceil(unchecked / 30)} 分钟）`
-        : `继续检查剩余 ${unchecked} 位（约 ${Math.ceil(unchecked / 30)} 分钟）`,
+    // About two seconds a name: avbase answers one request a second and takes two. Under half a minute gets no estimate.
+    checkStageNames: (unchecked: number, checked: number) => {
+      const minutes = Math.round(unchecked / 30);
+      return checked === 0
+        ? `开始检查（共 ${unchecked} 位${minutes ? `，约 ${minutes} 分钟` : ""}）`
+        : `继续检查剩余 ${unchecked} 位${minutes ? `（约 ${minutes} 分钟）` : ""}`;
+    },
     checkingStageNames: (pending: number) => `正在检查… 还剩 ${pending} 位`,
     stopChecking: "停止",
     stageNamesFailed: (count: number) => `${count} 位查询失败，下次检查时将自动重试。`,

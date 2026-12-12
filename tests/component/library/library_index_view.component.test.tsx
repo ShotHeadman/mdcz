@@ -60,12 +60,13 @@ test("returning to the list restores its scroll position and draws the rows foun
   const screen = await render(
     <>
       {/* Component tests load no stylesheet, so the list's scroller gets its bounded height here. */}
-      <style>{"main { height: 600px; overflow-y: auto; }"}</style>
+      <style>{'[data-scroll-restoration-id="library"] { height: 600px; overflow-y: auto; }'}</style>
       <LibraryIndexView {...baseProps} availabilityFilter="all" entries={entries} restoredScrollTop={2000} total={60} />
     </>,
   );
 
-  const scroller = screen.getByRole("main").element();
+  const scroller = screen.container.querySelector<HTMLElement>('[data-scroll-restoration-id="library"]');
+  if (!scroller) throw new Error("Library scroller not rendered");
   // Unstyled rows measure taller than the virtualizer's estimate, and it shifts the position to keep them in place.
   await expect.poll(() => scroller.scrollTop).toBeGreaterThan(1500);
   const box = scroller.getBoundingClientRect();

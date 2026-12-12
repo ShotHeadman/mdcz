@@ -304,7 +304,7 @@ export class LocalScanService {
       }
     }
 
-    const assets =
+    const listed =
       registered?.assets ??
       (registered && !registeredNfos.length
         ? { sceneImages: [], actorPhotos: [] }
@@ -319,17 +319,29 @@ export class LocalScanService {
             filenameRules: rules,
             signal,
           }));
+    const missing = new Set<string>();
     for (const path of [
-      assets.thumb,
-      assets.poster,
-      assets.fanart,
-      assets.trailer,
-      ...assets.sceneImages,
-      ...assets.actorPhotos,
+      listed.thumb,
+      listed.poster,
+      listed.fanart,
+      listed.trailer,
+      ...listed.sceneImages,
+      ...listed.actorPhotos,
     ]) {
-      if (path && !(await fileExists(path, inventory)))
-        scanError = [scanError, `File recorded in library does not exist: ${path}`].filter(Boolean).join("; ");
+      if (!path || (await fileExists(path, inventory))) continue;
+      missing.add(path);
+      scanError = [scanError, `File recorded in library does not exist: ${path}`].filter(Boolean).join("; ");
     }
+    // The library keeps recording files deleted since; the entry lists what is on disk, so a refresh fetches the rest.
+    const onDisk = (path: string | undefined) => (path && missing.has(path) ? undefined : path);
+    const assets: DiscoveredAssets = {
+      thumb: onDisk(listed.thumb),
+      poster: onDisk(listed.poster),
+      fanart: onDisk(listed.fanart),
+      trailer: onDisk(listed.trailer),
+      sceneImages: listed.sceneImages.filter((path) => !missing.has(path)),
+      actorPhotos: listed.actorPhotos.filter((path) => !missing.has(path)),
+    };
 
     return {
       fileId: buildFileId(videoPath),

@@ -26,7 +26,7 @@ export const configForm: Messages["configForm"] = {
     searchPlaceholder: "搜索字段...",
     selectedCount: (selected, total) => `已选 ${selected}/${total}`,
     noMatches: "无匹配字段",
-    inputPlaceholder: "按 Enter 或逗号添加，空格分隔多项...",
+    inputPlaceholder: "请输入",
   },
   orderedSite: {
     enabledCount: (enabled, total) => `已启用 ${enabled}/${total}`,

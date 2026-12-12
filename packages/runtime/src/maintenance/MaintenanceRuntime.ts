@@ -372,7 +372,13 @@ export class MaintenanceRuntime {
         }
       }
 
-      const { fieldDiffs, unchangedFieldDiffs } = this.partitionDiffs(entry, preset, crawlerData, imageAlternatives);
+      const { fieldDiffs, unchangedFieldDiffs } = this.partitionDiffs(
+        entry,
+        preset,
+        config,
+        crawlerData,
+        imageAlternatives,
+      );
 
       const { pathDiff, affectedFiles } = await this.previewPaths({
         presetId: input.presetId,
@@ -1012,6 +1018,7 @@ export class MaintenanceRuntime {
   private partitionDiffs(
     entry: LocalScanEntry,
     preset: MaintenancePreset,
+    config: Configuration,
     crawlerData: CrawlerData | undefined,
     imageAlternatives: MaintenanceImageAlternatives,
   ): { fieldDiffs?: FieldDiff[]; unchangedFieldDiffs?: FieldDiff[] } {
@@ -1028,6 +1035,14 @@ export class MaintenanceRuntime {
       entry,
       imageAlternatives,
       userEdited: editedKeys(entry.nfoLocalState),
+      // Only online presets download artwork; the others keep whatever the folder holds.
+      downloadedImages:
+        preset.dataSource === "online"
+          ? new Set([
+              ...(config.download.downloadThumb ? (["thumb_url"] as const) : []),
+              ...(config.download.downloadPoster ? (["poster_url"] as const) : []),
+            ])
+          : undefined,
     });
   }
 

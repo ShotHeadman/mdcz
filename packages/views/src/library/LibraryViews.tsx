@@ -136,7 +136,7 @@ export function LibraryIndexView({
   onRefresh,
 }: LibraryIndexViewProps) {
   const t = useT();
-  const mainRef = useRef<HTMLElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLElement>(null);
   const [listOffset, setListOffset] = useState(0);
@@ -222,7 +222,7 @@ export function LibraryIndexView({
     const updateOffset = () => setListOffset(listRef.current?.offsetTop ?? 0);
     updateOffset();
     const observer = new ResizeObserver(updateOffset);
-    if (mainRef.current) observer.observe(mainRef.current);
+    if (scrollerRef.current) observer.observe(scrollerRef.current);
     if (contentRef.current) observer.observe(contentRef.current);
     return () => observer.disconnect();
   }, []);
@@ -230,22 +230,22 @@ export function LibraryIndexView({
     count: filteredEntries.length,
     estimateSize: () => 104,
     getItemKey: (index) => filteredEntries[index]?.id ?? index,
-    getScrollElement: () => mainRef.current,
+    getScrollElement: () => scrollerRef.current,
     overscan: 6,
     scrollMargin: listOffset,
   });
   // The virtualizer scrolls its element to its own offset when it attaches, so a restored position goes in after it;
   // the scroll event then tells the virtualizer where the element really is, even when fewer rows have loaded.
   useLayoutEffect(() => {
-    if (restoredScrollTop !== undefined && mainRef.current) mainRef.current.scrollTop = restoredScrollTop;
+    if (restoredScrollTop !== undefined && scrollerRef.current) scrollerRef.current.scrollTop = restoredScrollTop;
   }, [restoredScrollTop]);
 
   return (
     <TooltipProvider>
-      <main
+      <div
         className={cn("relative h-full overflow-y-auto bg-surface-canvas text-foreground", className)}
         data-scroll-restoration-id="library"
-        ref={mainRef}
+        ref={scrollerRef}
       >
         <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-6 py-6 lg:px-12 lg:py-8" ref={contentRef}>
           {errorMessage && (
@@ -585,7 +585,7 @@ export function LibraryIndexView({
             )}
           </section>
         </div>
-      </main>
+      </div>
     </TooltipProvider>
   );
 }
@@ -668,8 +668,35 @@ function LibraryEntryRow({
   const missingFileCount = entry.fileRefs.filter((file) => file.available === false).length;
   const fileActionProps = { entry, onOpenFolder, onRemoveFile, onRelinkFile };
 
+  const heading = (
+    <>
+      <span className="shrink-0 rounded bg-foreground/5 px-2 py-0.5 font-mono text-[11px] font-bold tracking-wider text-foreground/60">
+        {id}
+      </span>
+      <span className="truncate text-base font-bold tracking-tight text-foreground">{title}</span>
+    </>
+  );
+
   return (
-    <div className="group rounded-quiet-lg border border-border/40 bg-surface p-3 shadow-[0_2px_8px_rgba(0,0,0,0.02)] transition-all hover:border-border/80 hover:bg-surface-floating hover:shadow-[0_12px_24px_rgba(0,0,0,0.06)]">
+    // In multi-select the whole row is the target; its own buttons and links keep their actions.
+    // biome-ignore lint/a11y/noStaticElementInteractions: the row's checkbox is the keyboard path to the same toggle.
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the row's checkbox is the keyboard path to the same toggle.
+    <div
+      className={cn(
+        "group rounded-quiet-lg border border-border/40 bg-surface p-3 shadow-[0_2px_8px_rgba(0,0,0,0.02)] transition-all hover:border-border/80 hover:bg-surface-floating hover:shadow-[0_12px_24px_rgba(0,0,0,0.06)]",
+        selectable && "cursor-pointer select-none",
+      )}
+      onClick={
+        selectable
+          ? (event) => {
+              // Clicks in the row's menus and dialogs bubble here through their portals.
+              const target = event.target as Element;
+              if (event.currentTarget.contains(target) && !target.closest("a, button, input, [role='checkbox']"))
+                onToggleSelected();
+            }
+          : undefined
+      }
+    >
       <div className="relative flex flex-wrap items-center gap-x-5 gap-y-3 lg:flex-nowrap lg:gap-6">
         {selectable ? (
           <Checkbox aria-label={t.library.selectEntry(id)} checked={selected} onCheckedChange={onToggleSelected} />
@@ -689,12 +716,13 @@ function LibraryEntryRow({
           )}
         </div>
         <div className="flex min-w-0 flex-1 basis-40 flex-col justify-center">
-          <div className="flex items-center gap-2.5">
-            <span className="shrink-0 rounded bg-foreground/5 px-2 py-0.5 font-mono text-[11px] font-bold tracking-wider text-foreground/60">
-              {id}
-            </span>
-            <span className="truncate text-base font-bold tracking-tight text-foreground">{title}</span>
-          </div>
+          {LinkComponent && !selectable ? (
+            <LinkComponent className="flex min-w-0 items-center gap-2.5 hover:underline" entry={entry}>
+              {heading}
+            </LinkComponent>
+          ) : (
+            <div className="flex min-w-0 items-center gap-2.5">{heading}</div>
+          )}
           <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11px]">
             <ActorChips actors={entry.actors} />
             {isMultiFile && (

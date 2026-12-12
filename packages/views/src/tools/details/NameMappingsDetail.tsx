@@ -766,9 +766,9 @@ export function NameMappingsDetail({
                     unchecked > 0 && (
                       <Button
                         type="button"
-                        variant="ghost"
+                        variant="outline"
                         size="xs"
-                        className="h-7 px-2.5 text-xs text-foreground"
+                        className="h-7 px-2.5 text-xs"
                         onClick={() => void runStageNames(onCheckStageNames)}
                       >
                         {text.checkStageNames(unchecked, stageNames?.checked ?? 0)}
@@ -795,9 +795,11 @@ export function NameMappingsDetail({
             </div>
 
             {splits.length === 0 ? (
-              <p className="py-12 text-center text-sm text-muted-foreground">
-                {stageNames && stageNames.checked === 0 && !stageRun?.running ? text.noChecksYet : text.noSplits}
-              </p>
+              !stageRun?.running && (
+                <p className="py-12 text-center text-sm text-muted-foreground">
+                  {stageNames && stageNames.checked === 0 ? text.noChecksYet : text.noSplits}
+                </p>
+              )
             ) : (
               <div>
                 <div className="hidden grid-cols-[minmax(0,1fr)_13rem_4.5rem] items-center gap-4 border-b border-border/50 px-3.5 pb-2 text-[11px] font-medium text-muted-foreground/80 sm:grid">

@@ -97,17 +97,17 @@ export function PendingView({
     });
   if (!loading && items.length === 0 && !errorMessage) {
     return (
-      <main className="flex h-full min-h-0 flex-col bg-surface-canvas p-4 text-foreground">
+      <div className="flex h-full min-h-0 flex-col bg-surface-canvas p-4 text-foreground">
         <h1 className="px-1 text-lg font-bold tracking-tight">{t.pending.title}</h1>
         <div className="flex flex-1 flex-col items-center justify-center gap-3 pb-16 text-sm text-muted-foreground">
           <Inbox className="h-10 w-10 text-muted-foreground/40" />
           {t.pending.empty}
         </div>
-      </main>
+      </div>
     );
   }
   return (
-    <main className="grid h-full min-h-0 grid-cols-1 gap-0 bg-surface-canvas text-foreground lg:grid-cols-[22rem_minmax(0,1fr)]">
+    <div className="grid h-full min-h-0 grid-cols-1 gap-0 bg-surface-canvas text-foreground lg:grid-cols-[22rem_minmax(0,1fr)]">
       <section className="min-h-0 overflow-y-auto border-border/60 p-4 lg:border-r">
         <div className="mb-3 flex items-center justify-between px-1">
           <h1 className="text-lg font-bold tracking-tight">{t.pending.title}</h1>
@@ -217,7 +217,7 @@ export function PendingView({
           />
         ) : null}
       </section>
-    </main>
+    </div>
   );
 }
 

@@ -98,6 +98,11 @@ describe("LocalScanService", () => {
       crawlerData: { title: "Registered" },
       assets: { poster: join(metadata, "poster.jpg") },
     });
+    // A recorded image deleted since is reported and left out, so a refresh fetches it again.
+    await rm(join(metadata, "poster.jpg"));
+    const [withoutPoster] = await scanner.scanFiles(mediaRoot, [video], "extrafanart", undefined, locations);
+    expect(withoutPoster.assets.poster).toBeUndefined();
+    expect(withoutPoster.scanError).toContain("poster.jpg");
     await rm(nfo);
     await writeFile(join(source, "movie.nfo"), "source metadata");
     const [missing] = await scanner.scanFiles(mediaRoot, [video], "extrafanart", undefined, locations);

@@ -27,7 +27,7 @@ export const configForm = {
     searchPlaceholder: "Search fields…",
     selectedCount: (selected: number, total: number) => `${selected}/${total} selected`,
     noMatches: "No matching fields",
-    inputPlaceholder: "Press Enter or comma to add; spaces separate items…",
+    inputPlaceholder: "Enter…",
   },
   orderedSite: {
     enabledCount: (enabled: number, total: number) => `Enabled ${enabled}/${total}`,

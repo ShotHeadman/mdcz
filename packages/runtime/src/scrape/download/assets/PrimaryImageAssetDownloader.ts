@@ -61,15 +61,23 @@ export class PrimaryImageAssetDownloader implements AssetDownloader {
       },
     );
 
+    const fallbackSources: Partial<Record<PrimaryImageKey, string>> = {};
     for (const result of primaryResults) {
-      if (!result?.success) {
+      if (!result?.success || !result.value) {
         continue;
       }
 
       const key = result.key as PrimaryImageKey;
-      const downloadedPath = result.value ?? result.path;
-      assets[key] = downloadedPath;
-      assets.downloaded.push(downloadedPath);
+      const { path, url, failedUrls } = result.value;
+      assets[key] = path;
+      assets.downloaded.push(path);
+      // The NFO names the scraped image, so a refresh that finds the same one keeps the local copy. When the scraped
+      // image failed and another was saved, it names that one, so the next refresh tries the scraped image again.
+      const scraped = plan.data[key === "thumb" ? "thumb_url" : "poster_url"]?.trim();
+      if (scraped && failedUrls.includes(scraped)) {
+        fallbackSources[key] = url;
+        plan.callbacks?.onFallbackImageSource?.(key, url);
+      }
     }
 
     for (const task of primaryTasks) {
@@ -81,7 +89,7 @@ export class PrimaryImageAssetDownloader implements AssetDownloader {
       }
     }
 
-    await this.deriveSmallPosterFromThumb(context);
+    await this.deriveSmallPosterFromThumb(context, fallbackSources.thumb);
   }
 
   private buildPrimaryImageTasks(plan: DownloadExecutionPlan): PrimaryImageTask[] {
@@ -134,7 +142,10 @@ export class PrimaryImageAssetDownloader implements AssetDownloader {
     });
   }
 
-  private async deriveSmallPosterFromThumb(context: DownloadExecutionContext): Promise<void> {
+  private async deriveSmallPosterFromThumb(
+    context: DownloadExecutionContext,
+    thumbFallbackSource: string | undefined,
+  ): Promise<void> {
     const { assets, logger, plan } = context;
     if (!plan.config.download.downloadPoster) {
       return;
@@ -167,7 +178,7 @@ export class PrimaryImageAssetDownloader implements AssetDownloader {
     }
 
     if (result.source === "thumb") {
-      const thumbSourceUrl = plan.data.thumb_source_url ?? plan.data.thumb_url;
+      const thumbSourceUrl = thumbFallbackSource ?? plan.data.thumb_source_url ?? plan.data.thumb_url;
       if (thumbSourceUrl) {
         plan.callbacks?.onDerivedPosterSource?.(thumbSourceUrl);
       }

@@ -293,6 +293,19 @@ describe("diffCrawlerData", () => {
         items: ["https://example.com/current-scene.jpg"],
       },
     });
+
+    // The same source with the cover gone from the folder is downloaded again, so it is no longer shown as kept.
+    const missingCover = partitionCrawlerDataWithOptions(
+      existingCrawlerData,
+      createCrawlerData({ thumb_url: "https://example.com/current-thumb.jpg" }),
+      {
+        entry: { ...entry, assets: { ...entry.assets, thumb: undefined } },
+        downloadedImages: new Set(["thumb_url", "poster_url"]),
+      },
+    );
+    expect(missingCover.fieldDiffs).toContainEqual(
+      expect.objectContaining({ field: "thumb_url", changed: true, oldPreview: { src: "", fallbackSrcs: [] } }),
+    );
   });
 
   it("emits a scene-image diff when persisted urls change even if old preview uses local extrafanart", () => {

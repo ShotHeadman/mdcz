@@ -26,6 +26,7 @@ export type DownloadValidatedImageResult =
   | { status: "skipped"; reason: ImageDownloadSkipReason };
 export type ProbedImageCandidate = RuntimeProbeResult & { index: number; url: string };
 type ProbedImageCandidateWithDimensions = ProbedImageCandidate & { width: number; height: number };
+type SavedImage = { path: string; url: string; failedUrls: readonly string[] };
 type DownloadedImageCandidate = {
   path: string;
   width: number;
@@ -52,12 +53,20 @@ export class ImageDownloadService {
     private readonly logger: DownloadLogger,
   ) {}
 
-  async downloadBestImage(candidates: string[], outputPath: string, signal?: AbortSignal): Promise<string | undefined> {
+  /** Saves the largest image the candidates hold, naming the candidate it came from and the ones that failed. */
+  async downloadBestImage(
+    candidates: string[],
+    outputPath: string,
+    signal?: AbortSignal,
+  ): Promise<SavedImage | undefined> {
     if (candidates.length === 0) {
       return undefined;
     }
 
     const probedCandidates = await this.orderImageCandidatesByProbe(candidates, signal, true);
+    const failedUrls = probedCandidates
+      .filter((candidate) => !this.shouldAttemptCandidateDownload(candidate))
+      .map((candidate) => candidate.url);
     const downloadableCandidates = probedCandidates.filter((candidate) =>
       this.shouldAttemptCandidateDownload(candidate),
     );
@@ -73,14 +82,15 @@ export class ImageDownloadService {
           body: candidate.body,
         });
         if (downloaded.status === "downloaded") {
-          return downloaded.path;
+          return { path: downloaded.path, url: candidate.url, failedUrls };
         }
+        failedUrls.push(candidate.url);
       }
 
       return undefined;
     }
 
-    return await this.downloadBestImageByComparison(downloadableCandidates, outputPath, signal);
+    return await this.downloadBestImageByComparison(downloadableCandidates, outputPath, failedUrls, signal);
   }
 
   /** Reads an image's size through the ranged probe, without downloading it. */
@@ -179,8 +189,9 @@ export class ImageDownloadService {
   private async downloadBestImageByComparison(
     candidates: ProbedImageCandidate[],
     outputPath: string,
+    failedUrls: string[],
     signal?: AbortSignal,
-  ): Promise<string | undefined> {
+  ): Promise<SavedImage | undefined> {
     let bestCandidate: DownloadedImageCandidate | null = null;
     const tempPaths = new Set<string>();
 
@@ -197,6 +208,7 @@ export class ImageDownloadService {
           body: candidate.body,
         });
         if (downloaded.status !== "downloaded") {
+          failedUrls.push(candidate.url);
           continue;
         }
 
@@ -231,7 +243,7 @@ export class ImageDownloadService {
       await atomicCopyFile(bestCandidate.path, finalPath);
       await this.removePublishedSource(bestCandidate.path);
       tempPaths.delete(bestCandidate.path);
-      return finalPath;
+      return { path: finalPath, url: candidates[bestCandidate.rank].url, failedUrls };
     } finally {
       for (const tempPath of tempPaths) {
         await unlink(tempPath).catch(() => undefined);
