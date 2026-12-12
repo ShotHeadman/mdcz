@@ -381,7 +381,8 @@ export const settingsFields: Messages["settingsFields"] = {
     "llm.reasoning": { label: "推理强度", aliases: ["思考", "推理强度", "llm"] },
     "llm.outputFormat": {
       label: "输出格式",
-      description: "提示词 JSON 省略结构化输出参数；元数据翻译始终要求 JSON 并在本地校验。",
+      description:
+        "要求服务按指定格式返回结果。不指定适用于所有服务；模型支持时，严格 JSON 结构的结果最可靠。服务不支持所选格式时请求会报错。",
     },
     "llm.timeout": { label: "请求超时(秒)" },
     "llm.maxRetries": { label: "最大重试次数" },

@@ -461,7 +461,7 @@ const fields: Record<FieldKey, FieldText> = {
   "llm.outputFormat": {
     label: "Output format",
     description:
-      "Prompt JSON omits structured output parameters; metadata translation always requests JSON and validates it locally.",
+      "Asks the service to return answers in a set format. Not specified works with every service; Strict JSON structure is the most reliable where the model supports it. A service that doesn't support the chosen format rejects the request.",
   },
   "llm.timeout": { label: "Request timeout (s)" },
   "llm.maxRetries": { label: "Max retries" },

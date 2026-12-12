@@ -36,7 +36,7 @@ export const settings: Messages["settings"] = {
     llmApiFormat: { responses: "Responses", "chat-completions": "Chat Completions" },
     briefSendKey: { enter: "Enter", modEnter: "Ctrl+Enter（macOS 上为 ⌘+Enter）" },
     llmServiceType: { "openai-compatible": "OpenAI 兼容", google: "Google", deepseek: "DeepSeek" },
-    llmOutputFormat: { none: "提示词 JSON", json_object: "JSON Object", json_schema: "JSON Schema" },
+    llmOutputFormat: { none: "不指定", json_object: "JSON", json_schema: "严格 JSON 结构" },
     partStyle: {
       RAW: "保持原始后缀",
       CD: "统一为 CD1 / CD2",

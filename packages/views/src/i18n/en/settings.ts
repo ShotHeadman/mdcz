@@ -44,7 +44,7 @@ export const settings = {
     llmApiFormat: { responses: "Responses", "chat-completions": "Chat Completions" },
     briefSendKey: { enter: "Enter", modEnter: "Ctrl+Enter (⌘+Enter on macOS)" },
     llmServiceType: { "openai-compatible": "OpenAI compatible", google: "Google", deepseek: "DeepSeek" },
-    llmOutputFormat: { none: "Prompt JSON", json_object: "JSON Object", json_schema: "JSON Schema" },
+    llmOutputFormat: { none: "Not specified", json_object: "JSON", json_schema: "Strict JSON structure" },
     partStyle: {
       RAW: "Keep original suffix",
       CD: "Normalize to CD1 / CD2",
