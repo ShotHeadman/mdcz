@@ -68,8 +68,10 @@ export const tools = {
       `${count} ${count === 1 ? "variant" : "variants"} in the library can be updated to this name`,
     remove: "Delete rule",
     builtIn: "Built-in rules",
-    builtInActive:
-      "Active while translation is enabled; your custom rules always take precedence. Click Customize to copy and edit a rule.",
+    brandRules: "Applies during scraping and maintenance even when translation is off. Custom rules take priority.",
+    builtInActive: "Active when translation is enabled. Custom rules take priority.",
+    restoreRule: "Restore default",
+    restorePrompt: "Delete this custom rule and all its aliases?",
     builtInInactive: "Translation is off, so built-in rules are inactive. Your custom rules still apply.",
     makeOwn: "Customize",
     owned: "Customized",

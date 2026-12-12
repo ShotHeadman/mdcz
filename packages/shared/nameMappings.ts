@@ -53,6 +53,34 @@ export const nameMappingListSchema = z
     }),
   );
 
+export const BRAND_MAPPINGS = nameMappingListSchema.parse([
+  { name: "SOD", aliases: ["SOFT ON DEMAND", "ソフト・オン・デマンド", "ソフトオンデマンド"] },
+  { name: "SODクリエイト", aliases: ["SOD CREATE"] },
+  { name: "SOD STAR", aliases: ["SODスター"] },
+  { name: "SOD女子社員", aliases: [] },
+  { name: "S1 NO.1 STYLE", aliases: ["エスワン ナンバーワンスタイル", "エスワン", "S1 STYLE"] },
+  { name: "PRESTIGE", aliases: ["プレステージ", "蚊香社"] },
+  { name: "FALENO", aliases: ["ファレノ"] },
+  { name: "DAHLIA", aliases: ["ダリア"] },
+  { name: "KMP", aliases: ["K.M.P", "KM Produce", "KM-Produce", "ケイ・エム・プロデュース", "ケイエムプロデュース"] },
+  { name: "Madonna", aliases: ["マドンナ", "玛丹娜", "瑪丹娜", "麦当娜", "麥當娜"] },
+  { name: "IDEA POCKET", aliases: ["アイデアポケット", "IP社"] },
+  { name: "ATTACKERS", aliases: ["アタッカーズ"] },
+  { name: "Natural High", aliases: ["ナチュラルハイ"] },
+  { name: "Tokyo-Hot", aliases: ["Tokyo Hot", "东京热", "東京熱", "东热", "東熱"] },
+  { name: "溜池ゴロー", aliases: ["溜池五郎", "Tameike Goro"] },
+  { name: "kira☆kira", aliases: ["kirakira", "キラキラ"] },
+  { name: "E-BODY", aliases: ["E BODY"] },
+  { name: "本中", aliases: ["Honnaka"] },
+  { name: "無垢", aliases: ["无垢", "Muku"] },
+  { name: "ナンパJAPAN", aliases: ["Nanpa Japan"] },
+  { name: "MOODYZ", aliases: ["ムーディーズ"] },
+  { name: "MAXING", aliases: ["マキシング"] },
+  { name: "アリスJAPAN", aliases: ["ALICE JAPAN", "アリスジャパン"] },
+  { name: "PREMIUM", aliases: ["プレミアム"] },
+  { name: "WANZ FACTORY", aliases: ["ワンズファクトリー"] },
+]);
+
 export const nameMappingsSchema = z.object({
   actors: nameMappingListSchema,
   genres: nameMappingListSchema,

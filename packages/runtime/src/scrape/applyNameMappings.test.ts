@@ -11,7 +11,6 @@ describe("applyNameMappings", () => {
         { name: "三上悠亚", aliases: ["鬼頭桃菜"] },
       ],
       genres: [{ name: "中出", aliases: ["内射"] }],
-      studio: [{ name: "S1 NO.1 STYLE", aliases: ["エスワン ナンバーワンスタイル"] }],
     },
   });
   const data = {
@@ -43,5 +42,18 @@ describe("applyNameMappings", () => {
     expect(mapped.actors).toEqual(data.actors);
     expect(mapped.studio).toBe(data.studio);
     expect(mapped.genres).toEqual(["中出", "巨乳"]);
+  });
+
+  it("matches whole brands independently and respects custom spellings", () => {
+    const movie = { ...data, studio: "プレステージ", publisher: "ﾌﾟﾚｽﾃｰｼﾞ" };
+    expect(applyNameMappings(movie, nameMappings)).toMatchObject({ studio: "PRESTIGE", publisher: "PRESTIGE" });
+    const custom = {
+      ...nameMappings,
+      studio: [{ name: "プレステージ", aliases: [] }],
+      publisher: [{ name: "My label", aliases: ["PRESTIGE"] }],
+    };
+    expect(applyNameMappings(movie, custom)).toMatchObject({ studio: movie.studio, publisher: "My label" });
+    const labels = { studio: "SODクリエイト", publisher: "MOODYZ ニュージーニアス" };
+    expect(applyNameMappings({ ...data, ...labels }, nameMappings)).toMatchObject(labels);
   });
 });

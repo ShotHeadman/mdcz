@@ -2,6 +2,7 @@ import type { ConfigIssueCode } from "@mdcz/shared/config";
 import { toErrorMessage } from "@mdcz/shared/error";
 import type { LibraryEditJobDto } from "@mdcz/shared/libraryEdit";
 import {
+  BRAND_MAPPINGS,
   createNameResolver,
   mergeNameMappings,
   NAME_MAPPING_FIELDS,
@@ -34,7 +35,7 @@ import {
   TooltipTrigger,
 } from "@mdcz/ui";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Check, HelpCircle, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Check, HelpCircle, Pencil, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 import { useT } from "../../i18n";
 
@@ -85,6 +86,7 @@ export function NameMappingsDetail({
   const [rewrite, setRewrite] = useState(true);
   const [draft, setDraft] = useState<NameMapping | null>(null);
   const [editingRuleName, setEditingRuleName] = useState<string | null>(null);
+  const [inline, setInline] = useState<{ name: string; action: "edit" | "restore" } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dismissedJobId, setDismissedJobId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -98,8 +100,16 @@ export function NameMappingsDetail({
   const matches = (names: readonly string[]) => !needle || names.some((name) => nameMappingKey(name).includes(needle));
   const libraryNames = library.filter((value) => matches([value.name]));
   const rules = own.filter((mapping) => matches([mapping.name, ...mapping.aliases]));
-  const builtIn = field === "genres" ? (sources?.builtIn.genres ?? []) : [];
-  const builtInRules = builtIn.filter((mapping) => matches([mapping.name, ...mapping.aliases]));
+  const builtIn =
+    field === "genres"
+      ? (sources?.builtIn.genres ?? [])
+      : field === "studio" || field === "publisher"
+        ? BRAND_MAPPINGS
+        : [];
+  const builtInRules = builtIn.filter(({ name, aliases }) => {
+    const custom = resolve(name);
+    return matches([name, ...aliases]) || (custom && matches([custom.name, ...custom.aliases]));
+  });
   const removedGenres =
     field === "genres" ? (sources?.builtIn.removedGenres ?? []).filter((name) => matches([name])) : [];
   const picked = library.filter((value) => selected.has(value.name));
@@ -111,7 +121,7 @@ export function NameMappingsDetail({
     library.filter((value) => value.name !== mapping.name && resolve(value.name) === mapping).length;
 
   const activeTab: ViewTab =
-    tab === "stageNames" && field !== "actors" ? "all" : tab === "builtIn" && field !== "genres" ? "all" : tab;
+    tab === "stageNames" && field !== "actors" ? "all" : tab === "builtIn" && !builtIn.length ? "all" : tab;
 
   const virtualizer = useVirtualizer({
     count: activeTab === "all" ? libraryNames.length : 0,
@@ -124,8 +134,9 @@ export function NameMappingsDetail({
 
   const switchField = (next: NameMappingField) => {
     setField(next);
+    setInline(null);
     if (tab === "stageNames" && next !== "actors") setTab("all");
-    if (tab === "builtIn" && next !== "genres") setTab("all");
+    if (tab === "builtIn") setTab("all");
     setSelected(new Set());
     setTarget("");
     setCustomTargetMode(false);
@@ -347,7 +358,7 @@ export function NameMappingsDetail({
                 onClick={() => setTab("stageNames")}
               />
             )}
-            {field === "genres" && (
+            {builtIn.length > 0 && (
               <SubTabButton
                 active={activeTab === "builtIn"}
                 label={text.tabs.builtIn}
@@ -820,45 +831,93 @@ export function NameMappingsDetail({
           </section>
         )}
 
-        {/* TAB 4: Built-in Genre Rules (Genres only) */}
-        {activeTab === "builtIn" && field === "genres" && (
+        {activeTab === "builtIn" && (
           <section aria-label={text.builtIn} className="space-y-4">
             <p className="px-1 text-xs text-muted-foreground">
-              {translationEnabled ? text.builtInActive : text.builtInInactive}
+              {field !== "genres" ? text.brandRules : translationEnabled ? text.builtInActive : text.builtInInactive}
             </p>
 
             {builtInRules.length === 0 ? (
               <p className="py-10 text-center text-sm text-muted-foreground">{text.noMatches}</p>
             ) : (
               <ul className="divide-y divide-border/40">
-                {builtInRules.slice(0, RULE_LIMIT).map((mapping) => (
-                  <li
-                    key={mapping.name}
-                    className="flex items-center justify-between gap-4 rounded-quiet-sm px-3.5 py-2.5 text-sm transition-colors hover:bg-surface-low/80"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <span className="font-semibold text-foreground">{mapping.name}</span>
-                      {mapping.aliases.length > 0 && (
-                        <span className="text-xs text-muted-foreground"> ← {mapping.aliases.join(" · ")}</span>
+                {builtInRules.slice(0, RULE_LIMIT).map((mapping) => {
+                  const custom = resolve(mapping.name);
+                  const current = custom ?? mapping;
+                  const action = inline?.name === mapping.name ? inline.action : null;
+                  return (
+                    <li key={mapping.name} className="py-1">
+                      {action === "edit" ? (
+                        <RuleEditor
+                          initial={
+                            custom ?? {
+                              name: mapping.name,
+                              aliases: mapping.aliases.filter((alias) => !resolve(alias)),
+                            }
+                          }
+                          submitLabel={text.saveRule}
+                          onCancel={() => setInline(null)}
+                          onSubmit={async (next) => {
+                            const updated = { ...next, aliases: [...next.aliases, mapping.name] };
+                            const saved = custom ? await replaceRule(custom, updated) : await save([...own, updated]);
+                            if (saved) setInline(null);
+                          }}
+                        />
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2 rounded-quiet-sm px-3.5 py-1.5 text-sm hover:bg-surface-low/80">
+                          <div className="min-w-0 flex-1 break-words">
+                            <span className="font-semibold">{current.name}</span>
+                            {current.aliases.length > 0 && (
+                              <span className="text-xs text-muted-foreground"> ← {current.aliases.join(" · ")}</span>
+                            )}
+                          </div>
+                          {action === "restore" && custom ? (
+                            <>
+                              <span className="text-xs">{text.restorePrompt}</span>
+                              <Button type="button" size="xs" variant="ghost" onClick={() => setInline(null)}>
+                                {text.cancel}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="xs"
+                                onClick={async () => {
+                                  if (await replaceRule(custom, null)) setInline(null);
+                                }}
+                              >
+                                {text.restoreRule}
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              {custom && <span className="text-xs text-muted-foreground">{text.owned}</span>}
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="xs"
+                                onClick={() => setInline({ name: mapping.name, action: "edit" })}
+                              >
+                                <Pencil className="size-3" />
+                                {custom ? text.edit : text.makeOwn}
+                              </Button>
+                              {custom && (
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="ghost"
+                                  title={text.restoreRule}
+                                  aria-label={text.restoreRule}
+                                  onClick={() => setInline({ name: mapping.name, action: "restore" })}
+                                >
+                                  <RotateCcw className="size-3.5" />
+                                </Button>
+                              )}
+                            </>
+                          )}
+                        </div>
                       )}
-                    </div>
-                    {resolve(mapping.name) ? (
-                      <span className="shrink-0 text-xs text-muted-foreground">{text.owned}</span>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="xs"
-                        className="h-7 px-3 text-xs"
-                        onClick={() =>
-                          void save(mergeNameMappings(own, [mapping.name, ...mapping.aliases], mapping.name))
-                        }
-                      >
-                        {text.makeOwn}
-                      </Button>
-                    )}
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
             )}
 
