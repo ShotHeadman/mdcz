@@ -11,7 +11,7 @@ import {
   resolveBadgeOverlayLayout,
   resolveBadgeOverlayPlacement,
 } from "./PosterWatermarkService";
-import type { PosterBadgeDefinition } from "./posterBadges";
+import { listPosterBadgeDefinitions, type PosterBadgeDefinition } from "./posterBadges";
 
 const subtitleBadge: PosterBadgeDefinition = {
   id: "subtitle",
@@ -55,33 +55,27 @@ describe("PosterWatermarkService pure rendering helpers", () => {
   });
 
   it("resolves normal, single-badge, and height-constrained layouts", () => {
-    for (const [posterWidth, posterHeight, sizePercent, badgeWidth, badgeHeight, badgeGap, overlayHeight] of [
-      [1000, 1500, 100, 160, 80, 8, 256],
-      [1500, 1000, 100, 160, 80, 8, 256],
-      [400, 600, 100, 64, 32, 3, 102],
-      [600, 400, 100, 64, 32, 3, 102],
-      [200, 300, 100, 56, 28, 3, 90],
-      [400, 600, 200, 128, 64, 6, 204],
-      [400, 600, 50, 56, 28, 3, 90],
+    for (const [posterWidth, posterHeight, sizePercent, badgeWidth, badgeHeight, badgeGap] of [
+      [1000, 1500, 100, 160, 80, 8],
+      [1500, 1000, 100, 160, 80, 8],
+      [400, 600, 100, 64, 32, 3],
+      [600, 400, 100, 64, 32, 3],
+      [200, 300, 100, 56, 28, 3],
+      [400, 600, 200, 128, 64, 6],
+      [400, 600, 50, 56, 28, 3],
     ]) {
       expect(resolveBadgeOverlayLayout(posterWidth, posterHeight, 3, sizePercent)).toEqual({
         badgeWidth,
         badgeHeight,
         badgeGap,
-        overlayHeight,
       });
     }
-    expect(resolveBadgeOverlayLayout(1000, 1500, 1)).toEqual({
-      badgeWidth: 160,
-      badgeHeight: 80,
-      badgeGap: 0,
-      overlayHeight: 80,
-    });
+    expect(resolveBadgeOverlayLayout(1000, 1500, 1)).toEqual({ badgeWidth: 160, badgeHeight: 80, badgeGap: 0 });
 
     const constrained = resolveBadgeOverlayLayout(20, 5, 3);
     expect(constrained.badgeWidth).toBeLessThanOrEqual(20);
-    expect(constrained.overlayHeight).toBeLessThanOrEqual(5);
     expect(constrained.badgeHeight).toBeGreaterThan(0);
+    expect(constrained.badgeHeight * 3 + constrained.badgeGap * 2).toBeLessThanOrEqual(5);
   });
 
   it("places overlays at all poster corners without negative offsets", () => {
@@ -103,7 +97,7 @@ describe("PosterWatermarkService", () => {
     const original = await readFile(posterPath);
 
     await new PosterWatermarkService({ dataDir }).applyTagBadges(posterPath, [subtitleBadge], {
-      position: "bottomRight",
+      corners: { subtitle: "bottomRight" },
     });
 
     const rendered = await readFile(posterPath);
@@ -130,6 +124,33 @@ describe("PosterWatermarkService", () => {
     expect(translucent).toBeLessThan(240);
     expect(await greenAt({ insetPercent: 10 }, 3, 26)).toBe(240);
     expect(await greenAt({ insetPercent: 10 }, 43, 66)).toBeLessThan(100);
+  });
+
+  it("draws each badge in its own corner and stacks those that share one", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "mdcz-watermark-corners-"));
+    const posterPath = join(dataDir, "poster.png");
+    await createPoster(posterPath);
+
+    await new PosterWatermarkService({ dataDir }).applyTagBadges(
+      posterPath,
+      listPosterBadgeDefinitions(["subtitle", "umr", "leak", "fourK"]),
+      { corners: { subtitle: "topLeft", umr: "topRight", leak: "topRight", fourK: "bottomRight" } },
+    );
+
+    const { data, info } = await sharp(posterPath).raw().toBuffer({ resolveWithObject: true });
+    const drawnAt = (x: number, y: number) => data[(y * info.width + x) * info.channels + 2] !== 240;
+    // Badges here are 64x32 with a gap of 3; each probe is the left edge of a place a badge can take.
+    expect({
+      topLeft: [drawnAt(2, 28), drawnAt(2, 63)],
+      topRight: [drawnAt(338, 28), drawnAt(338, 63), drawnAt(338, 98)],
+      bottomLeft: [drawnAt(2, 596)],
+      bottomRight: [drawnAt(338, 561), drawnAt(338, 596)],
+    }).toEqual({
+      topLeft: [true, false],
+      topRight: [true, true, false],
+      bottomLeft: [false],
+      bottomRight: [false, true],
+    });
   });
 
   it("renders a preview of the selected badges on a generated sample poster", async () => {

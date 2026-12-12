@@ -7,7 +7,6 @@ import { toCrawlerErrorResult } from "../crawler/base/BaseCrawler";
 import type { CrawlerProvider } from "../crawler/CrawlerProvider";
 import { type CrawlerBudget, reportSiteResult, runWithCrawlerSource, SiteError } from "../network";
 import { noopRuntimeLogger, type RuntimeLogger } from "../shared";
-import { canonicalizeCrawlerDataActorAliases } from "./canonicalizeActorAliases";
 import { buildCrawlerOptions } from "./crawlerOptions";
 import { FieldAggregator, summarizeFailedSiteResults } from "./fieldAggregation";
 import { ScrapeFailureError } from "./scrapeFailure";
@@ -60,7 +59,7 @@ export type CrawlerPort = Pick<CrawlerProvider, "crawl" | "getSiteHealth">;
 
 export type SiteResultSink = (number: string, results: readonly SiteCrawlResult[]) => Promise<void> | void;
 
-/** Final metadata from site data and config alone: no requests and no translation, so stored results re-merge offline. */
+/** Merged metadata from site data and config alone: no requests and no translation, so stored results re-merge offline. */
 export const mergeSiteData = (
   siteData: ReadonlyMap<Website, CrawlerData>,
   config: Configuration,
@@ -70,7 +69,7 @@ export const mergeSiteData = (
     config.aggregation.behavior,
   ).aggregate(siteData);
   return {
-    data: canonicalizeCrawlerDataActorAliases(applyTextRepair(data, config.titleRepair), config),
+    data: applyTextRepair(data, config.titleRepair),
     sources,
     imageAlternatives,
   };

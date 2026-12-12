@@ -1,11 +1,9 @@
-import { toUniqueActorNames } from "@mdcz/shared/actorAliases";
 import type { Configuration } from "@mdcz/shared/config";
 import type { TranslateEngine } from "@mdcz/shared/enums";
 import type { CrawlerData } from "@mdcz/shared/types";
 import { LlmApiClient } from "../llm";
 import { isUnrecoverableNetworkError, type RuntimeNetworkClient, runWithNetworkChannel } from "../network";
 import { detectLanguage, noopRuntimeLogger, type RuntimeLogger, toErrorMessage } from "../shared";
-import { ActorNameNormalizer } from "./translate/ActorNameNormalizer";
 import { BaiduTranslator } from "./translate/engines/BaiduTranslator";
 import { DeeplTranslator } from "./translate/engines/DeeplTranslator";
 import { GoogleTranslator } from "./translate/engines/GoogleTranslator";
@@ -27,8 +25,6 @@ export interface TranslateServiceOptions {
 export class TranslateService {
   private readonly logger: RuntimeLogger;
 
-  private readonly actorNameNormalizer: ActorNameNormalizer;
-
   private readonly openAiTranslator: OpenAiTranslator;
 
   private readonly translators: Record<Exclude<TranslateEngine, "openai">, MachineTranslator>;
@@ -37,7 +33,6 @@ export class TranslateService {
 
   constructor(networkClient: RuntimeNetworkClient, options: TranslateServiceOptions = {}) {
     this.logger = options.logger ?? noopRuntimeLogger;
-    this.actorNameNormalizer = new ActorNameNormalizer(options.mappingStore);
     const llmApiClient = options.llmApiClient ?? new LlmApiClient(networkClient);
     this.openAiTranslator = new OpenAiTranslator(this.logger, llmApiClient, networkClient);
     this.translators = {
@@ -67,15 +62,6 @@ export class TranslateService {
       `[translation] number=${data.number} engine=${config.translate.engine} target=${target} model=${config.translate.engine === "openai" ? config.llm.modelName : "none"} reasoning=${config.translate.engine === "openai" ? config.llm.reasoning : "none"} titleChars=${data.title.length} plotChars=${data.plot?.length ?? 0} genres=${data.genres?.length ?? 0}`,
     );
 
-    const keepActors = kept.has("actors");
-    const mappedActors = keepActors
-      ? (data.actors ?? [])
-      : await Promise.all((data.actors ?? []).map((actor) => this.actorNameNormalizer.normalizeAlias(actor)));
-    const mappedActorProfiles = keepActors
-      ? []
-      : await Promise.all(
-          (data.actor_profiles ?? []).map((profile) => this.actorNameNormalizer.normalizeProfile(profile)),
-        );
     const selectedFields = new Set(config.translate.fields);
     const prepareField = (
       field: "title" | "plot",
@@ -89,7 +75,12 @@ export class TranslateService {
     };
     const fields = { title: prepareField("title", data.title), plot: prepareField("plot", data.plot) };
     const translateGenres = selectedFields.has("genres") && !kept.has("genres");
-    const genres = await this.genreTranslator.resolve(translateGenres ? (data.genres ?? []) : [], target, signal);
+    const genres = await this.genreTranslator.resolve(
+      translateGenres ? (data.genres ?? []) : [],
+      target,
+      config.nameMappings.genres,
+      signal,
+    );
     let metadataTranslation: Awaited<ReturnType<TranslateService["translateMetadata"]>> | null = null;
     let translationError: string | null = null;
     if (fields.title.source || fields.plot.source || genres.unresolvedEntries.length > 0) {
@@ -139,8 +130,6 @@ export class TranslateService {
         ...data,
         title_zh,
         plot_zh,
-        actors: keepActors ? mappedActors : toUniqueActorNames(mappedActors),
-        actor_profiles: mappedActorProfiles.length > 0 ? mappedActorProfiles : data.actor_profiles,
         genres: mappedGenres,
       },
       error: translationError,

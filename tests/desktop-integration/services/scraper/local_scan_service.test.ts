@@ -98,6 +98,11 @@ describe("LocalScanService", () => {
       crawlerData: { title: "Registered" },
       assets: { poster: join(metadata, "poster.jpg") },
     });
+    // A recorded image deleted since is reported and left out, so a refresh fetches it again.
+    await rm(join(metadata, "poster.jpg"));
+    const [withoutPoster] = await scanner.scanFiles(mediaRoot, [video], "extrafanart", undefined, locations);
+    expect(withoutPoster.assets.poster).toBeUndefined();
+    expect(withoutPoster.scanError).toContain("poster.jpg");
     await rm(nfo);
     await writeFile(join(source, "movie.nfo"), "source metadata");
     const [missing] = await scanner.scanFiles(mediaRoot, [video], "extrafanart", undefined, locations);
@@ -142,7 +147,11 @@ describe("LocalScanService", () => {
     expect(entries.some((entry) => entry.fileInfo.filePath === skippedPath)).toBe(false);
   });
 
-  it("keeps external NFO metadata and assets when its source website is unknown", async () => {
+  it.each([
+    ["names its number", "<num>ABP-123</num>"],
+    // Jellyfin's NFO saver keeps a plugin's provider id as <{provider}id> and writes no number.
+    ["comes from a media server and names no number", "<metatubeid>FANZA:abp00123</metatubeid>"],
+  ])("keeps external NFO metadata and assets when the NFO %s", async (_case, identifier) => {
     const root = await createTempDir();
     const movieDir = join(root, "ABP-123");
     const videoPath = join(movieDir, "ABP-123.mp4");
@@ -157,7 +166,7 @@ describe("LocalScanService", () => {
       `
         <movie>
           <title>External Metadata</title>
-          <num>ABP-123</num>
+          ${identifier}
           <thumb aspect="poster">poster.jpg</thumb>
         </movie>
       `,
@@ -185,10 +194,10 @@ describe("LocalScanService", () => {
     for (const linked of process.platform === "win32" ? [false] : [false, true]) {
       const movieDir = join(root, linked ? "linked" : "regular");
       await mkdir(movieDir);
-      const partPaths = [1, 2].map((part) => join(movieDir, `FC2-123456-cd${part}.mp4`));
+      const partPaths = [1, 2].map((part) => join(movieDir, `FC2-123456-${part}.mp4`));
       for (const partPath of partPaths) await writeFile(partPath, "video");
       await writeFile(join(movieDir, "FC2-123456-花絮.mp4"), "feature");
-      const nfoPaths = ["FC2-123456.nfo", "FC2-123456-cd1.nfo", "movie.nfo", "external.NFO"].map((name) =>
+      const nfoPaths = ["FC2-123456.nfo", "FC2-123456-1.nfo", "movie.nfo", "external.NFO"].map((name) =>
         join(movieDir, name),
       );
       for (const nfoPath of nfoPaths) {

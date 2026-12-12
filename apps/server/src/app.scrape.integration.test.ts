@@ -1,7 +1,8 @@
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { assertFoldersHoldNoOtherMovie } from "@mdcz/runtime/publication";
 import { type AggregationResult, listPosterBadgeDefinitions, PosterWatermarkService } from "@mdcz/runtime/scrape";
+import { ScrapeFailureError } from "@mdcz/runtime/scrape/scrapeFailure";
 import { defaultConfiguration } from "@mdcz/shared/config";
 import { Website } from "@mdcz/shared/enums";
 import sharp from "sharp";
@@ -313,17 +314,18 @@ describe("buildServer scrape integration", () => {
       return;
     }
     expect(terminal.task).toMatchObject({ status: "failed", failedCount: 2, skippedCount: 0, successCount: 2 });
-    expect(terminal.task.error).toContain("Target directory already contains a movie with the same name");
-    for (const number of ["ABF-981", "XYZ-222"])
-      expect(terminal.task.error).toContain(join(root, `JAV_output/fixed/${number}/${number}.mp4`));
+    const conflict = `Target directory already contains a movie with the same name\nPending: ${join(root, "XYZ-222.mp4")}\nTarget path: ${join(root, "JAV_output/fixed/XYZ-222/XYZ-222.mp4")}`;
+    expect(terminal.task.error).toBe(conflict);
+    expect(terminal.items.find((item) => item.relativePath === "XYZ-222.mp4")?.error).toBe(conflict);
     expect(aggregate).toHaveBeenCalledTimes(4);
     expect((await services.scrape.liveRuns()).runs).toEqual([]);
     expect((await services.scrape.history({ taskId })).runs).toHaveLength(1);
     expect(await state.repositories.library.getEntryById(entry.id)).toEqual(entry);
+    // The library movie's file holds the name, and the new file has no resolution to label it with.
+    expect(terminal.items.find((item) => item.relativePath === "ABF-981.mp4")?.error).toContain(
+      "Versions of ABF-981 would share the name ABF-981: the version already in the library, ABF-981.mp4 (14 B, resolution unknown).",
+    );
     for (const number of ["ABF-981", "XYZ-222"]) {
-      expect(terminal.items.find((item) => item.relativePath === `${number}.mp4`)?.error).toBe(
-        `Target directory already contains a movie with the same name\nPending: ${join(root, `${number}.mp4`)}\nTarget path: ${join(root, `JAV_output/fixed/${number}/${number}.mp4`)}`,
-      );
       expect(await readFile(join(root, `${number}.mp4`), "utf8")).toBe(`source ${number}`);
       expect(await readFile(join(root, `JAV_output/fixed/${number}/${number}.mp4`), "utf8")).toBe(
         `existing ${number}.mp4`,
@@ -335,14 +337,20 @@ describe("buildServer scrape integration", () => {
     }
   });
 
-  it("labels resolution versions of one movie, attaches later versions and keeps other movies out of its folder", async () => {
+  it.each([
+    "move",
+    "strm",
+  ] as const)("labels resolution versions of one movie, attaches later versions and keeps other movies out of its folder (%s)", async (placement) => {
     const root = await createTempRoot("scrape-versions-root");
     for (const [name, content] of [
       ["ABC-123.mp4", "height=800"],
       ["ABC-123-4K.mp4", "height=2160"],
+      ["DEF-456.mp4", "copy"],
+      ["DEF-456-2.mp4", "copy"],
       ["XYZ-999.mp4", "other"],
     ])
       await writeFile(join(root, name), content);
+    const outputRoot = placement === "move" ? join(root, "JAV_output") : await createTempRoot("scrape-versions-output");
     // Folder names are cut to 60 characters, so every title starting with this prefix names the same folder.
     const titlePrefix = "很长的系列标题".repeat(10);
     const { fastify, services } = await createTestServer({
@@ -358,7 +366,11 @@ describe("buildServer scrape integration", () => {
       },
     });
     const token = await loginAsAdmin(fastify);
-    const { rootId, libraryId } = await createTestLibrary(fastify, token, root, { folderTemplate: "fixed/{title}" });
+    const { rootId, libraryId } = await createTestLibrary(fastify, token, root, {
+      placement,
+      outputPath: outputRoot,
+      folderTemplate: "fixed/{title}",
+    });
     const scrape = async (names: string[], status: "completed" | "failed" = "completed") => {
       const response = await fastify.inject({
         method: "POST",
@@ -374,48 +386,107 @@ describe("buildServer scrape integration", () => {
       await waitForScrapeRunStatus(fastify, token, taskId, status);
       return await services.scrape.snapshot({ taskId });
     };
-    const folder = `JAV_output/fixed/${titlePrefix.slice(0, 60)}`;
-    const output = join(root, folder);
+    const output = join(outputRoot, "fixed", titlePrefix.slice(0, 60));
+    const ext = placement === "move" ? ".mp4" : ".strm";
+    // The version each published name plays, and where a rescrape finds it.
+    const published = [
+      { name: "ABC-123", source: "ABC-123-4K.mp4", content: "height=2160" },
+      { name: "ABC-123 - 800p", source: "ABC-123.mp4", content: "height=800" },
+      { name: "ABC-123 - 1080p", source: "ABC-123-1080P.mp4", content: "hd" },
+    ].map((version) => ({
+      ...version,
+      ref: placement === "move" ? relative(root, join(output, `${version.name}.mp4`)) : version.source,
+    }));
     const { repositories } = await services.persistence.getState();
 
-    await scrape(["ABC-123.mp4", "ABC-123-4K.mp4"]);
+    const first = await scrape(["ABC-123.mp4", "ABC-123-4K.mp4", "DEF-456.mp4", "DEF-456-2.mp4"], "failed");
     await writeFile(join(root, "ABC-123-1080P.mp4"), "hd");
     await scrape(["ABC-123-1080P.mp4"]);
-    await scrape([`${folder}/ABC-123.mp4`]);
+    await scrape([published[0].ref]);
+    await scrape([published[1].ref]);
     const other = await scrape(["XYZ-999.mp4"], "failed");
 
+    for (const item of first.items.filter((item) => item.relativePath.startsWith("DEF-456")))
+      expect(item.error).toContain(
+        "Versions of DEF-456 would share the name DEF-456: DEF-456.mp4 (4 B, resolution unknown), DEF-456-2.mp4 (4 B, resolution unknown).",
+      );
     expect(other.items[0]?.error).toContain("add {number} to the library's folder template");
     // A template that already has {number} can't be fixed by adding it.
     await expect(
       assertFoldersHoldNoOtherMovie({
-        target: { placement: "move", folderTemplate: "fixed/{number}" },
+        target: { placement, folderTemplate: "fixed/{number}" },
         movieId: "other-movie",
         sourcePaths: [join(root, "XYZ-999.mp4")],
         folders: [output],
         library: repositories.library,
       }),
     ).rejects.toThrow("remove one of the two from the library");
-    expect(await readFile(join(root, "XYZ-999.mp4"), "utf8")).toBe("other");
-    expect((await readdir(output)).sort()).toEqual([
-      "ABC-123 - 1080p.mp4",
-      "ABC-123 - 800p.mp4",
-      "ABC-123.mp4",
-      "ABC-123.nfo",
-      "movie.nfo",
+    for (const name of ["XYZ-999.mp4", "DEF-456.mp4", "DEF-456-2.mp4"])
+      await expect(stat(join(root, name))).resolves.toBeDefined();
+    // 重新合并 rewrites the movie's NFO and records without placing its links again.
+    repositories.siteResults.record("ABC-123", [
+      {
+        site: Website.DMM,
+        status: "success",
+        elapsedMs: 1,
+        data: { number: "ABC-123", title: "Remerged", actors: [], genres: [], scene_images: [], website: Website.DMM },
+      },
     ]);
-    for (const [name, content] of [
-      ["ABC-123.mp4", "height=2160"],
-      ["ABC-123 - 800p.mp4", "height=800"],
-      ["ABC-123 - 1080p.mp4", "hd"],
-    ])
-      expect(await readFile(join(output, name), "utf8")).toBe(content);
+    const remerge = await fastify.inject({
+      method: "POST",
+      url: "/trpc/maintenance.start",
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        rootId,
+        presetId: "remerge",
+        libraryId,
+        refs: published.map((version) => ({ rootId, relativePath: version.ref })),
+      },
+    });
+    const sessionId: string = remerge.json().result.data.sessionId;
+    const settled = async (phase: "preview" | "apply") =>
+      await expect
+        .poll(async () => {
+          const session = await services.maintenance.getActiveSession();
+          return session?.id === sessionId && session.phase === phase ? session.status : undefined;
+        })
+        .toBe("completed");
+    await settled("preview");
+    await fastify.inject({
+      method: "POST",
+      url: "/trpc/maintenance.execute",
+      headers: { authorization: `Bearer ${token}` },
+      payload: { sessionId },
+    });
+    await settled("apply");
+    expect((await readdir(output)).sort()).toEqual(
+      [...published.map((version) => `${version.name}${ext}`), "ABC-123.nfo", "movie.nfo"].sort(),
+    );
+    for (const version of published)
+      expect(await readFile(join(output, `${version.name}${ext}`), "utf8")).toBe(
+        placement === "move" ? version.content : `${join(root, version.source)}\n`,
+      );
+    for (const nfo of ["ABC-123.nfo", "movie.nfo"])
+      expect(await readFile(join(output, nfo), "utf8")).toContain("<title>Remerged</title>");
     const [movie, ...others] = await repositories.library.listEntries();
     expect(others).toEqual([]);
-    expect(movie.files.map((file) => file.fileName).sort()).toEqual([
-      "ABC-123 - 1080p.mp4",
-      "ABC-123 - 800p.mp4",
-      "ABC-123.mp4",
-    ]);
+    expect(movie.files.map((file) => file.rootRelativePath).sort()).toEqual(
+      published.map((version) => version.ref).sort(),
+    );
+    expect(movie.title).toBe("Remerged");
+    const links = movie.assets.flatMap((asset) =>
+      asset.kind === "link"
+        ? [
+            [
+              movie.files.find((file) => file.id === asset.fileId)?.rootRelativePath,
+              asset.relativePath?.split("/").at(-1),
+            ],
+          ]
+        : [],
+    );
+    expect(links.sort()).toEqual(
+      placement === "move" ? [] : published.map((version) => [version.ref, `${version.name}.strm`]).sort(),
+    );
     for (const file of movie.files) {
       const detail = await fastify.inject({
         method: "GET",
@@ -707,8 +778,7 @@ describe("buildServer scrape integration", () => {
           downloadSceneImages: false,
           downloadTrailer: false,
           tagBadges: true,
-          tagBadgeTypes: ["censored"],
-          tagBadgePosition: "bottomRight",
+          tagBadgeCorners: { censored: "bottomRight" },
         },
       },
     });
@@ -738,7 +808,7 @@ describe("buildServer scrape integration", () => {
           accentColor: "#CCFBF1",
         },
       ],
-      { position: "bottomRight", insetPercent: defaultConfiguration.download.tagBadgeInsetPercent },
+      { corners: { censored: "bottomRight" }, insetPercent: defaultConfiguration.download.tagBadgeInsetPercent },
     );
 
     const serverPoster = await readFile(join(root, "JAV_output/Actor A/ABC-123/poster.png"));
@@ -1041,7 +1111,7 @@ describe("buildServer scrape integration", () => {
     const token = await loginAsAdmin(fastify);
     const headers = { authorization: `Bearer ${token}` };
     const { rootId, libraryId } = await createTestLibrary(fastify, token, root);
-    await services.config.update({ download: { tagBadges: true, tagBadgeTypes: ["uncensored", "leak"] } });
+    await services.config.update({ download: { tagBadges: true, tagBadgeCorners: { leak: "topLeft" } } });
     const startResponse = await fastify.inject({
       method: "POST",
       url: "/trpc/scrape.start",
@@ -1165,6 +1235,7 @@ describe("buildServer scrape integration", () => {
       ["pending.retry", { id: "missing-item", number: "ABC-123" }],
       ["pending.retryMany", { ids: ["missing-item"] }],
       ["pending.ignore", { ids: ["missing-item"] }],
+      ["pending.copyAsIs", { ids: ["missing-item"] }],
     ] as const) {
       const response = await fastify.inject({ method: "POST", url: `/trpc/${procedure}`, headers, payload });
       if (procedure === "pending.ignore") expect(response.statusCode).toBe(200);
@@ -1227,6 +1298,104 @@ describe("buildServer scrape integration", () => {
 
     expect((await mutate("ignore", { ids: published })).statusCode).toBe(200);
     expect(await pendingItems()).toEqual([]);
+  });
+
+  it("copies failed .strm files as-is as library movies, which later scrapes of their sources leave out or replace", async () => {
+    const root = await createTempRoot("pending-copy-strm-source");
+    const output = await createTempRoot("pending-copy-strm-output");
+    const numbered = "nested/MISS-404.strm";
+    const unnumbered = "nested/女教师的秘密.strm";
+    await mkdir(join(root, "nested"));
+    await writeFile(join(root, numbered), "cloud/raw.mp4\n", "utf8");
+    await writeFile(join(root, unnumbered), "https://cloud.invalid/raw.mp4\n", "utf8");
+
+    let listed = false;
+    const aggregation = createTestAggregation("https://unused.example/image.png");
+    const { fastify, services } = await createTestServer({
+      scrapeAggregation: {
+        async aggregate(...args) {
+          if (!listed) throw new ScrapeFailureError("not_found", "Simulated not found");
+          return await aggregation.aggregate(...args);
+        },
+      },
+    });
+    await services.config.update({
+      download: { downloadThumb: false, downloadPoster: false, downloadFanart: false, downloadSceneImages: false },
+    });
+    const token = await loginAsAdmin(fastify);
+    const headers = { authorization: `Bearer ${token}` };
+    const { rootId, libraryId } = await createTestLibrary(fastify, token, root, {
+      placement: "copy",
+      outputPath: output,
+      directWrite: true,
+    });
+    const scrape = async (files: object, status: "completed" | "failed") => {
+      const started = await fastify.inject({
+        method: "POST",
+        url: "/trpc/scrape.start",
+        headers,
+        payload: { executionMode: "batch", libraryId, ...files },
+      });
+      expect(started.statusCode, started.body).toBe(200);
+      const taskId: string = started.json().result.data.runId;
+      await waitForScrapeRunStatus(fastify, token, taskId, status);
+      return (await services.scrape.snapshot({ taskId })).items.length;
+    };
+    const folder = { source: { kind: "directory", scanDir: root, recursive: true } };
+    const pendingIds = async () =>
+      (
+        (await fastify.inject({ method: "GET", url: "/trpc/pending.list", headers })).json().result.data
+          .items as Array<{
+          id: string;
+        }>
+      ).map((item) => item.id);
+    const movies = async () =>
+      (await (await services.persistence.getState()).repositories.library.listEntries())
+        .map(({ title, number, mediaIdentity, files }) => ({
+          title,
+          number,
+          mediaIdentity,
+          files: files.map((file) => file.rootRelativePath),
+        }))
+        .sort((left, right) => (left.number ?? "").localeCompare(right.number ?? ""));
+
+    expect(await scrape(folder, "failed")).toBe(2);
+    const copied = await fastify.inject({
+      method: "POST",
+      url: "/trpc/pending.copyAsIs",
+      headers,
+      payload: { ids: await pendingIds() },
+    });
+    expect(copied.statusCode, copied.body).toBe(200);
+    expect(await pendingIds()).toEqual([]);
+    await expect(readFile(join(root, numbered), "utf8")).resolves.toBe("cloud/raw.mp4\n");
+    await expect(readFile(join(output, numbered), "utf8")).resolves.toBe(`${join(root, "nested/cloud/raw.mp4")}\n`);
+    expect((await readdir(join(output, "nested"))).sort()).toEqual(["MISS-404.strm", "女教师的秘密.strm"]);
+    const unnumberedMovie = {
+      title: "女教师的秘密",
+      number: null,
+      mediaIdentity: "女教师的秘密",
+      files: [unnumbered],
+    };
+    expect(await movies()).toEqual([
+      unnumberedMovie,
+      { title: "MISS-404", number: "MISS-404", mediaIdentity: "MISS-404", files: [numbered] },
+    ]);
+
+    expect(await scrape(folder, "completed")).toBe(0);
+    expect(await pendingIds()).toEqual([]);
+
+    listed = true;
+    await scrape({ refs: [{ rootId, relativePath: numbered }] }, "completed");
+    expect(await movies()).toEqual([
+      unnumberedMovie,
+      {
+        title: "Runtime Title MISS-404",
+        number: "MISS-404",
+        mediaIdentity: "MISS-404",
+        files: ["Actor A/MISS-404/MISS-404.strm"],
+      },
+    ]);
   });
 
   it("accepts scrape refs that span multiple registered media roots", async () => {

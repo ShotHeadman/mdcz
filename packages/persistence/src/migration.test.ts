@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { createMediaRoot } from "@mdcz/media-store";
 import { describe, expect, it } from "vitest";
+import { createTempDirectory } from "../../../tests/harness/tempDirectory";
 import { createPersistenceDatabase } from "./database";
-import { defaultMigrationsFolder } from "./migrate";
+import { MediaRootRepository } from "./mediaRootRepository";
+import { defaultMigrationsFolder, runMigrations } from "./migrate";
 import { createTestPersistenceDatabase } from "./testDatabase";
 
 const releasedMigrationChecksums = {
@@ -43,6 +46,7 @@ describe("Persistence migration baseline", () => {
       expect.objectContaining({ idx: 8, when: 1_793_491_200_000, tag: "0008_library_naming" }),
       expect.objectContaining({ idx: 9, when: 1_794_182_400_000, tag: "0009_library_health_ignores" }),
       expect.objectContaining({ idx: 10, when: 1_794_873_600_000, tag: "0010_library_direct_write" }),
+      expect.objectContaining({ idx: 11, when: 1_795_910_400_000, tag: "0011_library_version_links" }),
     ]);
     expect(files).toEqual(journal.entries.map((entry) => `${entry.tag}.sql`));
   });
@@ -214,6 +218,71 @@ describe("Persistence migration baseline", () => {
       expect(database.sqlite.prepare("SELECT root_id FROM library_item_files").get()).toEqual({ root_id: "root-1" });
     } finally {
       database.close();
+    }
+  });
+
+  it("moves each movie's link onto its only file and drops the links no single file owns", async () => {
+    const migrations = await createTempDirectory("persistence-0010-migrations");
+    const database = createPersistenceDatabase({ path: ":memory:" });
+    try {
+      const journal = JSON.parse(await readFile(join(defaultMigrationsFolder, "meta", "_journal.json"), "utf8")) as {
+        entries: Array<{ idx: number; tag: string }>;
+      };
+      const entries = journal.entries.filter((entry) => entry.idx <= 10);
+      await mkdir(join(migrations.path, "meta"), { recursive: true });
+      for (const { tag } of entries)
+        await cp(join(defaultMigrationsFolder, `${tag}.sql`), join(migrations.path, `${tag}.sql`));
+      await writeFile(join(migrations.path, "meta", "_journal.json"), JSON.stringify({ ...journal, entries }));
+      runMigrations(database, { migrationsFolder: migrations.path });
+      await new MediaRootRepository(database).upsert(
+        createMediaRoot({ id: "root-1", displayName: "Media", hostPath: "/media" }),
+      );
+      const insertItem = database.sqlite.prepare(
+        "INSERT INTO library_items (id, actors_json, created_at) VALUES (?, '[]', 1)",
+      );
+      const insertFile = database.sqlite.prepare(
+        "INSERT INTO library_item_files (id, item_id, root_id, root_relative_path, file_name, directory, created_at, updated_at) VALUES (?, ?, 'root-1', ?, ?, '', 1, 1)",
+      );
+      const insertAsset = (id: string, itemId: string, fileId: string | null, kind: string, path: string) =>
+        database.sqlite
+          .prepare(
+            "INSERT INTO library_item_assets (id, item_id, file_id, kind, uri, root_id, relative_path, created_at) VALUES (?, ?, ?, ?, ?, 'root-1', ?, 1)",
+          )
+          .run(id, itemId, fileId, kind, path, path);
+      insertItem.run("single");
+      insertFile.run("single-file", "single", "ABC-1.mp4", "ABC-1.mp4");
+      insertAsset("single-link", "single", null, "link", "out/ABC-1/ABC-1.strm");
+      insertAsset("single-nfo", "single", null, "nfo", "out/ABC-1/ABC-1.nfo");
+      insertItem.run("versions");
+      insertFile.run("versions-1080", "versions", "ABC-2.mp4", "ABC-2.mp4");
+      insertFile.run("versions-4k", "versions", "ABC-2-4K.mp4", "ABC-2-4K.mp4");
+      insertAsset("versions-link", "versions", null, "link", "out/ABC-2/ABC-2.strm");
+      insertAsset("versions-subtitle", "versions", "versions-4k", "subtitle", "out/ABC-2/ABC-2.srt");
+
+      runMigrations(database);
+
+      expect(database.sqlite.prepare("SELECT id, file_id FROM library_item_assets ORDER BY id").all()).toEqual([
+        { id: "single-link", file_id: "single-file" },
+        { id: "single-nfo", file_id: null },
+        { id: "versions-subtitle", file_id: "versions-4k" },
+      ]);
+      expect(() => insertAsset("movie-link", "single", null, "link", "out/ABC-1/ABC-1 - 1080p.strm")).toThrow(
+        "CHECK constraint failed",
+      );
+      // A journal behind the schema runs the migration again; links already on their file stay.
+      insertAsset("versions-4k-link", "versions", "versions-4k", "link", "out/ABC-2/ABC-2.strm");
+      database.sqlite.exec(
+        (await readFile(join(defaultMigrationsFolder, "0011_library_version_links.sql"), "utf8")).replaceAll(
+          "--> statement-breakpoint",
+          "",
+        ),
+      );
+      expect(
+        database.sqlite.prepare("SELECT id FROM library_item_assets WHERE kind = 'link' ORDER BY id").all(),
+      ).toEqual([{ id: "single-link" }, { id: "versions-4k-link" }]);
+    } finally {
+      database.close();
+      await migrations.cleanup();
     }
   });
 

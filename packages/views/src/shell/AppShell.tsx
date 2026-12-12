@@ -3,6 +3,7 @@ import {
   type DesktopRouteId,
   PRIMARY_DESKTOP_ROUTES,
   SYSTEM_DESKTOP_ROUTES,
+  sectionPathOf,
 } from "@mdcz/shared/desktopNavigation";
 import { Button, cn, NavButton, Separator, Tooltip, TooltipContent, TooltipTrigger } from "@mdcz/ui";
 import {
@@ -176,6 +177,7 @@ function NavContent({
   const t = useT();
   const { theme, setTheme } = useTheme();
   const ThemeIcon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
+  const activePath = sectionPathOf(currentPath);
   const themeLabel =
     theme === "light" ? t.shell.themeLight : theme === "dark" ? t.shell.themeDark : t.shell.themeSystem;
   return (
@@ -197,7 +199,7 @@ function NavContent({
             key={item.to}
             collapsed={collapsed}
             badge={navBadges[item.id]}
-            isActive={currentPath === item.to}
+            isActive={activePath === item.to}
             item={item}
             linkComponent={linkComponent}
           />
@@ -208,7 +210,7 @@ function NavContent({
             key={item.to}
             collapsed={collapsed}
             badge={navBadges[item.id]}
-            isActive={currentPath === item.to}
+            isActive={activePath === item.to}
             item={item}
             linkComponent={linkComponent}
           />

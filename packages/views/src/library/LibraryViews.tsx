@@ -37,6 +37,7 @@ import {
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
   ChevronDown,
+  CloudDownload,
   Copy,
   Database,
   FolderOpen,
@@ -54,6 +55,7 @@ import {
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { DisabledReason } from "../common";
 import { formatDateTime, useT } from "../i18n";
 import { type LibraryBrowseControls, LibraryBrowsePanel } from "./LibraryBrowsePanel";
 import { LibraryPosterWall } from "./LibraryPosterWall";
@@ -76,6 +78,8 @@ export interface LibraryIndexViewProps {
   fileCount?: number;
   totalBytes?: number;
   availabilityFilter: LibraryAvailabilityFilter;
+  /** A scroll position to return the list to, such as where it was when the user left it. */
+  restoredScrollTop?: number;
   linkComponent?: ComponentType<{ children: ReactNode; className?: string; entry: LibraryEntryDto }>;
   browse?: LibraryBrowseControls;
   onAvailabilityFilterChange: (value: LibraryAvailabilityFilter) => void;
@@ -85,6 +89,10 @@ export interface LibraryIndexViewProps {
   onOpenFolder?: (file: RootFileRef) => void;
   onRemoveFile?: (input: LibraryFileRemoveInput) => Promise<void>;
   onRelinkFile?: (input: LibraryRelinkInput) => Promise<void>;
+  /** Previews a site refresh of `entries`; nothing is written until it is applied in the workbench. */
+  onRefreshFromSites?: (entries: LibraryEntryDto[]) => Promise<void>;
+  /** Why a site refresh cannot start now, such as a running scrape. */
+  refreshBlockedReason?: string;
   onLoadMore?: () => void;
   onQueryChange: (value: string) => void;
   onRefresh: () => void;
@@ -111,6 +119,7 @@ export function LibraryIndexView({
   fileCount,
   totalBytes,
   availabilityFilter,
+  restoredScrollTop,
   linkComponent: LinkComponent,
   browse,
   onAvailabilityFilterChange,
@@ -120,17 +129,32 @@ export function LibraryIndexView({
   onOpenFolder,
   onRemoveFile,
   onRelinkFile,
+  onRefreshFromSites,
+  refreshBlockedReason,
   onLoadMore,
   onQueryChange,
   onRefresh,
 }: LibraryIndexViewProps) {
   const t = useT();
-  const mainRef = useRef<HTMLElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLElement>(null);
   const [listOffset, setListOffset] = useState(0);
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshFromSites =
+    onRefreshFromSites &&
+    (async (targets: LibraryEntryDto[]) => {
+      setRefreshing(true);
+      try {
+        await onRefreshFromSites(targets);
+      } catch (error) {
+        toast.error(toErrorMessage(error), { id: "maintenance" });
+      } finally {
+        setRefreshing(false);
+      }
+    });
 
   const { availableCount, filteredEntries, partialCount, totalSize, unknownCount, unavailableCount } = useMemo(() => {
     let availableCount = 0;
@@ -198,7 +222,7 @@ export function LibraryIndexView({
     const updateOffset = () => setListOffset(listRef.current?.offsetTop ?? 0);
     updateOffset();
     const observer = new ResizeObserver(updateOffset);
-    if (mainRef.current) observer.observe(mainRef.current);
+    if (scrollerRef.current) observer.observe(scrollerRef.current);
     if (contentRef.current) observer.observe(contentRef.current);
     return () => observer.disconnect();
   }, []);
@@ -206,16 +230,22 @@ export function LibraryIndexView({
     count: filteredEntries.length,
     estimateSize: () => 104,
     getItemKey: (index) => filteredEntries[index]?.id ?? index,
-    getScrollElement: () => mainRef.current,
+    getScrollElement: () => scrollerRef.current,
     overscan: 6,
     scrollMargin: listOffset,
   });
+  // The virtualizer scrolls its element to its own offset when it attaches, so a restored position goes in after it;
+  // the scroll event then tells the virtualizer where the element really is, even when fewer rows have loaded.
+  useLayoutEffect(() => {
+    if (restoredScrollTop !== undefined && scrollerRef.current) scrollerRef.current.scrollTop = restoredScrollTop;
+  }, [restoredScrollTop]);
 
   return (
     <TooltipProvider>
-      <main
+      <div
         className={cn("relative h-full overflow-y-auto bg-surface-canvas text-foreground", className)}
-        ref={mainRef}
+        data-scroll-restoration-id="library"
+        ref={scrollerRef}
       >
         <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 px-6 py-6 lg:px-12 lg:py-8" ref={contentRef}>
           {errorMessage && (
@@ -429,6 +459,24 @@ export function LibraryIndexView({
                 </span>
               </div>
               <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                {refreshFromSites && (
+                  <DisabledReason reason={refreshBlockedReason}>
+                    <Button
+                      disabled={selected.length === 0 || refreshing || refreshBlockedReason !== undefined}
+                      onClick={() => void refreshFromSites(selected)}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      {refreshing ? (
+                        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <CloudDownload className="h-3.5 w-3.5" />
+                      )}
+                      {t.library.refreshFromSites}
+                    </Button>
+                  </DisabledReason>
+                )}
                 {onEditEntries && (
                   <Button
                     disabled={selected.length === 0}
@@ -499,6 +547,8 @@ export function LibraryIndexView({
                         onOpenFolder={onOpenFolder}
                         onRemoveFile={onRemoveFile}
                         onRelinkFile={onRelinkFile}
+                        onRefreshFromSites={refreshFromSites && (() => void refreshFromSites([entry]))}
+                        refreshBlockedReason={refreshBlockedReason}
                         onToggleSelected={() => toggleSelected(entry.id)}
                       />
                     </div>
@@ -535,7 +585,7 @@ export function LibraryIndexView({
             )}
           </section>
         </div>
-      </main>
+      </div>
     </TooltipProvider>
   );
 }
@@ -587,6 +637,8 @@ function LibraryEntryRow({
   onOpenFolder,
   onRemoveFile,
   onRelinkFile,
+  onRefreshFromSites,
+  refreshBlockedReason,
   onToggleSelected,
 }: {
   entry: LibraryEntryDto;
@@ -598,6 +650,8 @@ function LibraryEntryRow({
   onOpenFolder?: LibraryIndexViewProps["onOpenFolder"];
   onRemoveFile?: LibraryIndexViewProps["onRemoveFile"];
   onRelinkFile?: LibraryIndexViewProps["onRelinkFile"];
+  onRefreshFromSites?: () => void;
+  refreshBlockedReason?: string;
   onToggleSelected: () => void;
 }) {
   const displayFile = entry.fileRefs.find((file) => file.id === entry.displayFileId);
@@ -614,8 +668,35 @@ function LibraryEntryRow({
   const missingFileCount = entry.fileRefs.filter((file) => file.available === false).length;
   const fileActionProps = { entry, onOpenFolder, onRemoveFile, onRelinkFile };
 
+  const heading = (
+    <>
+      <span className="shrink-0 rounded bg-foreground/5 px-2 py-0.5 font-mono text-[11px] font-bold tracking-wider text-foreground/60">
+        {id}
+      </span>
+      <span className="truncate text-base font-bold tracking-tight text-foreground">{title}</span>
+    </>
+  );
+
   return (
-    <div className="group rounded-quiet-lg border border-border/40 bg-surface p-3 shadow-[0_2px_8px_rgba(0,0,0,0.02)] transition-all hover:border-border/80 hover:bg-surface-floating hover:shadow-[0_12px_24px_rgba(0,0,0,0.06)]">
+    // In multi-select the whole row is the target; its own buttons and links keep their actions.
+    // biome-ignore lint/a11y/noStaticElementInteractions: the row's checkbox is the keyboard path to the same toggle.
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the row's checkbox is the keyboard path to the same toggle.
+    <div
+      className={cn(
+        "group rounded-quiet-lg border border-border/40 bg-surface p-3 shadow-[0_2px_8px_rgba(0,0,0,0.02)] transition-all hover:border-border/80 hover:bg-surface-floating hover:shadow-[0_12px_24px_rgba(0,0,0,0.06)]",
+        selectable && "cursor-pointer select-none",
+      )}
+      onClick={
+        selectable
+          ? (event) => {
+              // Clicks in the row's menus and dialogs bubble here through their portals.
+              const target = event.target as Element;
+              if (event.currentTarget.contains(target) && !target.closest("a, button, input, [role='checkbox']"))
+                onToggleSelected();
+            }
+          : undefined
+      }
+    >
       <div className="relative flex flex-wrap items-center gap-x-5 gap-y-3 lg:flex-nowrap lg:gap-6">
         {selectable ? (
           <Checkbox aria-label={t.library.selectEntry(id)} checked={selected} onCheckedChange={onToggleSelected} />
@@ -635,12 +716,13 @@ function LibraryEntryRow({
           )}
         </div>
         <div className="flex min-w-0 flex-1 basis-40 flex-col justify-center">
-          <div className="flex items-center gap-2.5">
-            <span className="shrink-0 rounded bg-foreground/5 px-2 py-0.5 font-mono text-[11px] font-bold tracking-wider text-foreground/60">
-              {id}
-            </span>
-            <span className="truncate text-base font-bold tracking-tight text-foreground">{title}</span>
-          </div>
+          {LinkComponent && !selectable ? (
+            <LinkComponent className="flex min-w-0 items-center gap-2.5 hover:underline" entry={entry}>
+              {heading}
+            </LinkComponent>
+          ) : (
+            <div className="flex min-w-0 items-center gap-2.5">{heading}</div>
+          )}
           <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11px]">
             <ActorChips actors={entry.actors} />
             {isMultiFile && (
@@ -705,8 +787,13 @@ function LibraryEntryRow({
             ) : onOpenFolder ? (
               <div className="h-8 w-8" />
             ) : null}
-            {!isMultiFile && displayFile ? (
-              <LibraryFileActions file={displayFile} {...fileActionProps} />
+            {onRefreshFromSites || (!isMultiFile && displayFile) ? (
+              <LibraryActionsMenu
+                file={isMultiFile ? undefined : displayFile}
+                onRefreshFromSites={onRefreshFromSites}
+                refreshBlockedReason={refreshBlockedReason}
+                {...fileActionProps}
+              />
             ) : (
               <div className="h-8 w-8" />
             )}
@@ -797,6 +884,14 @@ type LibraryFileActionProps = {
   onRelinkFile?: LibraryIndexViewProps["onRelinkFile"];
 };
 
+type LibraryActionsMenuProps = Omit<LibraryFileActionProps, "file"> & {
+  /** Absent on the card of a movie in several parts, whose file actions sit on each part's row. */
+  file?: LibraryFileActionProps["file"];
+  /** Offered on a movie's card, never on one part's row. */
+  onRefreshFromSites?: () => void;
+  refreshBlockedReason?: string;
+};
+
 function LibraryFileRow(props: LibraryFileActionProps) {
   const { file } = props;
   const t = useT();
@@ -839,27 +934,35 @@ function LibraryFileRow(props: LibraryFileActionProps) {
           </TooltipTrigger>
           <TooltipContent>{statusLabel}</TooltipContent>
         </Tooltip>
-        <LibraryFileActions {...props} />
+        <LibraryActionsMenu {...props} />
       </div>
     </div>
   );
 }
 
-function LibraryFileActions({ entry, file, onOpenFolder, onRemoveFile, onRelinkFile }: LibraryFileActionProps) {
+function LibraryActionsMenu({
+  entry,
+  file,
+  onOpenFolder,
+  onRemoveFile,
+  onRelinkFile,
+  onRefreshFromSites,
+  refreshBlockedReason,
+}: LibraryActionsMenuProps) {
   const t = useT();
   const [menuOpen, setMenuOpen] = useState(false);
   const [action, setAction] = useState<"remove" | "relink" | null>(null);
-  const [relativePath, setRelativePath] = useState(file.relativePath);
+  const [relativePath, setRelativePath] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const path = file.lastKnownPath ?? file.relativePath;
+  const path = file ? (file.lastKnownPath ?? file.relativePath) : "";
   // Single-file entries already expose "open folder" and "remove" on the card itself.
   const isMultiFile = entry.fileRefs.length > 1;
   const menuItemClass = "h-8 w-full justify-start gap-2 px-2 text-xs font-medium";
-  const openDialog = (next: "remove" | "relink") => {
+  const openDialog = (next: "remove" | "relink", target: LibraryFileActionProps["file"]) => {
     setMenuOpen(false);
     setError(null);
-    setRelativePath(file.relativePath);
+    setRelativePath(target.relativePath);
     setAction(next);
   };
 
@@ -868,7 +971,7 @@ function LibraryFileActions({ entry, file, onOpenFolder, onRemoveFile, onRelinkF
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverTrigger asChild>
           <Button
-            aria-label={t.library.fileActions}
+            aria-label={onRefreshFromSites ? t.library.entryActions : t.library.fileActions}
             className="h-8 w-8 text-muted-foreground transition-all hover:bg-surface-raised hover:text-foreground"
             size="icon"
             type="button"
@@ -878,105 +981,134 @@ function LibraryFileActions({ entry, file, onOpenFolder, onRemoveFile, onRelinkF
           </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="flex w-44 flex-col p-1">
-          <Button
-            className={menuItemClass}
-            onClick={() => {
-              setMenuOpen(false);
-              copyText(path).then(
-                () => toast.success(t.common.pathCopied, { id: "clipboard" }),
-                (error: unknown) => toast.error(toErrorMessage(error, t.common.copyPathFailed), { id: "clipboard" }),
-              );
-            }}
-            type="button"
-            variant="ghost"
-          >
-            <Copy className="h-3.5 w-3.5" />
-            {t.library.copyPath}
-          </Button>
-          {isMultiFile && onOpenFolder && file.available !== false && (
-            <Button
-              className={menuItemClass}
-              onClick={() => {
-                setMenuOpen(false);
-                onOpenFolder(file);
-              }}
-              type="button"
-              variant="ghost"
-            >
-              <FolderOpen className="h-3.5 w-3.5" />
-              {t.library.openLocation}
-            </Button>
+          {onRefreshFromSites && (
+            <DisabledReason className="block" reason={refreshBlockedReason}>
+              <Button
+                className={menuItemClass}
+                disabled={refreshBlockedReason !== undefined}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onRefreshFromSites();
+                }}
+                type="button"
+                variant="ghost"
+              >
+                <CloudDownload className="h-3.5 w-3.5" />
+                {t.library.refreshFromSites}
+              </Button>
+            </DisabledReason>
           )}
-          {onRelinkFile && (
-            <Button className={menuItemClass} onClick={() => openDialog("relink")} type="button" variant="ghost">
-              <Link2 className="h-3.5 w-3.5" />
-              {t.library.relink}
-            </Button>
-          )}
-          {isMultiFile && onRemoveFile && (
-            <Button
-              className={cn(menuItemClass, "text-destructive hover:text-destructive")}
-              onClick={() => openDialog("remove")}
-              type="button"
-              variant="ghost"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              {t.library.removeFile}
-            </Button>
+          {file && (
+            <>
+              <Button
+                className={menuItemClass}
+                onClick={() => {
+                  setMenuOpen(false);
+                  copyText(path).then(
+                    () => toast.success(t.common.pathCopied, { id: "clipboard" }),
+                    (error: unknown) =>
+                      toast.error(toErrorMessage(error, t.common.copyPathFailed), { id: "clipboard" }),
+                  );
+                }}
+                type="button"
+                variant="ghost"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {t.library.copyPath}
+              </Button>
+              {isMultiFile && onOpenFolder && file.available !== false && (
+                <Button
+                  className={menuItemClass}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenFolder(file);
+                  }}
+                  type="button"
+                  variant="ghost"
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  {t.library.openLocation}
+                </Button>
+              )}
+              {onRelinkFile && (
+                <Button
+                  className={menuItemClass}
+                  onClick={() => openDialog("relink", file)}
+                  type="button"
+                  variant="ghost"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  {t.library.relink}
+                </Button>
+              )}
+              {isMultiFile && onRemoveFile && (
+                <Button
+                  className={cn(menuItemClass, "text-destructive hover:text-destructive")}
+                  onClick={() => openDialog("remove", file)}
+                  type="button"
+                  variant="ghost"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {t.library.removeFile}
+                </Button>
+              )}
+            </>
           )}
         </PopoverContent>
       </Popover>
-      <Dialog
-        open={action !== null}
-        onOpenChange={(open) => {
-          if (!open && !busy) setAction(null);
-        }}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{action === "remove" ? t.library.removeFile : t.library.relinkFileTitle}</DialogTitle>
-          </DialogHeader>
-          <p className="break-all font-mono text-xs text-muted-foreground">{path}</p>
-          {action === "remove" ? (
-            <p>{t.library.removeFileDescription}</p>
-          ) : (
-            <label className="grid gap-2 text-sm" htmlFor={`relink-path-${file.id}`}>
-              <span className="text-muted-foreground">{t.library.mediaFolderLabel(file.rootDisplayName)}</span>
-              {t.library.newRelativePath}
-              <Input
-                id={`relink-path-${file.id}`}
-                value={relativePath}
-                onChange={(event) => setRelativePath(event.target.value)}
-              />
-            </label>
-          )}
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          <DialogFooter>
-            <Button disabled={busy} onClick={() => setAction(null)} variant="outline">
-              {t.common.cancel}
-            </Button>
-            <Button
-              disabled={busy}
-              variant={action === "remove" ? "destructive" : "default"}
-              onClick={async () => {
-                setBusy(true);
-                setError(null);
-                try {
-                  if (action === "remove") await onRemoveFile?.({ fileId: file.id });
-                  else await onRelinkFile?.({ fileId: file.id, rootId: file.rootId, relativePath });
-                  setAction(null);
-                } catch (cause) {
-                  setError(cause instanceof Error ? cause.message : String(cause));
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              {t.library.confirm}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {file && (
+        <Dialog
+          open={action !== null}
+          onOpenChange={(open) => {
+            if (!open && !busy) setAction(null);
+          }}
+        >
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>{action === "remove" ? t.library.removeFile : t.library.relinkFileTitle}</DialogTitle>
+            </DialogHeader>
+            <p className="break-all font-mono text-xs text-muted-foreground">{path}</p>
+            {action === "remove" ? (
+              <p>{t.library.removeFileDescription}</p>
+            ) : (
+              <label className="grid gap-2 text-sm" htmlFor={`relink-path-${file.id}`}>
+                <span className="text-muted-foreground">{t.library.mediaFolderLabel(file.rootDisplayName)}</span>
+                {t.library.newRelativePath}
+                <Input
+                  id={`relink-path-${file.id}`}
+                  value={relativePath}
+                  onChange={(event) => setRelativePath(event.target.value)}
+                />
+              </label>
+            )}
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <DialogFooter>
+              <Button disabled={busy} onClick={() => setAction(null)} variant="outline">
+                {t.common.cancel}
+              </Button>
+              <Button
+                disabled={busy}
+                variant={action === "remove" ? "destructive" : "default"}
+                onClick={async () => {
+                  setBusy(true);
+                  setError(null);
+                  try {
+                    if (action === "remove") await onRemoveFile?.({ fileId: file.id });
+                    else await onRelinkFile?.({ fileId: file.id, rootId: file.rootId, relativePath });
+                    setAction(null);
+                  } catch (cause) {
+                    setError(cause instanceof Error ? cause.message : String(cause));
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {t.library.confirm}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </>
   );
 }

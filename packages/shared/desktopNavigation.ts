@@ -29,5 +29,8 @@ export const DESKTOP_ROUTE_DEFINITIONS: DesktopRouteDefinition[] = [
   { id: "about", path: "/about", group: "system" },
 ];
 
+/** The nav path a page sits under: a movie's detail page opens only from the library, so it stays the library's. */
+export const sectionPathOf = (pathname: string): string => (pathname.startsWith("/scrape/") ? "/library" : pathname);
+
 export const PRIMARY_DESKTOP_ROUTES = DESKTOP_ROUTE_DEFINITIONS.filter((route) => route.group === "primary");
 export const SYSTEM_DESKTOP_ROUTES = DESKTOP_ROUTE_DEFINITIONS.filter((route) => route.group === "system");

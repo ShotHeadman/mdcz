@@ -6,6 +6,7 @@ export enum Website {
   FANTIA = "fantia",
   FC2 = "fc2",
   FC2HUB = "fc2hub",
+  FC2CMADB = "fc2cmadb",
   H0930 = "h0930",
   H4610 = "h4610",
   PPVDATABANK = "ppvdatabank",
@@ -25,6 +26,7 @@ export enum Website {
   TENMUSUME = "10musume",
   CARIBBEANCOM = "caribbeancom",
   HEYZO = "heyzo",
+  JAVMANIA = "javmania",
 }
 
 export enum ProxyType {

@@ -9,7 +9,7 @@ import {
   parseActorMetricCm,
   toErrorMessage,
 } from "@mdcz/runtime/shared";
-import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorAliases";
+import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorNames";
 import type { Configuration } from "@mdcz/shared/config";
 import { mergeActorSourceHints } from "../sourceHints";
 import type { ActorLookupQuery, ActorSourceResult, BaseActorSource } from "../types";
@@ -228,17 +228,19 @@ export class AvbaseActorSource implements BaseActorSource {
           Boolean(actor),
         );
         const sourceUrl = resolveUrl(this.baseUrl, toNonEmptyString(detail.primary?.url));
-        // Each actor is one stage name of the talent; its note describes the name ("AI加工"), so it is no alias.
+        // Each actor is one stage name of the talent. Its ruby is the name's reading and its note describes the name
+        // ("AI加工"), so neither is an alias.
+        const name = toNonEmptyString(detail.primary?.name) ?? toNonEmptyString(matched.name) ?? query.name.trim();
         const aliases = toUniqueActorNames(
-          actors.flatMap((actor) => [actor.name ?? undefined, actor.ruby ?? undefined]),
+          actors.map((actor) => actor.name ?? undefined),
           toNonEmptyString,
-        ).filter((alias) => normalizeActorName(alias) !== normalizeActorName((matched.name ?? query.name).trim()));
+        ).filter((alias) => normalizeActorName(alias) !== normalizeActorName(name));
 
         return {
           source: this.name,
           success: true,
           profile: {
-            name: toNonEmptyString(detail.primary?.name) ?? toNonEmptyString(matched.name) ?? query.name.trim(),
+            name,
             aliases: aliases.length > 0 ? aliases : undefined,
             birth_date: parseActorDate(getMetaString(detail.meta, ["basic_info.birthday", "birthday"])),
             birth_place: getMetaString(detail.meta, ["basic_info.prefectures", "prefectures"]),

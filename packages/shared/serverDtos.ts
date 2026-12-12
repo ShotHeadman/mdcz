@@ -649,7 +649,9 @@ export type ActorSyncCancelInput = z.infer<typeof actorSyncCancelInputSchema>;
 export const taskNotificationSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("invalidate"),
-    resources: z.array(z.enum(["ready", "scan", "scrape-live", "scrape-history", "maintenance", "pending", "library"])),
+    resources: z.array(
+      z.enum(["ready", "scan", "scrape-live", "scrape-history", "maintenance", "pending", "library", "stage-names"]),
+    ),
   }),
   z.object({ kind: z.literal("log"), log: logEntrySchema }),
   z.object({ kind: z.literal("library-edit"), job: libraryEditJobSchema }),
@@ -1041,8 +1043,7 @@ export const appEnsureWatermarkDirectoryResponseSchema = z.object({
 export type AppEnsureWatermarkDirectoryResponse = z.infer<typeof appEnsureWatermarkDirectoryResponseSchema>;
 
 export const appPreviewPosterBadgesInputSchema = downloadSchema.pick({
-  tagBadgeTypes: true,
-  tagBadgePosition: true,
+  tagBadgeCorners: true,
   tagBadgeSizePercent: true,
   tagBadgeOpacity: true,
   tagBadgeInsetPercent: true,
@@ -1288,6 +1289,11 @@ export const toolExecuteInputSchema = z.discriminatedUnion("toolId", [
     destDir: z.string().trim().min(1),
     copyFiles: z.boolean().optional(),
     dryRun: z.boolean().optional(),
+  }),
+  z.object({
+    toolId: z.literal("subtitle-matcher"),
+    directory: z.string().trim().min(1),
+    dryRun: z.boolean(),
   }),
   z.object({
     toolId: z.literal("batch-nfo-translator"),

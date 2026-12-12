@@ -9,12 +9,11 @@ import { DEFAULT_R18_METADATA_LANGUAGE } from "@mdcz/shared/r18";
 import { describe, expect, it } from "vitest";
 
 describe("buildComputedConfiguration", () => {
-  it("normalizes proxy settings for omitted protocols, explicit protocols, and disabled proxies", () => {
+  it("normalizes proxy settings for omitted protocols, explicit protocols, and no proxy", () => {
     const cases = [
       {
         configuration: configurationSchema.parse({
           network: {
-            useProxy: true,
             proxyType: ProxyType.SOCKS5,
             proxy: "127.0.0.1:7890",
           },
@@ -24,7 +23,6 @@ describe("buildComputedConfiguration", () => {
       {
         configuration: configurationSchema.parse({
           network: {
-            useProxy: true,
             proxyType: ProxyType.HTTP,
             proxy: "https://127.0.0.1:7890",
           },
@@ -34,7 +32,6 @@ describe("buildComputedConfiguration", () => {
       {
         configuration: configurationSchema.parse({
           network: {
-            useProxy: true,
             proxyType: ProxyType.NONE,
             proxy: "127.0.0.1:7890",
           },

@@ -24,6 +24,7 @@ export const settings = {
   } as Record<NamingPreviewSampleId, string>,
   options: {
     bioLabelLanguage: { "zh-CN": "Simplified Chinese", "en-US": "English" },
+    proxyType: { none: "None", http: "HTTP", https: "HTTPS", socks5: "SOCKS5" },
     translateEngine: {
       openai: "LLM translation",
       google: "Google Translate (free)",
@@ -43,7 +44,7 @@ export const settings = {
     llmApiFormat: { responses: "Responses", "chat-completions": "Chat Completions" },
     briefSendKey: { enter: "Enter", modEnter: "Ctrl+Enter (⌘+Enter on macOS)" },
     llmServiceType: { "openai-compatible": "OpenAI compatible", google: "Google", deepseek: "DeepSeek" },
-    llmOutputFormat: { none: "Prompt JSON", json_object: "JSON Object", json_schema: "JSON Schema" },
+    llmOutputFormat: { none: "Not specified", json_object: "JSON", json_schema: "Strict JSON structure" },
     partStyle: {
       RAW: "Keep original suffix",
       CD: "Normalize to CD1 / CD2",
@@ -85,7 +86,7 @@ export const settings = {
     openDirFailed: (error: string) => `Failed to open the badge image directory: ${error}`,
     title: "Override badge images",
     description:
-      "Put custom images in the directory below. Images with a matching file name take priority; otherwise the built-in badge is used.",
+      "Put custom images in the directory below. Images with a matching file name take priority; otherwise, or when an image can't be read, the built-in badge is used.",
     directory: "Directory",
     badge: "Badge",
     fileNames: "Accepted file names",
@@ -93,9 +94,8 @@ export const settings = {
     ratio: (ratio: string) =>
       `Recommended ratio: ${ratio}. Badge height defaults to about 8% of the poster's short side (minimum 28px) and follows the “Badge size” setting.`,
     scaling:
-      "Images are scaled proportionally to fit the badge slot and never stretched; square images are placed left-aligned at slot height × slot height.",
-    advice:
-      "Transparent PNG or WebP is recommended. Oversized images are scaled down; broken or unreadable images fall back to the built-in badge.",
+      "Images are scaled proportionally to fit the badge slot; square images are placed left-aligned with sides equal to the slot height.",
+    advice: "Transparent PNG or WebP is recommended; oversized images are scaled down.",
   },
   gotIt: "Got it",
   namingPreview: {
@@ -121,11 +121,11 @@ export const settings = {
     description: "Description",
     placeholders: {
       "{actor}":
-        "Actor display name; truncated to “Maximum actor names”, appending the configured suffix when exceeded (default “等演员”)",
+        "Actor display name; truncated at the limit under Naming › Actors, appending the configured suffix (default “等演员”)",
       "{actorFallbackPrefix}": "Only output when {actor} falls back to the studio or seller, e.g. “片商：” or “卖家：”",
       "{firstActor}": "First actor; uses the current {actor} value when there are no actors",
       "{allActors}":
-        "Full actor list, unaffected by “Maximum actor names” and “Suffix for extra actors”; uses the current {actor} value when there are no actors",
+        "Full actor list, unaffected by the actor limit and suffix; uses the current {actor} value when there are no actors",
       "{number}": "Movie code, including subtitle, uncensored, leak and other tags added by the naming rules",
       "{rawNumber}": "Original movie code without naming tags",
       "{letters}": "Code prefix, e.g. ABC-123 outputs ABC, FC2-123456 outputs FC2",
@@ -133,7 +133,7 @@ export const settings = {
       "{title}": "Chinese title first; falls back to the original title",
       "{originaltitle}": "Original title as scraped",
       "{outline} / {plot}": "Chinese plot first; falls back to the original plot",
-      "{date} / {release}": "Release date formatted by “Release date format”",
+      "{date} / {release}": "Release date, in the format set under Naming › Release date",
       "{year}": "Release year",
       "{runtime}": "Runtime in minutes",
       "{director}": "Director",
@@ -160,20 +160,143 @@ export const settings = {
         "Without the number, title or file name (for example only {actor}), multiple movies share one folder: files follow the video file name, only <filename>.nfo is written, and scene images are skipped (prevents overwrite).",
       ],
       file: [
-        "The file name template only sets the video's base name and never creates subfolders; path separators and invalid characters are removed.",
-        "The file extension is taken from the source file; don't add .mp4, .mkv, etc. to the template.",
-        "Multi-part videos get a suffix per “Part style” after the template result; use {rawNumber} for the code without naming tags.",
+        "The file name template only sets the video's base name and never creates subfolders; invalid characters are removed.",
+        "The file extension is taken from the source file.",
+        "Multi-part videos get the suffix set under Naming › Multi-part videos after the template result; use {rawNumber} for the code without naming tags.",
       ],
       nfoTitle: [
         "{number} is the original code; subtitle, uncensored, leak and other naming tags are not added.",
         "Placeholders from the video file ({filename}, {resolution}, {cnword} and so on) are unavailable: translation and maintenance refreshes rewrite only the NFO and can't read the video, so the title would change between writes.",
         "{actor} is empty when there are no actors. A [...] group is left out entirely when all its placeholders are empty, so [{actor}] leaves no empty brackets.",
-        "A title edited in the media server is kept as written and not run through the template again.",
+        "A title edited in the media server is kept as written.",
       ],
     },
   },
-  templatesMovedNotice:
-    "Folder and file name templates are set per library, together with the output directory and how videos are placed.",
+  units: { seconds: "s", milliseconds: "ms", items: "items", times: "times", characters: "chars" },
+  captions: {
+    address: "Address",
+    apiKey: "API key",
+    secret: "Secret",
+    userId: "User ID",
+    username: "Username",
+    password: "Password",
+    cookie: "Cookie",
+  },
+  networkTopics: { proxy: "Proxy", requests: "Requests", timeout: "Timeout" },
+  translateTopics: {
+    translation: "Translation",
+    engine: "Engine",
+    scope: "Fields and language",
+    service: "Service",
+    appId: "APPID",
+    prompt: "Prompt",
+    baiduKeysHint: {
+      general: "The APPID and secret key are on the Developer Info page of the Baidu Translate open platform.",
+      llm: "The APPID is on the Developer Info page of the Baidu Translate open platform; create the API key on the API Key Management page of the console.",
+    },
+  },
+  llmTopics: {
+    connection: "Model connection",
+    generation: "Generation",
+    requests: "Requests",
+    brief: "Brief",
+    timeout: "Request timeout",
+  },
+  mediaServerTopics: {
+    serverAddress: "Server address",
+    persons: "Shared person sync",
+    personsHint:
+      "Used by both Jellyfin and Emby to configure shared person data sources and sync behavior. The biography is chosen from the first source in order that meets the quality bar.",
+  },
+  automationTopics: {
+    pathMappings: "Path mappings",
+    webhook: "Webhook",
+    webUiAddress: "WebUI address",
+    digestHour: { before: "Send daily at", after: ":00" },
+  },
+  systemTopics: { window: "Window", tray: "Tray", shortcuts: "Shortcuts" },
+  advancedTopics: {
+    sources: "Source order",
+    sourceNames: {
+      title: "Title",
+      plot: "Plot",
+      actors: "Actors",
+      genres: "Genres",
+      thumb_url: "Thumbnail",
+      poster_url: "Poster",
+      scene_images: "Scene images",
+      studio: "Studio",
+      director: "Director",
+      publisher: "Publisher",
+      series: "Series",
+      release_date: "Release date",
+      durationSeconds: "Duration",
+      rating: "Rating",
+      trailer_url: "Trailer",
+    },
+    aggregation: "Aggregation",
+    parallel: "Parallel sites",
+    perSiteTimeout: "Per-site timeout",
+    globalTimeout: "Global timeout",
+    limits: "Limits",
+    sceneImages: "Scene images",
+    actors: "Actors",
+    genres: "Genres",
+    sceneDownload: "Scene image downloads",
+    concurrency: "Concurrency",
+  },
+  scrapeTopics: {
+    sites: "Scrape sites",
+    pacing: "Scrape pacing",
+    threads: "Concurrent threads",
+    javdbDelay: "JavDB request delay",
+    restAfter: "Pause after",
+    restDuration: "Pause duration",
+    scanExclusions: "Scan exclusions",
+    excludeDirs: "Excluded directories",
+    blacklist: "Blacklist words",
+    minVideoSize: "Minimum video size",
+    numberDetection: "Code detection",
+    ignoreWords: "Ignore words",
+    markers: "File name markers",
+    markersHint:
+      "A file whose name contains one of these words is that version; they add to the built-in words. Words are matched as separate tokens (case-insensitive); surrounding separators like - _ . can be omitted.",
+  },
+  namingTopics: {
+    description: "Folder and file name templates are set per library under Libraries.",
+    title: "Title",
+    actors: "Actors",
+    actorMax: { before: "List up to", after: "names," },
+    actorMore: "then append",
+    actorHint: "Used for {actor} in templates; use {allActors} for the full list.",
+    releaseDate: "Release date",
+    parts: "Multi-part videos",
+    length: "Maximum length",
+    folderLength: "Folder",
+    fileLength: "File",
+    lengthHint: "Longer names are truncated; each level of nested folders is counted separately.",
+    versionSuffix: "Version suffixes",
+    suffixPlaceholder: "Enter…",
+    versionSuffixHint:
+      "Appended after the code when organizing; recognition words for file names are set under Scraping › File name markers.",
+  },
+  downloadTopics: {
+    description: "“If missing” keeps existing files; “Always replace” downloads and overwrites them on every scrape.",
+    assetChoices: { off: "Off", missing: "If missing", replace: "Always replace" },
+    thumb: "Landscape thumbnail",
+    poster: "Poster",
+    fanart: "Fanart",
+    sceneImages: "Scene images",
+    trailer: "Trailer",
+    badges: "Poster badges",
+    badgeHint:
+      "Click a corner of a small poster to place the badge; click again to remove it. Badges in the same corner are stacked in order.",
+    badgeSize: "Size",
+    badgeOpacity: "Opacity",
+    badgeInset: "Margin",
+    nfoIgnore: "Leave out",
+    sceneFolder: { before: "Saved to the", after: "subfolder" },
+  },
   notificationChannels: { telegram: "Telegram", bark: "Bark", ntfy: "ntfy" },
   pathMappings: {
     from: "Downloader path",
@@ -182,15 +305,6 @@ export const settings = {
     toPlaceholder: "/mnt/media/downloads",
     add: "Add mapping",
     remove: "Remove mapping",
-  },
-  actorAliases: {
-    name: "Canonical name",
-    namePlaceholder: "The name scrapes write, e.g. 河北彩花",
-    aliases: "Aliases",
-    aliasesPlaceholder: "Other spellings; add with Enter or comma",
-    draftHint: "Saved once it has a canonical name and at least one alias",
-    add: "Add actor",
-    remove: "Remove actor",
   },
   language: {
     title: "Language",
@@ -246,7 +360,7 @@ export const settings = {
       dmm_family: {
         label: "DMM/FANZA family",
         description:
-          "Official DMM/FANZA store and streaming sources, the authoritative source for mainstream Japanese AV; titles, labels and covers are highly reliable, but affected by region, login/age checks and delistings.",
+          "Official store and streaming sources, the authoritative source for mainstream Japanese AV; titles, labels and covers are highly reliable, but affected by region, login/age checks and delistings.",
       },
       official: {
         label: "Official studio sites",
@@ -256,9 +370,9 @@ export const settings = {
       [Website.AVBASE]: {
         label: "avbase",
         description:
-          "Aggregator with broad field coverage; titles, plots, actors and images are usually complete. A good general primary source.",
+          "Aggregator whose titles, plots, actors and images are usually complete. A good general primary source.",
       },
-      [Website.R18_DEV]: { label: "R18.dev", description: "R18.dev JSON metadata source, with fewer images." },
+      [Website.R18_DEV]: { label: "R18.dev", description: "JSON metadata source, with fewer images." },
       [Website.AVWIKIDB]: {
         label: "avwikidb",
         description:
@@ -281,12 +395,17 @@ export const settings = {
       },
       h0930_family: {
         label: "H0930 / H4610",
-        description: "Self-run independent production sites that use their own codes (e.g. H0930/H4610).",
+        description: "Self-run independent production sites that use their own codes.",
       },
       uncensored_official: {
         label: "Uncensored studio sites",
         description:
           "1pondo, 10musume, Caribbeancom and HEYZO official metadata. Uses 1PON, 10MU, CARIB and HEYZO codes without a login.",
+      },
+      [Website.JAVMANIA]: {
+        label: "JAV Mania",
+        description:
+          "English metadata for uncensored studios (PacoPacoMama, Caribbeancom Premium, Muramura, Kin8tengoku, Nyoshin, HGMO, C0930, Pikkur, AV9898). Exact code match only; no login or region restrictions.",
       },
       [Website.FC2]: {
         label: "fc2",
@@ -297,6 +416,10 @@ export const settings = {
         label: "fc2hub",
         description:
           "FC2 aggregator that actively fills in titles, runtime and ratings; one of the main sources for FC2 codes.",
+      },
+      [Website.FC2CMADB]: {
+        label: "fc2cmadb",
+        description: "Looks up FC2 codes to fill in titles, sellers, tags, release dates, runtime and cover images.",
       },
       [Website.PPVDATABANK]: {
         label: "ppvdatabank",
@@ -310,11 +433,11 @@ export const settings = {
       [Website.KINGDOM]: {
         label: "kingdom",
         description:
-          "Official Kingdom group site, good for specific titles from Empress, Princess, Queen, Kingdom, bambini, etc.; low general coverage.",
+          "Official Kingdom group site, good for specific titles from Empress, Princess, Queen, Kingdom, bambini, etc.",
       },
       [Website.FANTIA]: {
         label: "fantia",
-        description: "Official Fantia site, good for Fantia codes; low general coverage.",
+        description: "Official site, good for Fantia codes.",
       },
     },
     partiallyEnabled: (enabled: number, total: number) => `${enabled}/${total} enabled`,
@@ -359,32 +482,16 @@ export const settings = {
       details.length > 0 ? `Configuration validation failed: ${details.join("; ")}` : "Configuration validation failed",
     detail: (field: string, message: string) => `${field}: ${message}`,
     issues: {
-      actorCanonicalNameEmpty: "Canonical actor name cannot be empty",
-      actorAliasListNoValidAlias: "Please provide at least one valid alias",
-      actorAliasEmpty: "Actor alias cannot be empty",
-      actorAliasConflict: "This alias is already added or conflicts with another actor",
-      globalTimeoutNotGreater: "Global timeout must be greater than per-crawler timeout",
+      mappingNameEmpty: "Main name cannot be empty",
+      mappingAliasEmpty: "Alias cannot be empty",
+      mappingAliasConflict: "This name is already used in another mapping rule",
+      globalTimeoutNotGreater: "Global timeout must be greater than the per-site timeout",
       actorPhotoFolderNotAbsolute: "The actor photo directory must be an absolute path",
       jellyfinUserIdNotUuid: "Jellyfin user ID must be a UUID, or leave empty for server default",
     } satisfies Record<ConfigIssueCode, string> as Record<string, string | undefined>,
   },
   subsections: {
-    scrapeSites: "Scrape sites",
-    scrapeSitesDescription: "Enabled sites and priority",
-    scrapePacing: "Scrape pacing",
-    filenameFiltering: "File filtering",
-    filenameMarkers: "File name markers",
-    filenameMarkersDescription:
-      "Added to the built-in words. Words are matched as separate tokens (case-insensitive); surrounding separators like - _ . can be omitted.",
-    proxyAndRequests: "Proxy and requests",
-    siteAccess: "Site access",
-    assetDownloads: "Asset downloads",
-    interface: "Interface",
-    shortcuts: "Shortcuts",
     advanced: "Advanced settings",
-    sharedPersonSources: "Shared person sync",
-    sharedPersonSourcesHint:
-      "Used by both Jellyfin and Emby to configure shared person data sources and sync behavior. The biography is chosen from the first source in order that meets the quality bar.",
   },
   profiles: {
     menuTitle: "Profiles",

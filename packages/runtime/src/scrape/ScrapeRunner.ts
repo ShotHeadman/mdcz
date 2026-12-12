@@ -44,7 +44,6 @@ import { MoveOutput } from "../publication/MoveOutput";
 import { assertSymlinkSupport } from "../publication/outputFileSystem";
 import { movieOutputResultAssets } from "../publication/outputLibrary";
 import { acquireOutputDirectories } from "../publication/outputMutex";
-import { toRootFileRef } from "../publication/outputRefs";
 import { WriteOutput } from "../publication/WriteOutput";
 import { type RuntimeLogger, runtimeLoggerService } from "../shared";
 import type { LibraryTaskGate } from "../tasks/LibraryTaskGate";
@@ -812,29 +811,29 @@ export class ScrapeRunner {
           logger: this.logger,
         }),
         fileOrganizer: this.fileOrganizer,
-        findExistingMovie: async (targetVideoPath, number, sourcePaths) => {
-          const directory = dirname(targetVideoPath);
+        findExistingMovie: async ({ playedPath, link, number, sourcePaths }) => {
+          const directory = dirname(playedPath);
           const sources = new Set(
             await Promise.all(
               sourcePaths.map(async (sourcePath) => filesystemPathKey(await inventory.entryPath(sourcePath))),
             ),
           );
           const entries = await inventory.mediaEntries(directory);
-          // A source already at its target (an in-place re-scrape) is the version being scraped, not a sibling.
-          const refs = (
-            await Promise.all(
-              entries
-                .filter((entry) => versionKey(join(directory, entry.name)) === versionKey(targetVideoPath))
-                .map(async (entry) => {
-                  const videoPath = join(directory, entry.name);
-                  return {
-                    ...toRootFileRef(videoPath, [...roots.values()]),
-                    entryIdentity: filesystemPathKey(await inventory.entryPath(videoPath)),
-                  };
-                }),
-            )
-          ).filter((ref) => !sources.has(ref.entryIdentity));
-          const ownership = this.deps.persistence.library.inventoryOwnership(refs);
+          const versions = await Promise.all(
+            entries
+              .filter((entry) => versionKey(join(directory, entry.name)) === versionKey(playedPath))
+              .map(async (entry) => {
+                const entryPath = join(directory, entry.name);
+                return link
+                  ? await inventory.linkedIdentity(link, entryPath)
+                  : filesystemPathKey(await inventory.entryPath(entryPath));
+              }),
+          );
+          // A source already at its slot, as itself or behind its link, is the version being scraped, not a sibling.
+          const siblings = versions.filter(
+            (identity): identity is string => identity !== undefined && !sources.has(identity),
+          );
+          const ownership = this.deps.persistence.library.inventoryOwnership(siblings);
           const [movieId, ...others] = new Set(ownership.map((entry) => entry.movieId));
           if (!movieId || others.length) return undefined;
           const movie = await this.deps.persistence.library.getEntryById(movieId);
@@ -917,7 +916,6 @@ export class ScrapeRunner {
           group.members.map((member) => {
             const uncensoredChoice = member.uncensoredChoice;
             return {
-              filePath: member.sourcePath,
               fileInfo: member.fileInfo,
               groupMovieId: group.movieId,
               groupFileId: member.fileId,
@@ -959,7 +957,8 @@ export class ScrapeRunner {
             members: prepared.members.map((member) => ({
               itemId: member.itemId,
               sourcePath: member.fileInfo.filePath,
-              targetVideoPath: member.outputPlan.targetVideoPath,
+              targetPath: member.outputPlan.link?.path ?? member.outputPlan.targetVideoPath,
+              link: member.outputPlan.link?.kind,
               artifactPaths: prepared.artifactPaths,
             })),
           })),

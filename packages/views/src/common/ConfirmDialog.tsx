@@ -36,7 +36,7 @@ export function ConfirmDialogHost() {
         <DialogHeader>
           <DialogTitle>{pending?.title}</DialogTitle>
           {pending?.description ? (
-            <DialogDescription className="whitespace-pre-wrap break-all">{pending.description}</DialogDescription>
+            <DialogDescription className="whitespace-pre-wrap wrap-anywhere">{pending.description}</DialogDescription>
           ) : null}
         </DialogHeader>
         <DialogFooter>

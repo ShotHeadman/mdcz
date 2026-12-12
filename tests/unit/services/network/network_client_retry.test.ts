@@ -270,7 +270,7 @@ describe("NetworkClient retry policy", () => {
     }
   });
 
-  it("captures image dimensions from ranged probes", async () => {
+  it("captures image dimensions from ranged probes and keeps a whole body the server sent anyway", async () => {
     const cases = [
       {
         setup: () => {
@@ -301,6 +301,7 @@ describe("NetworkClient retry policy", () => {
           height: 1080,
         },
         expectedRanges: ["bytes=0-65535", "bytes=0-262143"],
+        expectedBody: undefined,
       },
       {
         setup: () => {
@@ -322,16 +323,19 @@ describe("NetworkClient retry policy", () => {
           height: 360,
         },
         expectedRanges: ["bytes=0-65535"],
+        expectedBody: WEBP_PROBE_BYTES,
       },
     ];
 
-    for (const { setup, url, expectedResult, expectedRanges } of cases) {
+    for (const { setup, url, expectedResult, expectedRanges, expectedBody } of cases) {
       fetchMock.mockReset();
       sleepMock.mockClear();
       setup();
 
       const client = new NetworkClient();
-      await expect(client.probe(url, { captureImageSize: true })).resolves.toMatchObject(expectedResult);
+      const result = await client.probe(url, { captureImageSize: true });
+      expect(result).toMatchObject(expectedResult);
+      expect(result.body && Buffer.from(result.body)).toEqual(expectedBody && Buffer.from(expectedBody));
 
       expect(fetchMock).toHaveBeenCalledTimes(expectedRanges.length);
       expectedRanges.forEach((range, index) => {

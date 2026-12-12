@@ -1,6 +1,7 @@
 export {
   AGGREGATION_PRIORITY_KEYS,
   type AggregationPriorityKey,
+  badgeCornerKey,
   FIELD_KEYS,
   FIELD_REGISTRY,
   FIELD_REGISTRY_BY_KEY,
@@ -11,7 +12,6 @@ export {
   flattenConfig,
   getNestedValue,
   isFieldAnchor,
-  isFieldManagedBySettingsSearch,
   isRecord,
   SECTION_ORDER,
   setNestedValue,

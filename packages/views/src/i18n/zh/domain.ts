@@ -37,7 +37,7 @@ export const domain: Messages["domain"] = {
     local_organize: { label: "本地整理", description: "按规则重新组织文件目录结构" },
     remerge: {
       label: "重新合并",
-      description: "无需重新联网请求，基于已保存的各站点原始数据按当前优先级重新聚合生成元数据",
+      description: "不联网，基于已保存的各站点原始数据按当前优先级重新聚合元数据",
     },
     rebuild_all: { label: "全量重整", description: "重新获取数据并按现有设置修改目录结构" },
   },
@@ -51,7 +51,8 @@ export const domain: Messages["domain"] = {
     fourK: "4K",
     eightK: "8K",
   },
-  posterBadgePositions: {
+  posterBadgePlacements: {
+    off: "不显示",
     topLeft: "左上",
     topRight: "右上",
     bottomLeft: "左下",

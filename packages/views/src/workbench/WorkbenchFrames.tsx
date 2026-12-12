@@ -14,8 +14,8 @@ export interface ScrapeWorkbenchFrameProps {
   canPause?: boolean;
   stageMessage?: string;
   showCompletedActions: boolean;
-  /** What the finished run did; shown beside the follow-up actions. */
-  runSummary?: string;
+  /** How long the finished run took; shown beside the follow-up actions. */
+  runDuration?: string;
   /** Progress of the actor sync that follows the finished run. */
   actorSync?: { text: string; onCancel?: () => void };
   failedCount: number;
@@ -36,7 +36,7 @@ export function ScrapeWorkbenchFrame({
   canPause = true,
   stageMessage,
   showCompletedActions,
-  runSummary,
+  runDuration,
   actorSync,
   failedCount,
   onPauseScrape,
@@ -138,7 +138,7 @@ export function ScrapeWorkbenchFrame({
                   ) : null}
                 </div>
               ) : null}
-              {runSummary ? <span className="px-1 text-xs text-muted-foreground">{runSummary}</span> : null}
+              {runDuration ? <span className="px-1 text-xs text-muted-foreground">{runDuration}</span> : null}
               <ReturnToWorkbenchSetupButton
                 dialogDescription={t.workbench.scrapeReturnDescription}
                 onConfirm={onReturnToSetup}

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { normalizeActorAliasGroups, normalizeActorName, toTrimmedActorName } from "./actorAliases";
 import { ACTOR_IMAGE_SOURCE_OPTIONS, ACTOR_OVERVIEW_SOURCE_OPTIONS } from "./actorSource";
 import { ProxyType, ThemeMode, TRANSLATION_TARGET_OPTIONS, TranslateEngine, UI_LOCALES, Website } from "./enums";
 import {
@@ -10,10 +9,11 @@ import {
   LLM_SERVICE_TYPE_OPTIONS,
 } from "./llm";
 import { localPathStyle } from "./localPath";
+import { nameMappingsSchema } from "./nameMappings";
 import {
-  DEFAULT_POSTER_TAG_BADGE_TYPES,
-  POSTER_TAG_BADGE_POSITION_OPTIONS,
-  POSTER_TAG_BADGE_TYPE_OPTIONS,
+  DEFAULT_POSTER_TAG_BADGE_PLACEMENTS,
+  POSTER_TAG_BADGE_PLACEMENT_OPTIONS,
+  type PosterTagBadgeType,
 } from "./posterBadges";
 import { DEFAULT_R18_METADATA_LANGUAGE, R18_METADATA_LANGUAGE_OPTIONS } from "./r18";
 
@@ -26,6 +26,7 @@ const DEFAULT_SITES: Website[] = [
   Website.DAHLIA,
   Website.FC2,
   Website.FC2HUB,
+  Website.FC2CMADB,
   Website.PPVDATABANK,
   Website.JAVDB,
   Website.JAVBUS,
@@ -38,6 +39,7 @@ const DEFAULT_SITES: Website[] = [
   Website.CARIBBEANCOM,
   Website.HEYZO,
   Website.R18_DEV,
+  Website.JAVMANIA,
 ];
 
 const PART_STYLE_OPTIONS = ["RAW", "CD", "PART", "DISC"] as const;
@@ -76,7 +78,6 @@ export const mirrorUrlSchema = z
 const networkSchema = z.object({
   proxyType: z.enum(ProxyType).default(ProxyType.NONE),
   proxy: z.string().default(""),
-  useProxy: z.boolean().default(false),
   /** Sites that connect directly while the proxy is on. */
   directSites: z.array(z.enum(Website)).default([]),
   timeout: z.number().int().min(1).max(300).default(10),
@@ -94,7 +95,7 @@ const scrapeSchema = z.object({
   filenameBlacklistTokens: z.array(z.string()).default([]),
   /** File-name words, beside the built-in ones, that mark a Chinese-subtitled, cracked, leaked or uncensored file. */
   filenameSubtitleTokens: z.array(z.string()).default([]),
-  filenameUmrTokens: z.array(z.string()).default([]),
+  filenameUmrTokens: z.array(z.string()).default(["LTX"]),
   filenameLeakTokens: z.array(z.string()).default([]),
   filenameUncensoredTokens: z.array(z.string()).default([]),
   minVideoSizeMb: z.number().int().min(0).max(10240).default(0),
@@ -176,12 +177,24 @@ export type LlmSettingsInput = z.input<typeof llmSchema>;
 
 export const resolveBriefLlmSettings = (llm: LlmSettings): LlmConnectionSettings => llm.briefModel ?? llm;
 
+const badgePlacementSchema = (type: PosterTagBadgeType) =>
+  z.enum(POSTER_TAG_BADGE_PLACEMENT_OPTIONS).default(DEFAULT_POSTER_TAG_BADGE_PLACEMENTS[type]);
+const badgeCornersSchema = z.object({
+  subtitle: badgePlacementSchema("subtitle"),
+  censored: badgePlacementSchema("censored"),
+  umr: badgePlacementSchema("umr"),
+  leak: badgePlacementSchema("leak"),
+  uncensored: badgePlacementSchema("uncensored"),
+  fullHd: badgePlacementSchema("fullHd"),
+  fourK: badgePlacementSchema("fourK"),
+  eightK: badgePlacementSchema("eightK"),
+} satisfies Record<PosterTagBadgeType, z.ZodType>);
+
 export const downloadSchema = z.object({
   downloadThumb: z.boolean().default(true),
   downloadPoster: z.boolean().default(true),
   tagBadges: z.boolean().default(false),
-  tagBadgeTypes: z.array(z.enum(POSTER_TAG_BADGE_TYPE_OPTIONS)).default(() => [...DEFAULT_POSTER_TAG_BADGE_TYPES]),
-  tagBadgePosition: z.enum(POSTER_TAG_BADGE_POSITION_OPTIONS).default("topLeft"),
+  tagBadgeCorners: badgeCornersSchema.default(() => badgeCornersSchema.parse({})),
   tagBadgeSizePercent: z.number().int().min(25).max(300).default(100),
   tagBadgeOpacity: z.number().int().min(10).max(100).default(100),
   tagBadgeInsetPercent: z.number().int().min(0).max(20).default(3),
@@ -201,74 +214,17 @@ export const downloadSchema = z.object({
 
 /** Custom issue messages are codes so the UI can localize them. */
 export type ConfigIssueCode =
-  | "actorCanonicalNameEmpty"
-  | "actorAliasListNoValidAlias"
-  | "actorAliasEmpty"
-  | "actorAliasConflict"
+  | "mappingNameEmpty"
+  | "mappingAliasEmpty"
+  | "mappingAliasConflict"
   | "globalTimeoutNotGreater"
   | "actorPhotoFolderNotAbsolute"
   | "jellyfinUserIdNotUuid";
-
-const actorAliasesSchema = z
-  .preprocess(
-    // Releases up to 0.19 wrote an empty `[personSync.actorAliases]` table into every config file.
-    (value) =>
-      typeof value === "object" && value !== null && !Array.isArray(value) && !Object.keys(value).length ? [] : value,
-    z.array(z.object({ name: z.string(), aliases: z.array(z.string()) })),
-  )
-  .default([])
-  .superRefine((groups, ctx) => {
-    const owners = new Map<string, number>();
-
-    for (const [groupIndex, group] of groups.entries()) {
-      const canonicalName = toTrimmedActorName(group.name);
-      if (!canonicalName) {
-        ctx.addIssue({
-          code: "custom",
-          path: [groupIndex, "name"],
-          message: "actorCanonicalNameEmpty" satisfies ConfigIssueCode,
-        });
-        continue;
-      }
-
-      if (
-        !group.aliases.some((alias) => {
-          const normalizedAlias = toTrimmedActorName(alias);
-          return normalizedAlias && normalizeActorName(normalizedAlias) !== normalizeActorName(canonicalName);
-        })
-      ) {
-        ctx.addIssue({
-          code: "custom",
-          path: [groupIndex, "aliases"],
-          message: "actorAliasListNoValidAlias" satisfies ConfigIssueCode,
-        });
-      }
-
-      for (const [index, rawName] of [group.name, ...group.aliases].entries()) {
-        const name = toTrimmedActorName(rawName);
-        const path = index === 0 ? [groupIndex, "name"] : [groupIndex, "aliases", index - 1];
-        if (!name) {
-          ctx.addIssue({ code: "custom", path, message: "actorAliasEmpty" satisfies ConfigIssueCode });
-          continue;
-        }
-
-        const normalizedName = normalizeActorName(name);
-        const owner = owners.get(normalizedName);
-        if (owner !== undefined && owner !== groupIndex) {
-          ctx.addIssue({ code: "custom", path, message: "actorAliasConflict" satisfies ConfigIssueCode });
-          continue;
-        }
-        owners.set(normalizedName, groupIndex);
-      }
-    }
-  })
-  .transform(normalizeActorAliasGroups);
 
 const personSyncSchema = z.object({
   personOverviewSources: z.array(z.enum(ACTOR_OVERVIEW_SOURCE_OPTIONS)).default(["official", "avjoho", "avbase"]),
   personImageSources: z.array(z.enum(ACTOR_IMAGE_SOURCE_OPTIONS)).default(["local", "gfriends", "official", "avbase"]),
   downloadActorPhotos: z.boolean().default(true),
-  actorAliases: actorAliasesSchema,
   /**
    * After a scrape run, syncs the actors it published on every server that was asked to scan the published folders
    * (`notifyAfterPublish`); other servers never create those people.
@@ -406,6 +362,7 @@ const fieldPrioritiesSchema = z.object({
       Website.AVWIKIDB,
       Website.FC2HUB,
       Website.FC2,
+      Website.FC2CMADB,
       Website.JAVDB,
       Website.JAVBUS,
       Website.JAV321,
@@ -442,6 +399,7 @@ const fieldPrioritiesSchema = z.object({
       Website.AVWIKIDB,
       Website.FC2,
       Website.FC2HUB,
+      Website.FC2CMADB,
       Website.JAVDB,
       Website.JAVBUS,
     ]),
@@ -454,6 +412,7 @@ const fieldPrioritiesSchema = z.object({
       Website.AVWIKIDB,
       Website.FC2,
       Website.FC2HUB,
+      Website.FC2CMADB,
       Website.JAVDB,
       Website.JAVBUS,
     ]),
@@ -466,6 +425,7 @@ const fieldPrioritiesSchema = z.object({
       Website.AVWIKIDB,
       Website.FC2,
       Website.FC2HUB,
+      Website.FC2CMADB,
       Website.JAVDB,
       Website.JAVBUS,
     ]),
@@ -489,13 +449,22 @@ const fieldPrioritiesSchema = z.object({
       Website.AVWIKIDB,
       Website.FC2,
       Website.FC2HUB,
+      Website.FC2CMADB,
       Website.JAVDB,
       Website.JAVBUS,
     ]),
   director: z.array(z.enum(Website)).default([Website.AVBASE, Website.DMM, Website.JAVDB, Website.AVWIKIDB]),
   publisher: z
     .array(z.enum(Website))
-    .default([Website.AVBASE, Website.DMM, Website.AVWIKIDB, Website.FC2, Website.FC2HUB, Website.JAVDB]),
+    .default([
+      Website.AVBASE,
+      Website.DMM,
+      Website.AVWIKIDB,
+      Website.FC2,
+      Website.FC2HUB,
+      Website.FC2CMADB,
+      Website.JAVDB,
+    ]),
   series: z
     .array(z.enum(Website))
     .default([Website.AVBASE, Website.DMM, Website.JAVDB, Website.JAVBUS, Website.AVWIKIDB]),
@@ -507,10 +476,13 @@ const fieldPrioritiesSchema = z.object({
       Website.AVWIKIDB,
       Website.FC2,
       Website.FC2HUB,
+      Website.FC2CMADB,
       Website.JAVDB,
       Website.JAVBUS,
     ]),
-  durationSeconds: z.array(z.enum(Website)).default([Website.AVBASE, Website.DMM_TV, Website.AVWIKIDB, Website.FC2HUB]),
+  durationSeconds: z
+    .array(z.enum(Website))
+    .default([Website.AVBASE, Website.DMM_TV, Website.AVWIKIDB, Website.FC2HUB, Website.FC2CMADB]),
   rating: z.array(z.enum(Website)).default([Website.DMM_TV, Website.DMM, Website.FC2HUB, Website.JAVDB]),
   trailer_url: z.array(z.enum(Website)).default([Website.DMM_TV, Website.DMM, Website.JAVBUS, Website.AVWIKIDB]),
 });
@@ -548,6 +520,7 @@ export const configurationSchema = z
     llm: llmSchema.default(() => llmSchema.parse({})),
     download: downloadSchema.default(() => downloadSchema.parse({})),
     personSync: personSyncSchema.default(() => personSyncSchema.parse({})),
+    nameMappings: nameMappingsSchema.default(() => nameMappingsSchema.parse({})),
     jellyfin: jellyfinSchema.default(() => jellyfinSchema.parse({})),
     emby: embySchema.default(() => embySchema.parse({})),
     shortcuts: shortcutsSchema.default(() => shortcutsSchema.parse({})),

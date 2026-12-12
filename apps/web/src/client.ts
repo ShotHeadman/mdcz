@@ -272,6 +272,7 @@ export const api: ServerApiContract = {
     retryMany: (input) => trpcMutation("pending.retryMany", input),
     confirmUncensored: (input) => trpcMutation("pending.confirmUncensored", input),
     ignore: (input) => trpcMutation("pending.ignore", input),
+    copyAsIs: (input) => trpcMutation("pending.copyAsIs", input),
   },
   apiKeys: {
     list: () => trpcQuery("apiKeys.list"),
@@ -290,6 +291,13 @@ export const api: ServerApiContract = {
   },
   persistence: {
     status: () => trpcQuery("persistence.status"),
+  },
+  nameMappings: {
+    sources: () => trpcQuery("nameMappings.sources"),
+    stageNames: () => trpcQuery("nameMappings.stageNames"),
+    checkStageNames: () => trpcMutation("nameMappings.checkStageNames"),
+    cancelStageNameCheck: () => trpcMutation("nameMappings.cancelStageNameCheck"),
+    applyToLibrary: (input) => trpcMutation("nameMappings.applyToLibrary", input),
   },
   tools: {
     catalog: () => trpcQuery("tools.catalog"),

@@ -53,9 +53,9 @@ import {
 } from "../scrape";
 import type { RuntimeActorImageService, RuntimeActorSourceProvider } from "../scrape/actorOutput";
 import { AggregationService, type CrawlerPort, mergeSiteData, type SiteResultSink } from "../scrape/aggregation";
-import { canonicalizeCrawlerDataActorAliases } from "../scrape/canonicalizeActorAliases";
+import { applyNameMappings } from "../scrape/applyNameMappings";
 import { DirectoryInventory } from "../scrape/DirectoryInventory";
-import { editedKeys } from "../scrape/nfoEdits";
+import { editedKeys, lockedKeys } from "../scrape/nfoEdits";
 import { assignVersionLabels } from "../scrape/organize/versionLabels";
 import { decidePosterRebuild, resolvePosterBadgeStamp } from "../scrape/posterBadges";
 import { prepareOnlineMetadata } from "../scrape/prepareOnlineMetadata";
@@ -358,7 +358,9 @@ export class MaintenanceRuntime {
         });
         crawlerData = publication.data;
       } else {
-        crawlerData = entry.crawlerData && canonicalizeCrawlerDataActorAliases(entry.crawlerData, config);
+        crawlerData =
+          entry.crawlerData &&
+          applyNameMappings(entry.crawlerData, config.nameMappings, lockedKeys(entry.nfoLocalState));
         if (!crawlerData && preset.output === "none") {
           crawlerData = {
             title: entry.fileInfo.fileName,
@@ -370,7 +372,13 @@ export class MaintenanceRuntime {
         }
       }
 
-      const { fieldDiffs, unchangedFieldDiffs } = this.partitionDiffs(entry, preset, crawlerData, imageAlternatives);
+      const { fieldDiffs, unchangedFieldDiffs } = this.partitionDiffs(
+        entry,
+        preset,
+        config,
+        crawlerData,
+        imageAlternatives,
+      );
 
       const { pathDiff, affectedFiles } = await this.previewPaths({
         presetId: input.presetId,
@@ -558,6 +566,21 @@ export class MaintenanceRuntime {
           }),
           existingAssets: file.assets,
           existingNfoPath: file.nfoPath,
+          // Maintenance never places links, and a version's link keeps playing it while the video stays put.
+          retainedAssets:
+            outputLayout.mode === "preserve"
+              ? publication.identity.assets.flatMap((asset) =>
+                  asset.fileId === file.fileId && asset.kind === "link"
+                    ? [
+                        {
+                          type: "local" as const,
+                          kind: asset.kind,
+                          file: { rootId: asset.rootId, relativePath: asset.relativePath },
+                        },
+                      ]
+                    : [],
+                )
+              : [],
         };
       }),
     );
@@ -892,13 +915,17 @@ export class MaintenanceRuntime {
       preset.output === "move" && crawlerData
         ? assignVersionLabels(
             await Promise.all(
-              files.map(async (file) => ({
-                sourcePath: file.fileInfo.filePath,
-                targetVideoPath: this.planMove(file, config, crawlerData).targetVideoPath,
-                multipart: Boolean(file.fileInfo.part),
-                filenameResolution: file.fileInfo.resolution,
-                size: (await this.inventory.stats(file.fileInfo.filePath)).size,
-              })),
+              files.map(async (file) => {
+                const playedPath = this.planMove(file, config, crawlerData).targetVideoPath;
+                return {
+                  sourcePath: file.fileInfo.filePath,
+                  playedPath,
+                  inPlace: filesystemPathKey(file.fileInfo.filePath) === filesystemPathKey(playedPath),
+                  multipart: Boolean(file.fileInfo.part),
+                  filenameResolution: file.fileInfo.resolution,
+                  size: (await this.inventory.stats(file.fileInfo.filePath)).size,
+                };
+              }),
             ),
           )
         : [];
@@ -946,6 +973,10 @@ export class MaintenanceRuntime {
         entry.nfoLocalState,
       );
       const metadataDir = entry.nfoPath ? dirname(entry.nfoPath) : layout.metadataDir;
+      const namedNfoPath = join(metadataDir, basename(layout.nfoPath));
+      // Versions and links share one NFO named after the movie, while in place each version keeps its own. The NFO
+      // saved last decides only what is read, never which NFOs are written.
+      const movieNfoPaths = entry.nfoPaths.filter((path) => !isMovieNfoBaseName(basename(path, ".nfo")));
       return {
         plan: await this.deps.fileOrganizer.resolveOutputPlan(
           {
@@ -954,9 +985,9 @@ export class MaintenanceRuntime {
             mode: "preserve",
             targetVideoPath: entry.fileInfo.filePath,
             nfoPath:
-              entry.nfoPath && !isMovieNfoBaseName(basename(entry.nfoPath, ".nfo"))
-                ? entry.nfoPath
-                : join(metadataDir, basename(layout.nfoPath)),
+              movieNfoPaths.find((path) => filesystemPathKey(path) === filesystemPathKey(namedNfoPath)) ??
+              movieNfoPaths[0] ??
+              namedNfoPath,
             renameSubtitles: false,
           },
           entry.fileInfo.filePath,
@@ -987,6 +1018,7 @@ export class MaintenanceRuntime {
   private partitionDiffs(
     entry: LocalScanEntry,
     preset: MaintenancePreset,
+    config: Configuration,
     crawlerData: CrawlerData | undefined,
     imageAlternatives: MaintenanceImageAlternatives,
   ): { fieldDiffs?: FieldDiff[]; unchangedFieldDiffs?: FieldDiff[] } {
@@ -1003,6 +1035,14 @@ export class MaintenanceRuntime {
       entry,
       imageAlternatives,
       userEdited: editedKeys(entry.nfoLocalState),
+      // Only online presets download artwork; the others keep whatever the folder holds.
+      downloadedImages:
+        preset.dataSource === "online"
+          ? new Set([
+              ...(config.download.downloadThumb ? (["thumb_url"] as const) : []),
+              ...(config.download.downloadPoster ? (["poster_url"] as const) : []),
+            ])
+          : undefined,
     });
   }
 

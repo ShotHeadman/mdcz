@@ -22,7 +22,7 @@ export const shell: Messages["shell"] = {
   closeMenu: "关闭导航",
   switchLanguage: "Switch to English",
   renderErrorTitle: "页面显示异常",
-  renderErrorDescription: "当前页面未能正常加载。您可以尝试重新加载本页面，若问题依然存在请刷新整个应用。",
+  renderErrorDescription: "可尝试重新加载本页面，若问题依然存在请刷新整个应用。",
   retryView: "重新加载",
   reloadApp: "刷新应用",
 };

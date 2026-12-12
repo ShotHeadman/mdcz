@@ -3,7 +3,7 @@ import type { Messages } from "../en";
 export const configForm: Messages["configForm"] = {
   cookieCheckStatus: {
     not_configured: () => "未配置 Cookie",
-    ready_without_cookie: (site) => `${site} 影片页面可匿名访问，无需 Cookie`,
+    ready_without_cookie: (site) => `${site} 影片页面无需 Cookie 即可访问`,
     ready_with_cookie: (site) => `${site} Cookie 有效`,
     invalid_or_expired: (site) => `${site} Cookie 无效或已过期`,
     verification_required: (site) => `${site} 需要年龄/地区验证，请在浏览器中完成验证后重新复制 Cookie`,
@@ -26,8 +26,7 @@ export const configForm: Messages["configForm"] = {
     searchPlaceholder: "搜索字段...",
     selectedCount: (selected, total) => `已选 ${selected}/${total}`,
     noMatches: "无匹配字段",
-    inputPlaceholder: "输入文本，按 Enter 或逗号添加...",
-    empty: "暂无配置词汇",
+    inputPlaceholder: "请输入",
   },
   orderedSite: {
     enabledCount: (enabled, total) => `已启用 ${enabled}/${total}`,
@@ -39,5 +38,4 @@ export const configForm: Messages["configForm"] = {
     remove: "移除目录",
     add: "添加目录",
   },
-  secondsUnit: "秒",
 };

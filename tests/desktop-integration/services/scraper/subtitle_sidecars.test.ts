@@ -8,6 +8,7 @@ import {
   findSubtitleSidecars,
   resolveFileInfoWithSubtitles,
 } from "@mdcz/runtime/scrape";
+import { parseFileInfo } from "@mdcz/runtime/scrape/utils/number";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const tempDirs: string[] = [];
@@ -39,7 +40,7 @@ describe("sidecar inventory", () => {
     const stats = vi.spyOn(fs, "stat");
     const organizer = new FileOrganizer();
     for (const [index, video] of videos.entries()) {
-      const resolved = await resolveFileInfoWithSubtitles(video, { inventory });
+      const resolved = await resolveFileInfoWithSubtitles(parseFileInfo(video), inventory);
       expect(resolved.subtitleSidecars.map((sidecar) => sidecar.path)).toEqual(
         index === 0 ? [join(directory, "FC2-1234567-cd1.zh.srt")] : [],
       );

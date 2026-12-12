@@ -55,7 +55,9 @@ export class LibraryService {
   /** Every value `field` holds across the movies the filter lists. */
   async fieldValues(input: LibraryListInput, field: LibraryEdit["field"]): Promise<string[]> {
     const filter = await toLibraryEntryFilter(input, this.libraries, await this.getConfiguration());
-    return (await this.persistence.getState()).repositories.library.crawlerFieldValues(filter, field);
+    return (await this.persistence.getState()).repositories.library
+      .crawlerFieldValueCounts(filter, field)
+      .map((value) => value.name);
   }
 
   async ignoreHealth(input: LibraryIgnoreHealthInput): Promise<{ success: true }> {

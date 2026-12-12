@@ -2,7 +2,6 @@ import type { Configuration } from "@mdcz/shared/config";
 import type { TranslationTarget } from "@mdcz/shared/enums";
 
 export type LanguageTarget = "zh_cn" | "zh_tw";
-export type ActorMappingLanguageTarget = LanguageTarget | "jp";
 
 export type MachineTranslator = (
   texts: string[],
@@ -12,9 +11,8 @@ export type MachineTranslator = (
 ) => Promise<Array<string | null>>;
 
 export interface TranslationMappingStore {
-  findMappedActorName(value: string, language?: ActorMappingLanguageTarget): Promise<string | null>;
   // An empty mapping removes a genre; null means the term is unmapped.
-  findMappedGenreName(value: string, language?: LanguageTarget): Promise<string | null>;
+  findMappedGenreName(value: string): Promise<string | null>;
 }
 
 export const toTarget = (value: TranslationTarget): LanguageTarget => {

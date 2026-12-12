@@ -1,20 +1,20 @@
 import { SiteError } from "@mdcz/runtime/network";
+import { readTaggedDateSequence } from "../../scrape/utils/number";
 
-// Aggregators list date-sequence titles without the studio; the separator and sequence width are what tell the
-// studios apart (1pondo 100524_001, 10musume 100524_01, Caribbeancom 100524-001), so both must survive matching.
-const DATE_SEQUENCE_NUMBER = /^(?:(1PON(?:DO)?|10MU(?:SUME)?|CARIB(?:BEANCOM)?)[\s_-]*)?(\d{6})([_-])(\d{2,3})$/u;
-
-/** The studio-free label aggregators use for a date-sequence number, e.g. `1PON-100524_001` → `100524_001`. */
-export const toDateSequenceLabel = (number: string): string | undefined => {
-  const match = number.normalize("NFKC").toUpperCase().trim().match(DATE_SEQUENCE_NUMBER);
-  if (!match) return undefined;
-  const [, studio, date, separator, sequence] = match;
-  return `${date}${studio ? (studio.startsWith("CARIB") ? "-" : "_") : separator}${sequence}`;
+// Aggregators list date-sequence titles without the studio. The separator and sequence width tell 10musume (100524_01),
+// Caribbeancom (100524-001) and four-digit Muramura titles apart, so both must survive matching; 1pondo, Caribbeancompr,
+// Pacopacomama and Muramura share the 100524_001 form.
+const readDateSequence = (number: string): { studio?: string; label: string } | undefined => {
+  const normalized = number.normalize("NFKC").trim();
+  if (!/^\d{6}[_-]\d{2,4}$/u.test(normalized)) return readTaggedDateSequence(normalized);
+  // Only Muramura has four-digit sequences and it writes "_", so a "-" there names no other studio.
+  return { label: normalized.replace(/-(?=\d{4}$)/u, "_") };
 };
 
+/** The studio-free label aggregators use for a date-sequence number, e.g. `1PON-100524_001` → `100524_001`. */
+export const toDateSequenceLabel = (number: string): string | undefined => readDateSequence(number)?.label;
+
 const normalizeMovieNumber = (number: string): string => {
-  const dateSequence = toDateSequenceLabel(number);
-  if (dateSequence) return dateSequence;
   const normalized = number
     .normalize("NFKC")
     .toUpperCase()
@@ -25,8 +25,12 @@ const normalizeMovieNumber = (number: string): string => {
   return code ? `${code[1]}${BigInt(code[2])}` : normalized.replace(/[\s_-]+/gu, "");
 };
 
-export const movieNumbersMatch = (actual: string, expected: string): boolean =>
-  Boolean(actual.trim() && expected.trim()) && normalizeMovieNumber(actual) === normalizeMovieNumber(expected);
+export const movieNumbersMatch = (actual: string, expected: string): boolean => {
+  if (!actual.trim() || !expected.trim()) return false;
+  const [page, request] = [readDateSequence(actual), readDateSequence(expected)];
+  if (page?.studio && request?.studio && page.studio !== request.studio) return false;
+  return (page?.label ?? normalizeMovieNumber(actual)) === (request?.label ?? normalizeMovieNumber(expected));
+};
 
 export const verifyMovieNumber = (actual: string, expected: string): void => {
   if (!movieNumbersMatch(actual, expected)) {

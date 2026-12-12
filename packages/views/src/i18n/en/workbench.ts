@@ -13,16 +13,13 @@ export const workbench = {
 
   // Frame actions
   analyzingFiles: "Analyzing files…",
-  runSummary: (succeeded: number, failed: number, skipped: number, duration: string | null) =>
-    [`${succeeded} succeeded`, `${failed} failed`, `${skipped} skipped`, duration ?? ""].filter(Boolean).join(" · "),
   resumeScrape: "Resume scrape task",
   pauseScrape: "Pause scrape task",
   resume: "Resume",
   pause: "Pause",
   stopScrape: "Stop scrape task",
   stop: "Stop",
-  scrapeReturnDescription:
-    "Returning will clear the current scrape results and return to the workbench setup. Are you sure you want to continue?",
+  scrapeReturnDescription: "Returning will clear the current scrape results. Are you sure you want to continue?",
   rescrapeDirectory: "Rescrape this directory",
   taskStateVideos: "Videos",
   taskStateSkipped: "Skipped",

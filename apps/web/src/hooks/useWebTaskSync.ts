@@ -157,6 +157,8 @@ export const useWebTaskSync = (): void => {
         if (payload.resources.includes("scrape-live")) refreshLiveRuns();
         if (payload.resources.includes("maintenance")) refreshMaintenanceSession();
         if (payload.resources.includes("pending")) refreshPending();
+        if (payload.resources.includes("stage-names"))
+          void queryClient.invalidateQueries({ queryKey: queryKeys.library.stageNames });
       },
     });
     const livenessTimer = setInterval(() => {

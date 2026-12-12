@@ -753,8 +753,9 @@ describe("MaintenanceSessionCoordinator", () => {
     const directory = await mkdtemp(join(tmpdir(), "mdcz-maintenance-groups-"));
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
     await mkdir(join(directory, "nested"));
-    const names = ["ABC-123-CD1.mp4", "ABC-123-CD2.mp4"];
-    for (const name of names) await writeFile(join(directory, "nested", name), "video");
+    const names = ["ABC-123-1.mp4", "ABC-123-2.mp4"];
+    for (const name of [...names, "ABC-456-CD1.mp4", "ABC-456-CD01.mkv"])
+      await writeFile(join(directory, "nested", name), "video");
     const parent = createMediaRoot({ id: "parent", displayName: "Parent", hostPath: directory });
     const nested = createMediaRoot({ id: "nested", displayName: "Nested", hostPath: join(directory, "nested") });
     const fixture = createCoordinator({}, [parent, nested]);
@@ -785,12 +786,11 @@ describe("MaintenanceSessionCoordinator", () => {
     });
 
     fixture.library.inventoryOwnership.mockReturnValue([]);
-    await writeFile(join(directory, "nested", "ABC-123-CD01.mkv"), "duplicate");
     await expect(
       fixture.coordinator.startPreview({
         rootId: parent.id,
         presetId: "local_organize",
-        refs: [selected],
+        refs: [{ rootId: parent.id, relativePath: "nested/ABC-456-CD1.mp4" }],
       }),
     ).rejects.toThrow("duplicate part numbers");
   });

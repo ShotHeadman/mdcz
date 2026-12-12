@@ -38,11 +38,11 @@ export const applyPosterTagBadgesIfNeeded = async (input: {
     try {
       const watermarkService = input.watermarkService ?? new PosterWatermarkService({ dataDir: input.dataDir });
       await watermarkService.applyTagBadges(posterPath, badges, {
+        corners: input.config.download.tagBadgeCorners,
         imageOverrides: input.config.download.tagBadgeImageOverrides,
         insetPercent: input.config.download.tagBadgeInsetPercent,
         onWarn: (message) => input.logger.warn(message),
         opacity: input.config.download.tagBadgeOpacity,
-        position: input.config.download.tagBadgePosition,
         sizePercent: input.config.download.tagBadgeSizePercent,
       });
       drawn = stamp;

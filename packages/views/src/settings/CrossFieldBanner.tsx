@@ -1,7 +1,7 @@
 import { cn } from "@mdcz/ui";
 import { AlertTriangle } from "lucide-react";
 import { useT } from "../i18n";
-import { focusSettingFieldInDom } from "./focusSettingField";
+import { focusSettingField } from "./focusSettingField";
 import type { CrossFieldError } from "./useCrossFieldErrors";
 
 interface CrossFieldBannerProps {
@@ -39,7 +39,7 @@ export function CrossFieldBanner({ errors, className }: CrossFieldBannerProps) {
               </div>
               <button
                 type="button"
-                onClick={() => focusSettingFieldInDom(err.field)}
+                onClick={() => focusSettingField(err.field)}
                 className={cn(
                   "shrink-0 rounded-[var(--radius-quiet-sm)] px-2 py-0.5 text-[11px] font-medium",
                   "text-destructive outline-none transition-colors hover:bg-destructive/10",

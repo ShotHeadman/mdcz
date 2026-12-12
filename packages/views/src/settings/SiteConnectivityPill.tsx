@@ -32,7 +32,6 @@ export function SiteConnectivityPill({ site, onChecked }: SiteConnectivityPillPr
     name: [
       "network.proxyType",
       "network.proxy",
-      "network.useProxy",
       "network.directSites",
       "network.javdbUrl",
       "network.javbusUrl",

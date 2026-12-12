@@ -26,6 +26,7 @@ class FakeNetworkClient {
   readonly download = vi.fn(async () => "");
   readonly createSession = vi.fn(() => ({ getText: vi.fn(async () => "") }));
   readonly registerSiteRequestConfigs = vi.fn();
+  readonly setDomainLimit = vi.fn();
 }
 
 describe("createServerActorSourceProvider", () => {

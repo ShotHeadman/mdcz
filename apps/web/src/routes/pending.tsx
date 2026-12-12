@@ -60,6 +60,7 @@ export function PendingPage() {
       }
       onConfirmUncensored={async (input) => await act(() => api.pending.confirmUncensored(input))}
       onIgnore={async (ids) => await act(() => api.pending.ignore({ ids }))}
+      onCopyAsIs={async (ids) => await act(() => api.pending.copyAsIs({ ids }))}
     />
   );
 }

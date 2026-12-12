@@ -1,4 +1,4 @@
-import { normalizeActorName } from "@mdcz/shared/actorAliases";
+import { normalizeActorName } from "@mdcz/shared/actorNames";
 import type { Website } from "@mdcz/shared/enums";
 import type { CrawlerData } from "@mdcz/shared/types";
 import type { ImageAlternatives, SiteCrawlResult, SourceMap } from "./aggregation";

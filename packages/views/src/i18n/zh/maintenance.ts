@@ -5,7 +5,7 @@ export const maintenance: Messages["maintenance"] = {
   pathChange: "路径变更",
   currentPath: "当前路径",
   targetPath: "目标路径",
-  pathAlreadyCompliant: "当前路径已符合整理规则，无需变更。",
+  pathAlreadyCompliant: "当前路径已符合整理规则。",
 
   // ChangeDiffView
   empty: "(空)",
@@ -28,7 +28,7 @@ export const maintenance: Messages["maintenance"] = {
   unchangedFields: "未变更字段",
   posterRedrawNotice: "海报角标与当前标签或角标设置不符，执行后将按当前设置重绘。",
   posterKeptNotice:
-    "海报角标与当前标签或角标设置不符，但这张海报不是 MDCz 生成的，执行后将保留原样，角标不会更新。如需更新角标：Amazon 海报请重新运行 Amazon 海报增强，其他海报请在详情面板重新裁剪。",
+    "海报角标与当前标签或角标设置不符，但这张海报不是 MDCz 生成的，执行后将保留原样。如需更新角标：Amazon 海报请重新运行 Amazon 海报增强，其他海报请在详情面板重新裁剪。",
 
   // MaintenanceBatchBarView
   refreshDiff: "刷新对比",
@@ -49,7 +49,7 @@ export const maintenance: Messages["maintenance"] = {
   failedCount: (count: number) => `失败 ${count}`,
   skippedCount: (count: number) => `跳过 ${count}`,
   confirmReplaceTitle: "确认数据替换",
-  confirmReplaceDesc: "这里会按当前预览结果，对已选条目批量写入元数据、图片和文件调整。",
+  confirmReplaceDesc: "将按当前预览结果，对已选条目批量写入元数据、图片和文件调整。",
   analyzingPendingChanges: "正在分析本次维护将要修改的内容...",
   preset: "预设",
   selected: "选中",

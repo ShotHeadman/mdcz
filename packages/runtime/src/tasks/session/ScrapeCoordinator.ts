@@ -11,20 +11,31 @@ import {
 
 export type ScrapeWorkflowDisposition = "completed" | "failed" | "stopped" | "interrupted";
 
+type ScrapeRunCounts = { successCount: number; failedCount: number; skippedCount: number; totalBytes: number };
+
 export interface ScrapeRunStore<TRun> {
-  finalize(input: {
-    discoveryJson?: string;
-    runId: string;
-    disposition: ScrapeWorkflowDisposition;
-    error?: string | null;
-    startedAt?: Date | null;
-    successCount?: number;
-    failedCount?: number;
-    skippedCount?: number;
-    totalBytes?: number;
-  }): Promise<TRun>;
+  finalize(
+    input: {
+      discoveryJson?: string;
+      runId: string;
+      disposition: ScrapeWorkflowDisposition;
+      error?: string | null;
+      startedAt?: Date | null;
+    } & Partial<ScrapeRunCounts>,
+  ): Promise<TRun>;
+  recordCounts(runId: string, counts: ScrapeRunCounts): void;
   interruptUnfinished(interruptedAt?: Date): void | Promise<void>;
 }
+
+const countItems = (snapshot: ScrapeRunSnapshot<ScrapeRunItem>): ScrapeRunCounts => ({
+  successCount: snapshot.items.filter((item) => item.status === "success").length,
+  failedCount: snapshot.items.filter((item) => item.status === "failed").length,
+  skippedCount: snapshot.items.filter((item) => item.status === "skipped").length,
+  totalBytes: snapshot.items.reduce(
+    (bytes, item) => bytes + (item.status === "success" ? (item.result?.size ?? 0) : 0),
+    0,
+  ),
+});
 
 export interface ScrapeWorkflowReporter {
   progress(itemId: string, percent: number): void;
@@ -55,6 +66,7 @@ type WorkflowEntry<TRun, TItem extends ScrapeRunItem, TPrepared> = {
   startedAt: Date | null;
   settlement: Promise<void> | null;
   stopOperation: Promise<ScrapeRunSnapshot<TItem>> | null;
+  recordedCounts: string;
 };
 
 export class ScrapeCoordinator<TStart, TRun, TItem extends ScrapeRunItem = ScrapeRunItem, TPrepared = unknown> {
@@ -187,7 +199,16 @@ export class ScrapeCoordinator<TStart, TRun, TItem extends ScrapeRunItem = Scrap
       session: new ScrapeRunSession<TItem, TPrepared>({
         runId: id,
         ...description,
-        onSnapshot: () => this.host.onInvalidate(this.liveRuns()),
+        onSnapshot: (snapshot) => {
+          // A killed process never settles its run; counts kept as files finish still tell what it did.
+          const counts = countItems(snapshot);
+          const recorded = JSON.stringify(counts);
+          if (recorded !== entry.recordedCounts) {
+            entry.recordedCounts = recorded;
+            this.store.recordCounts(id, counts);
+          }
+          this.host.onInvalidate(this.liveRuns());
+        },
         ...(description.totalItems === null
           ? {
               discover: async (signal: AbortSignal, report: (progress: DiscoveryProgress) => void) => {
@@ -212,6 +233,7 @@ export class ScrapeCoordinator<TStart, TRun, TItem extends ScrapeRunItem = Scrap
       startedAt: null,
       settlement: null,
       stopOperation: null,
+      recordedCounts: "",
     };
     this.entries.set(id, entry);
     this.readyRunIds.push(id);
@@ -352,13 +374,7 @@ export class ScrapeCoordinator<TStart, TRun, TItem extends ScrapeRunItem = Scrap
       disposition,
       error,
       startedAt: entry.startedAt,
-      successCount: snapshot.items.filter((item) => item.status === "success").length,
-      failedCount: snapshot.items.filter((item) => item.status === "failed").length,
-      skippedCount: snapshot.items.filter((item) => item.status === "skipped").length,
-      totalBytes: snapshot.items.reduce(
-        (bytes, item) => bytes + (item.status === "success" ? (item.result?.size ?? 0) : 0),
-        0,
-      ),
+      ...countItems(snapshot),
     };
   }
 

@@ -474,7 +474,7 @@ export function DetailPanelView({
       <Dialog open={thumbPreviewOpen} onOpenChange={setThumbPreviewOpen}>
         <DialogContent
           showCloseButton={false}
-          className="flex w-fit max-w-none items-center justify-center gap-0 overflow-visible border-0 bg-transparent p-0 shadow-none backdrop-blur-none sm:max-w-none"
+          className="flex w-fit max-w-none items-center justify-center gap-0 overflow-visible border-0 bg-transparent p-0 shadow-none backdrop-blur-none"
         >
           <DialogTitle className="sr-only">{t.detail.posterPreviewTitle}</DialogTitle>
           <DialogDescription className="sr-only">{t.detail.posterPreviewDescription}</DialogDescription>

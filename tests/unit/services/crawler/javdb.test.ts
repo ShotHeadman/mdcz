@@ -63,7 +63,7 @@ describe("JavdbCrawler", () => {
           expect(data.result.data.director).toBe("DirectorA");
           expect(data.result.data.release_date).toBe("2021-02-03");
           expect(data.result.data.thumb_url).toBe("https://javdb.com/covers/cover1.jpg");
-          expect(data.result.data.poster_url).toBe("https://javdb.com/thumbs/cover1.jpg");
+          expect(data.result.data.poster_url).toBeUndefined();
           expect(data.result.data.trailer_url).toBe("https://cdn.example.com/trailer.mp4");
           expect(data.result.data.scene_images).toEqual([
             "https://javdb.com/images/1.jpg",
@@ -106,18 +106,18 @@ describe("JavdbCrawler", () => {
         },
       },
       {
-        number: "1PON-091026_001",
+        number: "PACO-091026_001",
         searchUrl: "https://javdb.com/search?q=091026_001",
-        detailUrl: "https://javdb.com/v/onepon1",
+        detailUrl: "https://javdb.com/v/paco1",
         searchHtml: `
           <html><body>
             <a class="box" href="/v/carib1"><div class="video-title"><strong>091026-001</strong> Caribbeancom</div></a>
-            <a class="box" href="/v/onepon1"><div class="video-title"><strong>091026_001</strong> 1pondo</div></a>
+            <a class="box" href="/v/paco1"><div class="video-title"><strong>091026_001</strong> Pacopacomama</div></a>
           </body></html>
         `,
         detailHtml: `
           <html><body>
-            <h2 class="title is-4"><strong class="current-title">1pondo Title</strong></h2>
+            <h2 class="title is-4"><strong class="current-title">Pacopacomama Title</strong></h2>
             <a class="button is-white copy-to-clipboard" data-clipboard-text="091026_001">copy</a>
           </body></html>
         `,
@@ -126,8 +126,8 @@ describe("JavdbCrawler", () => {
           if (!data.result.success) {
             throw new Error("expected success");
           }
-          expect(data.result.data.number).toBe("091026_001");
-          expect(data.result.data.title).toBe("1pondo Title");
+          expect(data.result.data.number).toBe("PACO-091026_001");
+          expect(data.result.data.title).toBe("Pacopacomama Title");
         },
       },
       {

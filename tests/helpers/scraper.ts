@@ -8,6 +8,7 @@ import {
   type FileScraperDependencies,
   type ScrapeGroupResult,
 } from "@mdcz/runtime/scrape";
+import { parseFileInfo } from "@mdcz/runtime/scrape/utils/number";
 import { defaultConfiguration } from "@mdcz/shared/config";
 import type { PublicationTarget } from "@mdcz/shared/mediaLibrary";
 import { FileOrganizer, type OrganizePlan } from "../../packages/runtime/src/scrape/FileOrganizer";
@@ -92,7 +93,13 @@ export const prepareFile = async (
   options: Partial<FileScrapeOptions> = {},
 ) =>
   scraper.prepareGroup(
-    [{ filePath, progress, options: { ...options, target: options.target ?? testPublicationTarget(filePath) } }],
+    [
+      {
+        fileInfo: parseFileInfo(filePath, options.configuration?.scrape),
+        progress,
+        options: { ...options, target: options.target ?? testPublicationTarget(filePath) },
+      },
+    ],
     signal,
   );
 

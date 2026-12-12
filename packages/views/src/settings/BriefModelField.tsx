@@ -86,13 +86,13 @@ const parseDraft = (draft: BriefModelDraft) => {
   });
 };
 
-export function BriefModelField() {
+export function BriefModelField({ caption }: { caption?: string }) {
   const t = useT();
   const form = useFormContext<FieldValues>();
   const [open, setOpen] = useState(false);
 
   return (
-    <BaseField name="llm.briefModel" commitMode="immediate">
+    <BaseField name="llm.briefModel" caption={caption}>
       {(field) => {
         const saved = (field.value as LlmConnectionSettings | null | undefined) ?? null;
         const dedicatedName = saved?.modelName.trim();
@@ -189,7 +189,7 @@ function BriefModelDialog({
 
   return (
     <Dialog open onOpenChange={(nextOpen) => !nextOpen && !testing && onClose()}>
-      <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto rounded-[var(--radius-quiet-xl)] border border-border/50 bg-surface-floating p-6">
+      <DialogContent className="max-w-lg rounded-[var(--radius-quiet-xl)] border border-border/50 bg-surface-floating p-6">
         <DialogHeader className="gap-1.5 text-left">
           <DialogTitle>{text.dialogTitle}</DialogTitle>
           <DialogDescription className="text-sm leading-6">{text.dialogDescription}</DialogDescription>

@@ -23,6 +23,8 @@ export const queryKeys = {
     all: ["library"] as const,
     list: (filters: object) => ["library", "list", filters] as const,
     summary: (libraryId: string | undefined) => ["library", "summary", libraryId ?? ""] as const,
+    nameMappings: ["library", "name-mappings"] as const,
+    stageNames: ["library", "stage-names"] as const,
   },
   libraries: {
     all: ["libraries"] as const,

@@ -21,13 +21,13 @@ export const toolCatalog: Messages["toolCatalog"] = {
   },
   "media-library-tools": {
     title: "Emby / Jellyfin 维护",
-    description: "补全人物资料并检查库状态，让媒体信息保持一致。",
+    description: "补全人物资料并检查库状态。",
     detailTitle: "人物工具",
     detailDescription: "诊断连接状态并同步人物头像与简介。",
   },
   "symlink-manager": {
     title: "软链接管理",
-    description: "批量创建或校验目录映射，保持库结构整洁稳定。",
+    description: "批量创建或校验目录映射。",
     detailTitle: "软链接管理",
     detailDescription: "在不同目录间建立文件组织结构映射，适合分离原始存储与媒体展示目录。",
   },
@@ -36,5 +36,18 @@ export const toolCatalog: Messages["toolCatalog"] = {
     description: "扫描待翻译字段并批量回写标题、简介等文本。",
     detailTitle: "批量翻译 NFO",
     detailDescription: "扫描现有媒体库中的 NFO，使用当前 LLM 配置批量翻译标题和简介后回写。",
+  },
+  "name-mappings": {
+    title: "名称映射",
+    description: "统一演员、标签、片商、系列等在不同站点或译名中的多种写法。",
+    detailTitle: "名称映射",
+    detailDescription:
+      "将同一演员、标签、片商等的不同写法统一为主名称。保存后将应用于后续刮削与维护，也可一键更新媒体库中已有影片。",
+  },
+  "subtitle-matcher": {
+    title: "字幕匹配",
+    description: "从字幕文件夹中找出媒体库影片的字幕，放到影片旁。",
+    detailTitle: "字幕匹配",
+    detailDescription: "按番号为媒体库中的影片匹配字幕，复制到影片旁并以影片文件名命名。",
   },
 };

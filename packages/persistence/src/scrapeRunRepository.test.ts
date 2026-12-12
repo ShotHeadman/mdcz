@@ -200,17 +200,22 @@ describe("ScrapeRunRepository", () => {
     });
   });
 
-  it("interrupts unfinished runs on shutdown", async () => {
+  it("interrupts unfinished runs on shutdown with the counts they recorded", async () => {
     const repository = createRepository();
     const run = await createRun(repository);
 
+    repository.recordCounts(run.id, { successCount: 4, failedCount: 1, skippedCount: 0, totalBytes: 4096 });
     repository.interruptUnfinished(new Date("2026-08-24T06:00:00.000Z"));
+    repository.recordCounts(run.id, { successCount: 0, failedCount: 0, skippedCount: 0, totalBytes: 0 });
 
     const reloaded = await repository.get(run.id);
     expect(reloaded).toMatchObject({
       disposition: "interrupted",
       completedAt: new Date("2026-08-24T06:00:00.000Z"),
-      error: "Interrupted by shutdown",
+      successCount: 4,
+      failedCount: 1,
+      totalBytes: 4096,
+      error: null,
     });
   });
 });

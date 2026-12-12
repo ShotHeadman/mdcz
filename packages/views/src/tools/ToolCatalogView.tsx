@@ -9,8 +9,7 @@ export interface ToolCatalogViewProps {
 }
 
 const toolLayoutClass: Record<ToolDefinition["overviewLayout"], string> = {
-  compactFull: "min-h-[170px] md:col-span-12 md:min-h-[190px]",
-  compactHalf: "min-h-[170px] md:col-span-6 md:min-h-[190px]",
+  compactThird: "min-h-[170px] md:col-span-4 md:min-h-[190px]",
   featuredThird: "min-h-[300px] md:col-span-4 md:min-h-[320px]",
   standardHalf: "min-h-[190px] md:col-span-6 md:min-h-[208px]",
 };

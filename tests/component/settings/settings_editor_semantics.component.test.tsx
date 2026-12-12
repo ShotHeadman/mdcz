@@ -1,21 +1,19 @@
-import { defaultConfiguration } from "@mdcz/shared/config";
+import { type Configuration, defaultConfiguration, NOTIFICATION_CHANNELS } from "@mdcz/shared/config";
 import { FIELD_REGISTRY } from "@mdcz/shared/settingsRegistry";
+import { Toaster } from "@mdcz/ui";
 import { OrderedSiteFieldEditor, ServerPathField } from "@mdcz/views/config-form";
 import {
   AdvancedSettingsFooterContent,
-  AssetDownloadsSection,
+  DownloadSection,
   flattenConfig,
   LlmSection,
-  NamingSection,
+  NamingTopLevelSection,
   NetworkTopLevelSection,
-  NfoSection,
-  PathsSection,
-  PathsTopLevelSection,
   ProfileCapsule,
+  ScrapeSection,
   SectionAnchor,
   SettingsEditor,
   SettingsEditorAutosaveProvider,
-  SettingsSectionModeProvider,
   type SettingsServices,
   SettingsServicesProvider,
   TranslateTopLevelSection,
@@ -80,22 +78,28 @@ function SettingsSurfaceHarness({
   baiduService = "general",
   isServer = false,
   tagBadges = true,
+  defaultConfig,
+  services = baseSettingsServices,
 }: {
   engine?: "openai" | "deepl" | "baidu";
   baiduService?: "general" | "llm";
   isServer?: boolean;
   tagBadges?: boolean;
+  defaultConfig?: Configuration;
+  services?: SettingsServices;
 }) {
   const configuration = useMemo(
     () => ({
       ...defaultConfiguration,
-      translate: { ...defaultConfiguration.translate, engine, baiduService },
+      translate: { ...defaultConfiguration.translate, enableTranslation: true, engine, baiduService },
       download: {
         ...defaultConfiguration.download,
         downloadPoster: true,
         generateNfo: true,
         tagBadges,
       },
+      network: { ...defaultConfiguration.network, proxyType: "http" },
+      notifications: { ...defaultConfiguration.notifications, channels: [...NOTIFICATION_CHANNELS], dailyDigest: true },
       titleRepair: {
         ...defaultConfiguration.titleRepair,
         enabled: true,
@@ -106,10 +110,10 @@ function SettingsSurfaceHarness({
   );
 
   return (
-    <SettingsServicesProvider services={{ ...baseSettingsServices, settingsTarget: isServer ? "server" : "desktop" }}>
+    <SettingsServicesProvider services={{ ...services, settingsTarget: isServer ? "server" : "desktop" }}>
       <SettingsEditor
         data={configuration}
-        defaultConfig={configuration}
+        defaultConfig={defaultConfig ?? configuration}
         defaultConfigReady
         profiles={["default"]}
         activeProfile="default"
@@ -318,20 +322,19 @@ test("server path fields keep autocomplete suggestions without browse buttons", 
   expect(screen.container.querySelector("datalist")).toBeNull();
 });
 
-test("paths section surfaces scan exclusions", async () => {
+test("scrape section surfaces scan exclusions", async () => {
   const screen = await render(
     <FormHarness
       values={{
-        paths: {
-          defaultScanExcludeDirs: ["E:/Output", "failed_22"],
-        },
+        ...defaultConfiguration,
+        paths: { ...defaultConfiguration.paths, defaultScanExcludeDirs: ["E:/Output", "failed_22"] },
       }}
     >
-      <PathsSection />
+      <ScrapeSection siteOptions={[]} />
     </FormHarness>,
   );
 
-  await expect.element(screen.getByText("排除目录")).toBeVisible();
+  await expect.element(screen.getByRole("group", { name: "扫描排除" })).toBeVisible();
   const pathInputs = Array.from(
     screen.container.querySelectorAll('input[aria-autocomplete="list"]'),
   ) as HTMLInputElement[];
@@ -344,7 +347,10 @@ test.each(["deepl", "baidu"] as const)("translation verification sends edited %s
   const testTranslation = vi.fn(async () => ({ status: "ok" as const, sample: "测试译文" }));
   const screen = await render(
     <FormHarness
-      values={{ ...defaultConfiguration, translate: { ...defaultConfiguration.translate, engine } }}
+      values={{
+        ...defaultConfiguration,
+        translate: { ...defaultConfiguration.translate, enableTranslation: true, engine },
+      }}
       services={createSettingsServices({ testTranslation })}
     >
       <TranslateTopLevelSection forceOpen />
@@ -370,74 +376,41 @@ test.each(["deepl", "baidu"] as const)("translation verification sends edited %s
 
 test("settings sections expose public labels and the library template notice", async () => {
   const network = await render(
-    <FormHarness
-      values={{
-        network: {
-          proxyType: "none",
-          proxy: "",
-          useProxy: false,
-          timeout: 30,
-          retryCount: 3,
-          javdbCookie: "",
-          javbusCookie: "",
-        },
-      }}
-    >
+    <FormHarness values={{ ...defaultConfiguration, network: { ...defaultConfiguration.network, proxyType: "none" } }}>
       <NetworkTopLevelSection forceOpen />
     </FormHarness>,
   );
   await expect.element(network.getByText("网络连接")).toBeVisible();
-  await expect.element(network.getByText("代理类型")).toBeVisible();
-  await expect.element(network.getByText("JavDB Cookie")).toBeVisible();
+  await expect.element(network.getByRole("group", { name: "代理" })).toBeVisible();
+  await expect.element(network.getByRole("textbox", { name: "代理地址" })).not.toBeInTheDocument();
+  await expect.element(network.getByRole("group", { name: "JavDB" })).toBeVisible();
 
   const translate = await render(
-    <FormHarness
-      values={{
-        translate: {
-          enableTranslation: false,
-          engine: "google",
-          targetLanguage: "zh-CN",
-        },
-      }}
-    >
+    <FormHarness values={defaultConfiguration}>
       <TranslateTopLevelSection forceOpen />
     </FormHarness>,
   );
   await expect.element(translate.getByText("翻译服务")).toBeVisible();
-  await expect.element(translate.getByText("翻译引擎")).toBeVisible();
+  await expect.element(translate.getByRole("switch", { name: "启用内容翻译" })).toBeVisible();
+  await expect.element(translate.getByRole("group", { name: "翻译引擎" })).not.toBeInTheDocument();
+  await translate.getByRole("switch", { name: "启用内容翻译" }).click();
+  await expect.element(translate.getByRole("group", { name: "翻译引擎" })).toBeVisible();
   await expect.element(translate.getByRole("button", { name: "验证元数据翻译" })).toBeVisible();
-
-  const paths = await render(
-    <FormHarness values={{ paths: { defaultScanExcludeDirs: [] } }}>
-      <PathsTopLevelSection forceOpen />
-    </FormHarness>,
-  );
-  await expect.element(paths.getByText("路径", { exact: true })).toBeVisible();
 
   const naming = await render(
     <FormHarness values={{ naming: { nfoTitleTemplate: "{title}" } }}>
-      <NamingSection />
+      <NamingTopLevelSection forceOpen />
     </FormHarness>,
   );
   // Templates and file naming are per library now, so the naming section points there instead.
-  await expect.element(naming.getByText("文件夹与文件名模板按库设置", { exact: false })).toBeVisible();
+  await expect.element(naming.getByText("文件夹与文件名的模板在「库配置」中按库设置", { exact: false })).toBeVisible();
   await expect.element(naming.getByText("附属文件命名")).not.toBeInTheDocument();
-
-  const advancedDownload = await render(
-    <FormHarness values={{ download: { downloadPoster: true, sceneImageConcurrency: 4 } }}>
-      <SettingsSectionModeProvider mode="advanced">
-        <AssetDownloadsSection />
-      </SettingsSectionModeProvider>
-    </FormHarness>,
-  );
-  await expect.element(advancedDownload.getByText("剧照下载并发")).toBeVisible();
-  await expect.element(advancedDownload.getByText("下载海报")).not.toBeInTheDocument();
 });
 
 test("NFO settings render the configured enum list only while NFO generation is enabled", async () => {
   const disabled = await render(
     <FormHarness values={{ download: { generateNfo: false, nfoIgnoreFields: ["director", "trailer"] } }}>
-      <NfoSection />
+      <DownloadSection />
     </FormHarness>,
   );
   await expect.element(disabled.getByText("NFO 忽略字段")).not.toBeInTheDocument();
@@ -451,7 +424,7 @@ test("NFO settings render the configured enum list only while NFO generation is 
         },
       }}
     >
-      <NfoSection />
+      <DownloadSection />
     </FormHarness>,
   );
 
@@ -460,78 +433,77 @@ test("NFO settings render the configured enum list only while NFO generation is 
   await expect.element(enabled.getByText("director（导演）")).toBeVisible();
   await expect.element(enabled.getByText("trailer（预告片）")).toBeVisible();
   await expect
-    .element(
-      enabled.getByText("选择不写入 NFO 的可选字段；标题、番号、演员等核心字段始终保留。空白表示写入全部可选字段。"),
-    )
+    .element(enabled.getByText("选择不写入 NFO 的可选字段；标题、番号、演员等核心字段始终保留。"))
     .toBeVisible();
 });
 
-test("poster badge controls follow download and badge visibility gates", async () => {
+test("poster badge controls follow the download and badge switches", async () => {
   const posterDisabled = await render(
     <FormHarness values={{ download: { downloadPoster: false, tagBadges: true } }}>
-      <AssetDownloadsSection />
+      <DownloadSection />
     </FormHarness>,
   );
-  await expect.element(posterDisabled.getByText("为封面添加标签角标")).not.toBeInTheDocument();
-  await expect.element(posterDisabled.getByText("角标类型", { exact: true })).not.toBeInTheDocument();
-  await expect.element(posterDisabled.getByText("角标位置", { exact: true })).not.toBeInTheDocument();
-  await expect.element(posterDisabled.getByText("覆盖角标图片", { exact: true })).not.toBeInTheDocument();
+  await expect.element(posterDisabled.getByRole("group", { name: "海报角标" })).not.toBeInTheDocument();
+  await posterDisabled.unmount();
 
   const badgeOff = await render(
     <FormHarness values={{ download: { downloadPoster: true, tagBadges: false } }}>
-      <AssetDownloadsSection />
+      <DownloadSection />
     </FormHarness>,
   );
-  await expect.element(badgeOff.getByText("为封面添加标签角标")).toBeVisible();
-  await expect.element(badgeOff.getByText("角标类型", { exact: true })).not.toBeInTheDocument();
-  await expect.element(badgeOff.getByText("角标位置", { exact: true })).not.toBeInTheDocument();
-  await expect.element(badgeOff.getByText("覆盖角标图片", { exact: true })).not.toBeInTheDocument();
-  await expect.element(badgeOff.getByText("角标预览", { exact: true })).not.toBeInTheDocument();
-
-  const badgeOn = await render(
-    <FormHarness
-      values={{
-        download: {
-          downloadPoster: true,
-          tagBadges: true,
-          tagBadgeTypes: ["subtitle", "leak"],
-          tagBadgePosition: "topRight",
-        },
-      }}
-    >
-      <AssetDownloadsSection />
-    </FormHarness>,
-  );
-  await expect.element(badgeOn.getByText("角标类型", { exact: true })).toBeVisible();
-  await expect.element(badgeOn.getByText("角标位置", { exact: true })).toBeVisible();
-  await expect.element(badgeOn.getByText("角标大小 (%)", { exact: true })).toBeVisible();
-  await expect.element(badgeOn.getByText("角标不透明度 (%)", { exact: true })).toBeVisible();
-  await expect.element(badgeOn.getByText("角标边距 (%)", { exact: true })).toBeVisible();
-  await expect.element(badgeOn.getByText("角标预览", { exact: true })).toBeVisible();
-  await expect.element(badgeOn.getByText("覆盖角标图片", { exact: true })).toBeVisible();
-  await expect.element(badgeOn.getByText("中字")).toBeVisible();
-  await expect.element(badgeOn.getByText("流出")).toBeVisible();
-  await badgeOn.unmount();
-
-  const advancedMode = await render(
-    <FormHarness values={{ download: { downloadPoster: true, tagBadges: true, sceneImageConcurrency: 4 } }}>
-      <SettingsSectionModeProvider mode="advanced">
-        <AssetDownloadsSection />
-      </SettingsSectionModeProvider>
-    </FormHarness>,
-  );
-  await expect.element(advancedMode.getByText("角标预览", { exact: true })).not.toBeInTheDocument();
-  await advancedMode.unmount();
+  await expect.element(badgeOff.getByRole("switch", { name: "海报角标" })).toBeVisible();
+  await expect.element(badgeOff.getByRole("group", { name: "中字角标位置" })).not.toBeInTheDocument();
+  await expect.element(badgeOff.getByAltText("角标预览")).not.toBeInTheDocument();
+  await badgeOff.unmount();
 
   const searchWithBadgesOff = await render(<SettingsSurfaceHarness tagBadges={false} />);
   await searchWithBadgesOff.getByPlaceholder("搜索设置").fill("角标位置");
-  await expect.element(searchWithBadgesOff.getByText("角标位置", { exact: true })).toBeVisible();
-  await expect.element(searchWithBadgesOff.getByText("角标预览", { exact: true })).not.toBeInTheDocument();
-  await searchWithBadgesOff.unmount();
+  await expect.element(searchWithBadgesOff.getByRole("group", { name: "中字角标位置" })).toBeVisible();
+  await expect.element(searchWithBadgesOff.getByAltText("角标预览")).not.toBeInTheDocument();
+  await searchWithBadgesOff.getByPlaceholder("搜索设置").fill("下载剧照");
+  await expect.element(searchWithBadgesOff.getByRole("group", { name: "剧照" })).toBeVisible();
+  await expect.element(searchWithBadgesOff.getByRole("group", { name: "海报角标" })).not.toBeInTheDocument();
+});
 
-  const searchOtherDownloadField = await render(<SettingsSurfaceHarness tagBadges />);
-  await searchOtherDownloadField.getByPlaceholder("搜索设置").fill("下载剧照");
-  await expect.element(searchOtherDownloadField.getByText("角标预览", { exact: true })).not.toBeInTheDocument();
+test("download choices and badge corners save each click, and a topic resets with one undo", async () => {
+  const saveConfig = vi.fn(async (_config?: unknown) => undefined);
+  const resetConfig = vi.fn(async (_path?: string) => undefined);
+  const screen = await render(
+    <>
+      <SettingsSurfaceHarness
+        defaultConfig={defaultConfiguration}
+        services={createSettingsServices({ saveConfig, resetConfig })}
+      />
+      <Toaster />
+    </>,
+  );
+  const saved = () =>
+    Object.fromEntries(
+      saveConfig.mock.calls
+        .flatMap(([config]) => Object.entries(flattenConfig(config as Record<string, unknown>)))
+        .filter(([, value]) => value !== undefined),
+    );
+
+  const trailer = screen.getByRole("group", { name: "预告片" });
+  await trailer.getByText("总是替换").click();
+  await expect.poll(saved).toEqual({ "download.keepTrailer": false });
+  await trailer.getByText("不下载").click();
+  await expect.poll(saved).toMatchObject({ "download.downloadTrailer": false });
+
+  const corner = screen.getByRole("group", { name: "中字角标位置" }).getByTitle("左下");
+  await corner.click();
+  await expect.poll(saved).toMatchObject({ "download.tagBadgeCorners.subtitle": "bottomLeft" });
+  await corner.click();
+  await expect.poll(saved).toMatchObject({ "download.tagBadgeCorners.subtitle": "off" });
+
+  saveConfig.mockClear();
+  await screen.getByRole("button", { name: "将 海报角标 恢复为默认值" }).click();
+  await expect
+    .poll(() => resetConfig.mock.calls.map(([path]) => path))
+    .toEqual(["download.tagBadges", "download.tagBadgeCorners.subtitle"]);
+  expect(saveConfig).not.toHaveBeenCalled();
+  await screen.getByRole("button", { name: "撤销" }).click();
+  await expect.poll(saved).toEqual({ "download.tagBadges": true, "download.tagBadgeCorners.subtitle": "off" });
 });
 
 test("brief model dialog configures a dedicated connection, verifies on demand, and saves without blocking", async () => {

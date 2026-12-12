@@ -1,8 +1,11 @@
 import {
   Button,
+  Checkbox,
+  cn,
   FormControl,
   FormField,
   FormItem,
+  FormLabel,
   Input,
   PasswordInput,
   Select,
@@ -13,20 +16,18 @@ import {
   ShortcutInput,
   Switch,
   Textarea,
-  useFormField,
 } from "@mdcz/ui";
 import { Loader2 } from "lucide-react";
-import { type ComponentProps, type ReactElement, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { ControllerRenderProps, FieldValues, RegisterOptions } from "react-hook-form";
 import { useFormContext } from "react-hook-form";
 import { toast } from "sonner";
 import { useT } from "../i18n";
-import { ResetToDefaultButton } from "../settings/ResetToDefaultButton";
-import { SettingRow } from "../settings/SettingRow";
-import { useOptionalSettingsSearch } from "../settings/SettingsSearchContext";
+import { SegmentedChoice } from "../settings/SegmentedChoice";
 import { shouldRenderFieldInSectionMode, useSettingsSectionMode } from "../settings/SettingsSectionModeContext";
 import { useSettingsServices } from "../settings/SettingsServices";
-import { type FieldKey, isFieldManagedBySettingsSearch } from "../settings/settingsRegistry";
+import { SettingHint } from "../settings/SettingTopic";
+import type { FieldKey } from "../settings/settingsRegistry";
 import { useAutoSaveField } from "../settings/useAutoSaveField";
 import {
   BufferedFieldControl,
@@ -34,138 +35,136 @@ import {
   parseBufferedOptionalNumberValue,
 } from "./BufferedFieldControls";
 import { ChipArrayField, type ChipArrayOption } from "./ChipArrayField";
-import { DurationField } from "./DurationField";
 import { PathArrayField } from "./PathArrayField";
 import { ServerPathField } from "./ServerPathField";
 
-// ── Centralized Base Field ──
-
 type CommitMode = "debounce" | "immediate";
-type ConfigFieldLayout = "horizontal" | "vertical";
 
-interface BaseFieldProps {
+/** Words around the control, so that fields on one line read as a sentence, or a short name above it. */
+interface TopicText {
+  before?: ReactNode;
+  after?: ReactNode;
+  /** A short name above the control, as in `SettingValues`. */
+  caption?: string;
+}
+
+interface FieldProps extends TopicText {
   name: FieldKey;
-  /** Overrides the dictionary description for text that depends on other form values. */
-  description?: string;
+  /** Overrides the dictionary description for text that depends on other form values; null shows none. */
+  description?: string | null;
+  /** Classes for the control; it fills the width it is given unless these say otherwise. */
+  className?: string;
+}
+
+interface BaseFieldProps extends Omit<FieldProps, "className"> {
   labelAddon?: ReactNode;
-  children: (field: ControllerRenderProps<FieldValues, string>) => React.ReactNode;
-  layout?: ConfigFieldLayout;
-  /**
-   * When the user edits this field, should the save fire after a debounce
-   * (free-text) or immediately (discrete controls like Switch/Select/pickers)?
-   * Defaults to "immediate".
-   */
+  children: (field: ControllerRenderProps<FieldValues, string>) => ReactNode;
+  /** Free text saves after a pause; discrete controls such as switches and pickers save at once. */
   commitMode?: CommitMode;
   rules?: RegisterOptions;
 }
 
-/**
- * BaseField wires each form field to auto-save and renders it as a `SettingRow`.
- */
-export function BaseField({
-  name,
-  description,
-  labelAddon,
-  children,
-  layout,
-  commitMode = "immediate",
-  rules,
-}: BaseFieldProps) {
-  const sectionMode = useSettingsSectionMode();
+const BOX_CLASS = "h-8 w-full bg-background/50 text-sm transition-all focus:bg-background";
 
-  if (!shouldRenderFieldInSectionMode(name, sectionMode)) {
-    return null;
-  }
+/** Wires a form field to auto-save and lays it out in a `SettingTopic`, which names it. */
+export function BaseField({ name, labelAddon, children, before, after, ...item }: BaseFieldProps) {
+  const sectionMode = useSettingsSectionMode();
+  if (!shouldRenderFieldInSectionMode(name, sectionMode)) return null;
 
   return (
-    <ConnectedBaseField
-      name={name}
-      description={description}
-      labelAddon={labelAddon}
-      layout={layout}
-      commitMode={commitMode}
-      rules={rules}
-    >
-      {children}
-    </ConnectedBaseField>
+    <FieldItem name={name} {...item}>
+      {(field) => (
+        <>
+          <FieldLabel name={name} className="sr-only" />
+          {before}
+          {children(field)}
+          {after}
+          {labelAddon}
+        </>
+      )}
+    </FieldItem>
   );
 }
 
-function ConnectedBaseField({ name, description, labelAddon, children, layout, commitMode, rules }: BaseFieldProps) {
+function FieldLabel({ name, className }: { name: FieldKey; className?: string }) {
   const t = useT();
-  const text = t.settingsFields.fields[name];
-  const label = text.label;
+  return <FormLabel className={className}>{t.settingsFields.fields[name].label}</FormLabel>;
+}
+
+function FieldItem({
+  name,
+  description,
+  children,
+  commitMode = "immediate",
+  rules,
+  caption,
+  hintClassName,
+}: Omit<BaseFieldProps, "labelAddon" | "before" | "after"> & { hintClassName?: string }) {
+  const t = useT();
   const form = useFormContext();
-  const { resetToDefault } = useAutoSaveField(name, { mode: commitMode });
-  const search = useOptionalSettingsSearch();
-  const visible =
-    search && isFieldManagedBySettingsSearch(name) ? !search.hasActiveFilters || search.isFieldVisible(name) : true;
-  const highlighted = search ? search.isFieldHighlighted(name) : false;
-  const modified = search ? search.isFieldModified(name) : false;
-  const isVerticalLayout = layout === "vertical";
-  const controlClassName = isVerticalLayout
-    ? "flex w-full justify-end [&>div]:w-full [&_input]:w-full [&_textarea]:w-full [&_[data-slot=select-trigger]]:w-full"
-    : undefined;
+  useAutoSaveField(name, { mode: commitMode });
+  const hint = description === undefined ? t.settingsFields.fields[name].description : description;
 
   return (
     <FormField
       control={form.control}
       name={name}
       rules={rules}
-      render={({ field, fieldState }): ReactElement => {
-        if (!visible) {
-          return <FormItem className="hidden" aria-hidden="true" />;
-        }
-
-        const rowError =
-          fieldState.error && typeof fieldState.error.message === "string" ? fieldState.error.message : null;
-
-        return (
-          <FormItem className="block space-y-0">
-            <FormSettingRow
-              fieldName={name}
-              label={label}
-              description={description ?? text.description}
-              labelAddon={labelAddon}
-              error={rowError}
-              headerAction={modified ? <ResetToDefaultButton label={label} onClick={resetToDefault} /> : null}
-              control={children(field)}
-              controlClassName={controlClassName}
-              layout={layout}
-              highlighted={highlighted}
-            />
-          </FormItem>
-        );
-      }}
+      render={({ field, fieldState }) => (
+        <FormItem data-field-name={name} data-captions={caption ? "" : undefined} className="block min-w-0 space-y-1">
+          {caption && (
+            <p aria-hidden="true" className="text-xs text-muted-foreground">
+              {caption}
+            </p>
+          )}
+          <div className="flex min-h-8 flex-wrap items-center gap-2.5 text-sm">{children(field)}</div>
+          {(hint || fieldState.error?.message) && (
+            <div className={hintClassName}>
+              {hint && <SettingHint>{hint}</SettingHint>}
+              {fieldState.error?.message && <p className="text-xs text-destructive">{fieldState.error.message}</p>}
+            </div>
+          )}
+        </FormItem>
+      )}
     />
   );
 }
 
-// The form item id only exists inside FormItem; FormControl assigns it to the control the label names.
-function FormSettingRow(props: Omit<ComponentProps<typeof SettingRow>, "htmlFor">) {
-  const { formItemId } = useFormField();
-  return <SettingRow {...props} htmlFor={formItemId} />;
-}
-
 // ── Boolean ──
 
-export function BoolField({
-  name,
-  description,
-  disabled,
-}: {
-  name: FieldKey;
-  description?: string;
-  disabled?: boolean;
-}) {
+/** Turns its topic on or off. */
+export function BoolField({ name, description }: { name: FieldKey; description?: string }) {
   return (
-    <BaseField name={name} description={description} commitMode="immediate">
+    <BaseField name={name} description={description}>
       {(field) => (
         <FormControl>
-          <Switch checked={Boolean(field.value)} onCheckedChange={field.onChange} disabled={disabled} />
+          <Switch checked={Boolean(field.value)} onCheckedChange={field.onChange} />
         </FormControl>
       )}
     </BaseField>
+  );
+}
+
+/** An option of a topic, ticked next to its own label. */
+export function CheckboxField({ name, onEnable }: { name: FieldKey; onEnable?: () => void }) {
+  return (
+    <FieldItem name={name} hintClassName="pl-7">
+      {(field) => (
+        <>
+          <FormControl>
+            <Checkbox
+              className="rounded-[0.3rem] border-foreground/30"
+              checked={Boolean(field.value)}
+              onCheckedChange={(checked) => {
+                field.onChange(checked === true);
+                if (checked === true) onEnable?.();
+              }}
+            />
+          </FormControl>
+          <FieldLabel name={name} className="cursor-pointer font-normal" />
+        </>
+      )}
+    </FieldItem>
   );
 }
 
@@ -176,14 +175,11 @@ export function TextField({
   description,
   labelAddon,
   placeholder,
-}: {
-  name: FieldKey;
-  description?: string;
-  labelAddon?: ReactNode;
-  placeholder?: string;
-}) {
+  className,
+  ...topicText
+}: FieldProps & { labelAddon?: ReactNode; placeholder?: string }) {
   return (
-    <BaseField name={name} description={description} labelAddon={labelAddon} commitMode="debounce">
+    <BaseField name={name} description={description} labelAddon={labelAddon} commitMode="debounce" {...topicText}>
       {(field) => (
         <BufferedFieldControl field={field}>
           {(control) => (
@@ -197,7 +193,7 @@ export function TextField({
                 onChange={(event) => control.handleChangeValue(event.target.value)}
                 onBlur={control.handleBlur}
                 onKeyDown={control.handleCommitKey}
-                className="h-8 w-[320px] text-sm bg-background/50 focus:bg-background transition-all"
+                className={cn(BOX_CLASS, className)}
               />
             </FormControl>
           )}
@@ -207,49 +203,46 @@ export function TextField({
   );
 }
 
-export function SecretField({ name, description }: { name: FieldKey; description?: string }) {
+export function SecretField({ name, description, className, ...topicText }: FieldProps) {
   const t = useT();
   return (
-    <BaseField name={name} description={description} commitMode="debounce">
+    <BaseField name={name} description={description} commitMode="debounce" {...topicText}>
       {(field) => (
         <BufferedFieldControl field={field}>
           {(control) => (
-            <FormControl>
-              <PasswordInput
-                visibilityLabels={{ show: t.common.showPassword, hide: t.common.hidePassword }}
-                name={control.name}
-                ref={control.ref}
-                value={control.value}
-                autoComplete="off"
-                onFocus={control.handleFocus}
-                onChange={(event) => control.handleChangeValue(event.target.value)}
-                onBlur={control.handleBlur}
-                onKeyDown={control.handleCommitKey}
-                className="h-8 w-[320px] text-sm bg-background/50 focus:bg-background transition-all"
-              />
-            </FormControl>
+            <div className={cn("w-full", className)}>
+              <FormControl>
+                <PasswordInput
+                  visibilityLabels={{ show: t.common.showPassword, hide: t.common.hidePassword }}
+                  name={control.name}
+                  ref={control.ref}
+                  value={control.value}
+                  autoComplete="off"
+                  onFocus={control.handleFocus}
+                  onChange={(event) => control.handleChangeValue(event.target.value)}
+                  onBlur={control.handleBlur}
+                  onKeyDown={control.handleCommitKey}
+                  className={BOX_CLASS}
+                />
+              </FormControl>
+            </div>
           )}
         </BufferedFieldControl>
       )}
     </BaseField>
   );
 }
-
-// ── URL ──
 
 export function UrlField({
   name,
   description,
   placeholder = "https://...",
   labelAddon,
-}: {
-  name: FieldKey;
-  description?: string;
-  placeholder?: string;
-  labelAddon?: ReactNode;
-}) {
+  className,
+  ...topicText
+}: FieldProps & { placeholder?: string; labelAddon?: ReactNode }) {
   return (
-    <BaseField name={name} description={description} labelAddon={labelAddon} commitMode="debounce">
+    <BaseField name={name} description={description} labelAddon={labelAddon} commitMode="debounce" {...topicText}>
       {(field) => (
         <BufferedFieldControl field={field}>
           {(control) => (
@@ -264,7 +257,7 @@ export function UrlField({
                 onChange={(event) => control.handleChangeValue(event.target.value)}
                 onBlur={control.handleBlur}
                 onKeyDown={control.handleCommitKey}
-                className="h-8 w-[320px] text-sm bg-background/50 focus:bg-background transition-all"
+                className={cn(BOX_CLASS, className)}
               />
             </FormControl>
           )}
@@ -276,6 +269,7 @@ export function UrlField({
 
 // ── Number ──
 
+/** A captioned box fills its column; without a caption it is a small box inside a sentence. */
 export function NumberField({
   name,
   description,
@@ -283,100 +277,122 @@ export function NumberField({
   max,
   step,
   optional,
-}: {
-  name: FieldKey;
-  description?: string;
+  unit,
+  ...topicText
+}: Omit<FieldProps, "className"> & {
   min?: number;
   max?: number;
   step?: number;
   optional?: boolean;
+  /** Shown inside the box, at its end. */
+  unit?: string;
 }) {
   return (
-    <BaseField name={name} description={description} commitMode="debounce">
+    <BaseField name={name} description={description} commitMode="debounce" {...topicText}>
       {(field) => (
         <BufferedFieldControl
           field={field}
           parse={optional ? parseBufferedOptionalNumberValue : parseBufferedNumberValue}
         >
-          {(control) => (
-            <FormControl>
-              <Input
-                type="number"
-                name={control.name}
-                ref={control.ref}
-                value={control.value}
-                min={min}
-                max={max}
-                step={step ?? 1}
-                onFocus={control.handleFocus}
-                onChange={(event) => control.handleChangeValue(event.target.value)}
-                onBlur={control.handleBlur}
-                onKeyDown={control.handleCommitKey}
-                className="h-8 w-24 appearance-none bg-background/50 text-right text-sm transition-all focus:bg-background"
-              />
-            </FormControl>
-          )}
+          {(control) => {
+            const input = (
+              <FormControl>
+                <Input
+                  type="number"
+                  name={control.name}
+                  ref={control.ref}
+                  value={control.value}
+                  min={min}
+                  max={max}
+                  step={step ?? 1}
+                  onFocus={control.handleFocus}
+                  onChange={(event) => control.handleChangeValue(event.target.value)}
+                  onBlur={control.handleBlur}
+                  onKeyDown={control.handleCommitKey}
+                  className={cn(
+                    BOX_CLASS,
+                    "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none",
+                    !topicText.caption && "w-16 px-2 text-center",
+                    unit && "pr-12",
+                  )}
+                />
+              </FormControl>
+            );
+            if (!unit) return input;
+            return (
+              <div className={cn("relative", topicText.caption && "w-full")}>
+                {input}
+                <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
+                  {unit}
+                </span>
+              </div>
+            );
+          }}
         </BufferedFieldControl>
       )}
     </BaseField>
   );
 }
 
-// ── Enum (Select) ──
+// ── Choices ──
 
 export type EnumOption = string | { value: string; label: string };
 
+/** A list to pick one from; `SegmentedField` suits a few short choices better. */
 export function EnumField({
   name,
   description,
   options,
-}: {
-  name: FieldKey;
-  description?: string;
-  options: EnumOption[];
-}) {
+  className,
+  ...topicText
+}: FieldProps & { options: EnumOption[] }) {
   const t = useT();
   return (
-    <BaseField name={name} description={description} commitMode="immediate">
+    <BaseField name={name} description={description} {...topicText}>
       {(field) => (
-        <FormControl>
-          <Select value={(field.value as string) ?? ""} onValueChange={field.onChange}>
-            <SelectTrigger className="h-8 w-[320px] text-sm bg-background/50 focus:bg-background transition-all">
+        <Select value={(field.value as string) ?? ""} onValueChange={field.onChange}>
+          <FormControl>
+            <SelectTrigger className={cn(BOX_CLASS, "data-[size=default]:h-8", className)}>
               <SelectValue placeholder={t.configForm.selectOption} />
             </SelectTrigger>
-            <SelectContent>
-              {options.map((option) => {
-                const value = typeof option === "string" ? option : option.value;
-                const display = typeof option === "string" ? option : option.label;
-                return (
-                  <SelectItem key={value} value={value}>
-                    {display}
-                  </SelectItem>
-                );
-              })}
-            </SelectContent>
-          </Select>
-        </FormControl>
+          </FormControl>
+          <SelectContent>
+            {options.map((option) => {
+              const value = typeof option === "string" ? option : option.value;
+              const display = typeof option === "string" ? option : option.label;
+              return (
+                <SelectItem key={value} value={value}>
+                  {display}
+                </SelectItem>
+              );
+            })}
+          </SelectContent>
+        </Select>
       )}
     </BaseField>
   );
 }
 
-// ── Cookie with validation ──
+export function SegmentedField({
+  name,
+  description,
+  options,
+  ...topicText
+}: Omit<FieldProps, "className"> & { options: ReadonlyArray<{ value: string; label: string }> }) {
+  return (
+    <BaseField name={name} description={description} {...topicText}>
+      {(field) => <SegmentedChoice value={String(field.value ?? "")} options={options} onChange={field.onChange} />}
+    </BaseField>
+  );
+}
 
-const COOKIE_VALIDATE_FIELDS = new Set(["network.javdbCookie", "network.javbusCookie", "network.fantiaCookie"]);
+// ── Cookie ──
 
 function CookieValidateButton({ fieldKey }: { fieldKey: FieldKey }) {
   const t = useT();
   const services = useSettingsServices();
   const [checking, setChecking] = useState(false);
-  const siteName = fieldKey.includes("javdb")
-    ? "JavDB"
-    : fieldKey.includes("javbus")
-      ? "JavBus"
-      : fieldKey.includes("fantia")
-        ? "Fantia"
-        : "Unknown";
+  const siteName = fieldKey.includes("javdb") ? "JavDB" : fieldKey.includes("javbus") ? "JavBus" : "Fantia";
 
   const handleCheck = async () => {
     const id = `cookie-check-${siteName}`;
@@ -406,7 +422,7 @@ function CookieValidateButton({ fieldKey }: { fieldKey: FieldKey }) {
     <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={handleCheck} disabled={checking}>
       {checking ? (
         <>
-          <Loader2 className="h-3 w-3 mr-1 animate-spin" /> {t.configForm.verifying}
+          <Loader2 className="mr-1 h-3 w-3 animate-spin" /> {t.configForm.verifying}
         </>
       ) : (
         t.configForm.verifyCookie
@@ -415,18 +431,14 @@ function CookieValidateButton({ fieldKey }: { fieldKey: FieldKey }) {
   );
 }
 
-export function CookieFieldWrapper({ name, description }: { name: FieldKey; description?: string }) {
+/** A site's cookie, pasted whole, with a check against the site under it. */
+export function CookieFieldWrapper({ name, description, ...topicText }: Omit<FieldProps, "className">) {
   return (
-    <BaseField name={name} description={description} layout="vertical" commitMode="debounce">
+    <BaseField name={name} description={description} commitMode="debounce" {...topicText}>
       {(field) => (
         <BufferedFieldControl field={field} commitOnEnter={false}>
           {(control) => (
-            <div className="flex flex-col gap-2">
-              {COOKIE_VALIDATE_FIELDS.has(name) && (
-                <div className="mb-1 flex justify-end">
-                  <CookieValidateButton fieldKey={name} />
-                </div>
-              )}
+            <div className="w-full space-y-2">
               <FormControl>
                 <Textarea
                   autoSize={false}
@@ -436,9 +448,10 @@ export function CookieFieldWrapper({ name, description }: { name: FieldKey; desc
                   onFocus={control.handleFocus}
                   onChange={(event) => control.handleChangeValue(event.target.value)}
                   onBlur={control.handleBlur}
-                  className="min-h-[80px] resize-none border-input/50 bg-background/50 font-mono text-xs transition-all focus:bg-background"
+                  className="min-h-20 w-full resize-none border-input/50 bg-background/50 font-mono text-xs transition-all focus:bg-background"
                 />
               </FormControl>
+              <CookieValidateButton fieldKey={name} />
             </div>
           )}
         </BufferedFieldControl>
@@ -449,9 +462,9 @@ export function CookieFieldWrapper({ name, description }: { name: FieldKey; desc
 
 // ── Prompt (multi-line) ──
 
-export function PromptFieldWrapper({ name, description }: { name: FieldKey; description?: string }) {
+export function PromptFieldWrapper({ name, description, ...topicText }: Omit<FieldProps, "className">) {
   return (
-    <BaseField name={name} description={description} layout="vertical" commitMode="debounce">
+    <BaseField name={name} description={description} commitMode="debounce" {...topicText}>
       {(field) => (
         <BufferedFieldControl field={field} commitOnEnter={false}>
           {(control) => (
@@ -463,7 +476,7 @@ export function PromptFieldWrapper({ name, description }: { name: FieldKey; desc
                 onFocus={control.handleFocus}
                 onChange={(event) => control.handleChangeValue(event.target.value)}
                 onBlur={control.handleBlur}
-                className="min-h-[120px] border-input/50 bg-background/50 text-sm transition-all focus:bg-background"
+                className="min-h-30 w-full border-input/50 bg-background/50 text-sm transition-all focus:bg-background"
               />
             </FormControl>
           )}
@@ -479,40 +492,23 @@ export function PathFieldWrapper({
   name,
   description,
   isDirectory,
-  disabled,
-  rules,
-}: {
-  name: FieldKey;
-  description?: string;
-  isDirectory?: boolean;
-  disabled?: boolean;
-  rules?: RegisterOptions;
-}) {
+  ...topicText
+}: Omit<FieldProps, "className"> & { isDirectory?: boolean }) {
   return (
-    <BaseField name={name} description={description} commitMode="immediate" rules={rules}>
+    <BaseField name={name} description={description} {...topicText}>
       {(field) => (
-        <fieldset disabled={disabled} className="w-[450px] disabled:opacity-50">
+        <div className="w-full">
           <ServerPathField field={field} isDirectory={isDirectory} />
-        </fieldset>
+        </div>
       )}
     </BaseField>
   );
 }
 
-export function PathArrayFieldWrapper({ name, description }: { name: FieldKey; description?: string }) {
+export function PathArrayFieldWrapper({ name, description, ...topicText }: Omit<FieldProps, "className">) {
   return (
-    <BaseField name={name} description={description} layout="vertical" commitMode="immediate">
+    <BaseField name={name} description={description} {...topicText}>
       {(field) => <PathArrayField field={field} />}
-    </BaseField>
-  );
-}
-
-// ── Duration ──
-
-export function DurationFieldWrapper({ name, description }: { name: FieldKey; description?: string }) {
-  return (
-    <BaseField name={name} description={description} commitMode="debounce">
-      {(field) => <DurationField field={field} />}
     </BaseField>
   );
 }
@@ -524,23 +520,22 @@ export function ChipArrayFieldWrapper({
   description,
   options,
   showBulkActions,
-}: {
-  name: FieldKey;
-  description?: string;
-  options?: ChipArrayOption[];
-  showBulkActions?: boolean;
-}) {
+  className,
+  ...topicText
+}: FieldProps & { options?: ChipArrayOption[]; showBulkActions?: boolean }) {
   return (
-    <BaseField name={name} description={description} layout="vertical" commitMode="immediate">
+    <BaseField name={name} description={description} {...topicText}>
       {(field) => (
-        <FormControl>
-          <ChipArrayField
-            values={Array.isArray(field.value) ? field.value : []}
-            onChange={field.onChange}
-            options={options}
-            showBulkActions={showBulkActions}
-          />
-        </FormControl>
+        <div className={cn("w-full", className)}>
+          <FormControl>
+            <ChipArrayField
+              values={Array.isArray(field.value) ? field.value : []}
+              onChange={field.onChange}
+              options={options}
+              showBulkActions={showBulkActions}
+            />
+          </FormControl>
+        </div>
       )}
     </BaseField>
   );
@@ -548,16 +543,16 @@ export function ChipArrayFieldWrapper({
 
 // ── Shortcut ──
 
-export function ShortcutField({ name, description }: { name: FieldKey; description?: string }) {
+export function ShortcutField({ name, description, ...topicText }: Omit<FieldProps, "className">) {
   const t = useT();
   return (
-    <BaseField name={name} description={description} commitMode="immediate">
+    <BaseField name={name} description={description} {...topicText}>
       {(field) => (
         <FormControl>
           <ShortcutInput
             value={field.value as string}
             onChange={field.onChange}
-            className="w-[320px] justify-end"
+            className="w-full"
             labels={{
               recording: t.common.shortcutRecording,
               unset: t.common.shortcutUnset,

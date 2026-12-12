@@ -1,12 +1,14 @@
 import { toErrorMessage } from "@mdcz/shared/error";
 import type { LibraryEditJobDto, LibraryEditStartInput } from "@mdcz/shared/libraryEdit";
 import type { LibraryEntryDto } from "@mdcz/shared/serverDtos";
-import { startHealthFix } from "@mdcz/views/adapters";
+import type { MaintenancePresetId } from "@mdcz/shared/types";
+import { startLibraryMaintenance } from "@mdcz/views/adapters";
 import { useT } from "@mdcz/views/i18n";
-import type { LibraryAvailabilityFilter } from "@mdcz/views/library";
+import type { LibraryAvailabilityFilter, LibraryBrowseSearch } from "@mdcz/views/library";
 import {
   chunkLibraryEntryIds,
   createLibraryBrowseControls,
+  HEALTH_FIX_PRESETS,
   LibraryDeleteDialog,
   LibraryEditDialog,
   LibraryIndexView,
@@ -19,7 +21,7 @@ import {
 import { selectMaintenanceExecutionStatus, useMaintenanceStore } from "@mdcz/views/state/maintenanceStore";
 import { selectIsScraping, useScrapeStore } from "@mdcz/views/state/scrapeStore";
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useElementScrollRestoration, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -34,6 +36,7 @@ export function LibraryPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const search = Route.useSearch();
+  const restoredScroll = useElementScrollRestoration({ id: "library" });
   const scope = toLibraryListScope(search);
   const { libraryId, actor, studio, tag } = scope;
   const libraryView = useLibraryView();
@@ -41,9 +44,17 @@ export function LibraryPage() {
   const { sortBy, sortOrder } = librarySort;
   const maintenanceStatus = useMaintenanceStore(selectMaintenanceExecutionStatus);
   const isScraping = useScrapeStore(selectIsScraping);
+  const taskConflict = isScraping
+    ? t.workbench.taskConflict.scrape
+    : maintenanceStatus !== "idle"
+      ? t.workbench.taskConflict.maintenance
+      : undefined;
   const ports = useMemo(() => createWebWorkbenchPorts(), []);
-  const [query, setQuery] = useState("");
-  const [availabilityFilter, setAvailabilityFilter] = useState<LibraryAvailabilityFilter>("all");
+  const query = search.q ?? "";
+  const availabilityFilter: LibraryAvailabilityFilter = search.available ?? "all";
+  // Typing and filtering refine the view in place; only moving to another view adds a history entry.
+  const refineSearch = (next: Pick<LibraryBrowseSearch, "q" | "available">) =>
+    void navigate({ to: "/library", search: { ...search, ...next }, replace: true });
   const [deleteTargets, setDeleteTargets] = useState<LibraryEntryDto[]>([]);
   const [editOpen, setEditOpen] = useState(false);
   const [editTargets, setEditTargets] = useState<LibraryEntryDto[]>([]);
@@ -99,6 +110,10 @@ export function LibraryPage() {
       setEditLoading(false);
     }
   };
+  const previewMaintenance = async (presetId: MaintenancePresetId, entries: LibraryEntryDto[]) => {
+    await startLibraryMaintenance({ presetId, libraryId: search.libraryId, entries, port: ports.maintenance });
+    void navigate({ to: "/workbench", search: { intent: "maintenance" } });
+  };
   const editM = useMutation({
     mutationFn: (input: LibraryEditStartInput) => api.library.edit.start(input),
     onMutate: () => setEditError(null),
@@ -152,15 +167,19 @@ export function LibraryPage() {
     <>
       <LibraryIndexView
         availabilityFilter={availabilityFilter}
+        restoredScrollTop={restoredScroll?.scrollY}
         browse={createLibraryBrowseControls({
           search,
           libraries: librariesQ.data?.libraries ?? [],
           summary: summaryQ.data,
-          update: (next) => void navigate({ to: "/library", search: next }),
+          update: (next) =>
+            void navigate({ to: "/library", search: { ...next, q: search.q, available: search.available } }),
           ...libraryView,
           ...librarySort,
-          fixBlockedReason: isScraping ? t.workbench.taskConflict.scrape : undefined,
+          fixBlockedReason: taskConflict,
           onFix: async (issue) => {
+            const presetId = HEALTH_FIX_PRESETS[issue];
+            if (!presetId) throw new Error(`No repair for ${issue}`);
             const matches: LibraryEntryDto[] = [];
             let cursor: string | undefined;
             do {
@@ -168,13 +187,7 @@ export function LibraryPage() {
               matches.push(...page.entries);
               cursor = page.nextCursor ?? undefined;
             } while (cursor);
-            await startHealthFix({
-              issue,
-              libraryId: search.libraryId,
-              entries: matches,
-              port: ports.maintenance,
-            });
-            void navigate({ to: "/workbench", search: { intent: "maintenance" } });
+            await previewMaintenance(presetId, matches);
           },
           onIgnore: async (health) => {
             await api.library.ignoreHealth({ libraryId, actor, studio, tag, query, health });
@@ -193,7 +206,7 @@ export function LibraryPage() {
         isLoading={libraryQ.isLoading}
         isLoadingMore={libraryQ.isFetchingNextPage}
         linkComponent={LibraryEntryLink}
-        onAvailabilityFilterChange={setAvailabilityFilter}
+        onAvailabilityFilterChange={(value) => refineSearch({ available: value === "all" ? undefined : value })}
         onDeleteEntries={setDeleteTargets}
         onEditEntries={(entries) => void openEdit(entries)}
         onEditAll={() => openEdit()}
@@ -205,11 +218,13 @@ export function LibraryPage() {
           await api.library.relink(input);
           await queryClient.invalidateQueries({ queryKey: queryKeys.library.all });
         }}
+        onRefreshFromSites={(entries) => previewMaintenance("refresh_metadata", entries)}
+        refreshBlockedReason={taskConflict}
         onLoadMore={() => {
           void libraryQ.fetchNextPage();
         }}
         onOpenFolder={openFolder}
-        onQueryChange={setQuery}
+        onQueryChange={(value) => refineSearch({ q: value || undefined })}
         onRefresh={async () => {
           freshAvailability.current = true;
           try {
@@ -236,15 +251,7 @@ export function LibraryPage() {
           (configQ.error ? toErrorMessage(configQ.error) : null) ||
           (editStatusQ.error ? toErrorMessage(editStatusQ.error) : null)
         }
-        blockedReason={
-          isScraping
-            ? t.workbench.taskConflict.scrape
-            : maintenanceStatus !== "idle"
-              ? t.workbench.taskConflict.maintenance
-              : configQ.error
-                ? toErrorMessage(configQ.error)
-                : undefined
-        }
+        blockedReason={taskConflict ?? (configQ.error ? toErrorMessage(configQ.error) : undefined)}
         job={editStatusQ.data?.status === "running" || showEditJob ? (editStatusQ.data ?? null) : null}
         onSubmit={(input) => editM.mutate(input)}
         onNewEdit={() => {

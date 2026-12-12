@@ -3,7 +3,7 @@ import type { NetworkCookieCheckStatus } from "@mdcz/shared/serverDtos";
 export const configForm = {
   cookieCheckStatus: {
     not_configured: () => "Cookie is not configured",
-    ready_without_cookie: (site: string) => `${site} movie pages are accessible anonymously; no cookie required`,
+    ready_without_cookie: (site: string) => `${site} movie pages open without a cookie`,
     ready_with_cookie: (site: string) => `${site} cookie is valid`,
     invalid_or_expired: (site: string) => `${site} cookie is invalid or expired`,
     verification_required: (site: string) =>
@@ -27,8 +27,7 @@ export const configForm = {
     searchPlaceholder: "Search fields…",
     selectedCount: (selected: number, total: number) => `${selected}/${total} selected`,
     noMatches: "No matching fields",
-    inputPlaceholder: "Type text and press Enter or comma to add…",
-    empty: "No entries yet",
+    inputPlaceholder: "Enter…",
   },
   orderedSite: {
     enabledCount: (enabled: number, total: number) => `Enabled ${enabled}/${total}`,
@@ -40,5 +39,4 @@ export const configForm = {
     remove: "Remove directory",
     add: "Add directory",
   },
-  secondsUnit: "s",
 };

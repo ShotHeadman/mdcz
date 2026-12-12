@@ -28,7 +28,7 @@ const DRAG_STYLE = { WebkitAppRegion: "drag" } as CSSProperties;
 export function DesktopTitleBar() {
   return (
     <header
-      className="flex h-9 shrink-0 select-none items-center bg-background"
+      className="flex h-(--titlebar-height) shrink-0 select-none items-center bg-background"
       style={{ ...DRAG_STYLE, paddingLeft: "max(12px, env(titlebar-area-x, 0px))" }}
     >
       <div className="flex-1" />

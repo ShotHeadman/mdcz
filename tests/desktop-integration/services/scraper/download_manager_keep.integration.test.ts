@@ -175,7 +175,7 @@ const mockResolutionAwarePrimaryValidation = () =>
 
 const mockPrimaryProbe = (
   networkClient: FakeNetworkClient,
-  options: { includeDimensions: boolean; withoutDimensions?: string[] },
+  options: { includeDimensions: boolean; withoutDimensions?: string[]; withBody?: boolean },
 ) => {
   networkClient.probe.mockImplementation(async (url: string): Promise<RuntimeProbeResult> => {
     const variant = url.includes("-tiny.") ? "tiny" : url.includes("-low.") ? "low" : "high";
@@ -199,6 +199,7 @@ const mockPrimaryProbe = (
       contentLength: variant === "high" ? 20_000 : variant === "low" ? 10_000 : 1_000,
       resolvedUrl: url,
       ...(dims ? { width: size[0], height: size[1] } : {}),
+      ...(dims && options.withBody ? { body: Buffer.from(`downloaded:${url}`) } : {}),
     };
   });
 };
@@ -220,13 +221,6 @@ const expectSceneImages = async (
     }),
   );
 };
-
-const downloadPrimary = (
-  manager: DownloadManager,
-  root: string,
-  data: Partial<CrawlerData>,
-  alternatives: { thumb_url?: string[]; poster_url?: string[] } = {},
-) => download(manager, root, createCrawlerData(data), primaryOnly(), alternatives);
 
 const expectPrimary = async (
   root: string,
@@ -889,6 +883,11 @@ describe("DownloadManager keep flags", () => {
         },
         expectedThumb: "https://cdn.example.com/thumb-high.jpg",
         expectedPoster: "https://cdn.example.com/poster-high.jpg",
+        // The scraped images failed, so the saved ones are reported as their sources.
+        fallbackSources: [
+          ["thumb", "https://cdn.example.com/thumb-high.jpg"],
+          ["poster", "https://cdn.example.com/poster-high.jpg"],
+        ],
         expectedDownloadCalls: ["https://cdn.example.com/thumb-high.jpg", "https://cdn.example.com/poster-high.jpg"],
         rejectedDownloads: ["https://example.com/thumb-missing.jpg", "https://example.com/poster-missing.jpg"],
       },
@@ -943,14 +942,50 @@ describe("DownloadManager keep flags", () => {
         ],
         rejectedDownloads: ["https://cdn.example.com/thumb-tiny.jpg", "https://cdn.example.com/poster-tiny.jpg"],
       },
+      {
+        setup: (networkClient: FakeNetworkClient) => {
+          mockPrimaryProbe(networkClient, { includeDimensions: true, withBody: true });
+          mockResolutionAwarePrimaryValidation();
+        },
+        data: {
+          thumb_url: "https://example.com/thumb-low.jpg",
+          poster_url: "https://example.com/poster-low.jpg",
+        },
+        alternatives: {
+          thumb_url: ["https://cdn.example.com/thumb-high.jpg"],
+          poster_url: ["https://cdn.example.com/poster-high.jpg"],
+        },
+        expectedThumb: "https://cdn.example.com/thumb-high.jpg",
+        expectedPoster: "https://cdn.example.com/poster-high.jpg",
+        expectedProbeCalls: 4,
+        expectedDownloadCalls: [] as string[],
+        rejectedDownloads: [
+          "https://example.com/thumb-low.jpg",
+          "https://cdn.example.com/thumb-high.jpg",
+          "https://example.com/poster-low.jpg",
+          "https://cdn.example.com/poster-high.jpg",
+        ],
+      },
     ];
 
     for (const testCase of cases) {
       vi.restoreAllMocks();
       const { root, manager, networkClient } = await createSubject();
       testCase.setup(networkClient);
-      const assets = await downloadPrimary(manager, root, testCase.data, testCase.alternatives);
+      const onFallbackImageSource = vi.fn();
+      const assets = await download(
+        manager,
+        root,
+        createCrawlerData(testCase.data),
+        primaryOnly(),
+        testCase.alternatives,
+        {
+          onFallbackImageSource,
+        },
+      );
       await expectPrimary(root, assets, testCase.expectedThumb, testCase.expectedPoster);
+      // A larger alternative beside a scraped image that worked is still the scraped image's copy.
+      expect(onFallbackImageSource.mock.calls).toEqual("fallbackSources" in testCase ? testCase.fallbackSources : []);
       const downloadedUrls = networkClient.download.mock.calls.map(([url]) => url);
       expect(downloadedUrls).toEqual(expect.arrayContaining(testCase.expectedDownloadCalls));
       for (const rejectedUrl of testCase.rejectedDownloads) {

@@ -183,7 +183,7 @@ describe("Persistence migrations", () => {
         { name: "scrape_runs" },
       ]);
       expect(database.sqlite.prepare("SELECT count(*) AS count FROM __drizzle_migrations").get()).toEqual({
-        count: 11,
+        count: 12,
       });
 
       expect(
@@ -253,7 +253,7 @@ describe("Persistence migrations", () => {
       runMigrations(database);
 
       expect(database.sqlite.prepare("SELECT count(*) AS count FROM __drizzle_migrations").get()).toEqual({
-        count: 11,
+        count: 12,
       });
       expect(database.sqlite.prepare("SELECT id, root_id, status FROM scan_tasks").all()).toEqual([
         { id: "scan-1", root_id: "root-1", status: "completed" },
@@ -313,7 +313,9 @@ describe("Persistence migrations", () => {
       runMigrations(database, { migrationsFolder: migrations.path });
       runMigrations(database);
 
-      expect(database.sqlite.prepare("SELECT count(*) AS count FROM __drizzle_migrations").get()).toEqual({ count: 9 });
+      expect(database.sqlite.prepare("SELECT count(*) AS count FROM __drizzle_migrations").get()).toEqual({
+        count: 10,
+      });
       const fresh = createTestPersistenceDatabase();
       try {
         expect(readSchema(database)).toEqual(readSchema(fresh));
@@ -719,10 +721,15 @@ describe("LibraryRepository", () => {
       },
       files: [{ rootId: "root-1", rootRelativePath: "none/clip.mp4" }],
     });
+    // Copied as-is without metadata, so nothing counts as missing from it.
+    await repository.upsertEntry({
+      movie: { id: "copied", number: "MISS-404" },
+      files: [{ rootId: "root-1", rootRelativePath: "none/MISS-404.strm" }],
+    });
 
     const summary = repository.summary({});
     expect(summary).toEqual({
-      total: 4,
+      total: 5,
       issues: { missingPoster: 2, missingBackdrop: 2, missingSynopsis: 1, noNfo: 1, duplicate: 2 },
       ignored: 0,
       facets: {
@@ -762,13 +769,17 @@ describe("LibraryRepository", () => {
     await expect(ids({ actor: "Bob" })).resolves.toEqual(["bare", "translated"]);
     await expect(ids({ studio: "S2", tag: "drama" })).resolves.toEqual([]);
     await expect(ids({ tag: "3p" })).resolves.toEqual(["bare"]);
-    // A list field gives each of its entries, a scalar field its one value, from the movies the filter lists.
-    expect(repository.crawlerFieldValues({}, "genres").sort()).toEqual(["3p", "drama"]);
-    expect(repository.crawlerFieldValues({ pathPrefixes: [resolve("/root-1")] }, "studio").sort()).toEqual([
-      "S1",
-      "S2",
+    // A list field counts each of its entries, a scalar field its one value, among the movies the filter lists.
+    expect(repository.crawlerFieldValueCounts({}, "genres")).toEqual([
+      { name: "drama", count: 2 },
+      { name: "3p", count: 1 },
     ]);
-    expect(repository.crawlerFieldValues({ tag: "3p" }, "studio")).toEqual(["S1"]);
+    expect(repository.crawlerFieldValueCounts({ pathPrefixes: [resolve("/root-1")] }, "studio")).toEqual([
+      { name: "S1", count: 1 },
+      { name: "S2", count: 1 },
+    ]);
+    expect(repository.crawlerFieldValueCounts({ tag: "3p" }, "studio")).toEqual([{ name: "S1", count: 1 }]);
+    expect(repository.idsWithCrawlerFieldValues("genres", ["3p", "unknown"])).toEqual(["bare"]);
 
     // An ignored issue stops counting for that movie only; its other issues still list it.
     repository.ignoreHealth({ health: "missingSynopsis" });
@@ -989,10 +1000,10 @@ describe("LibraryRepository", () => {
       "poster",
       "subtitle",
     ]);
-    for (const kind of ["subtitle", "poster"]) {
+    for (const kind of ["subtitle", "link", "poster"]) {
       await expect(
         repository.upsertEntry({
-          movie: { id: "entry-1", ...(kind === "subtitle" ? { assets: [{ kind, uri: "invalid" }] } : {}) },
+          movie: { id: "entry-1", ...(kind === "poster" ? {} : { assets: [{ kind, uri: "invalid" }] }) },
           files: [
             {
               fileId: "file-2",

@@ -109,6 +109,11 @@ const SITE_RULES: readonly ManualScrapeSiteRule[] = [
     isDetailUrl: (url) => pathMatches(url, /^\/article\/\d+\/?$/iu),
   },
   {
+    site: Website.FC2CMADB,
+    hosts: ["fc2cmadb.com", "www.fc2cmadb.com"],
+    isDetailUrl: (url) => pathMatches(url, /^\/articles\/\d+\/?$/u),
+  },
+  {
     site: Website.FC2HUB,
     hosts: ["javten.com", "www.javten.com"],
     isDetailUrl: (url) => pathMatches(url, /^\/video\/\d+\/[^/]+\/?$/iu),
@@ -122,6 +127,11 @@ const SITE_RULES: readonly ManualScrapeSiteRule[] = [
     site: Website.H4610,
     hosts: ["h4610.com", "www.h4610.com"],
     isDetailUrl: (url) => pathMatches(url, /^\/moviepages\/[a-z\d]+\/index\.html$/iu),
+  },
+  {
+    site: Website.JAVMANIA,
+    hosts: ["jav-mania.net", "www.jav-mania.net"],
+    isDetailUrl: (url) => pathMatches(url, /^\/(?:[a-z]{2}\/)?movies\/[a-z\d]+\/[\w-]+\/?$/iu),
   },
   {
     site: Website.PPVDATABANK,

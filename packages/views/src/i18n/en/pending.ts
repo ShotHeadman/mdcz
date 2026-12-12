@@ -21,7 +21,7 @@ export const pending = {
     failed: "The scrape stopped with an error. Fix the cause and retry.",
     uncensored:
       "This movie has been organized into your library. Please confirm its release type to update file names and poster badges.",
-    new_file: "This library is set to 'Register only'; files are logged and waiting to be scraped.",
+    new_file: "This library is set to 'Register only'; new files wait to be scraped by hand.",
   } satisfies Record<PendingKindDto, string>,
   number: "Number",
   library: "Library",
@@ -63,6 +63,8 @@ export const pending = {
   ignoreConfirmTitle: "Ignore this item?",
   ignoreConfirmDescription: "This only removes the record from the pending list; the local file will not be deleted.",
   ignoreSelectedConfirmTitle: (count: number) => `Ignore ${count} selected items?`,
+  copyAsIs: "Copy as-is",
+  copyAsIsSelected: (count: number) => `Copy ${count} as-is`,
   confirmTypes: {
     umr: "Cracked (UMR)",
     leak: "Leaked",

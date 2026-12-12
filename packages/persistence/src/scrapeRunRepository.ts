@@ -284,14 +284,22 @@ export class ScrapeRunRepository {
     return await this.get(run.id);
   }
 
+  /** Keeps a live run's counts current, so a run the process never settled still says what it finished. */
+  recordCounts(
+    runId: string,
+    counts: Required<Pick<FinalizeScrapeRunInput, "successCount" | "failedCount" | "skippedCount" | "totalBytes">>,
+  ): void {
+    this.database.db
+      .update(scrapeRuns)
+      .set(counts)
+      .where(and(eq(scrapeRuns.id, runId), isNull(scrapeRuns.disposition)))
+      .run();
+  }
+
   interruptUnfinished(interruptedAt = new Date()): void {
     this.database.db
       .update(scrapeRuns)
-      .set({
-        disposition: "interrupted",
-        completedAt: interruptedAt,
-        errorMessage: "Interrupted by shutdown",
-      })
+      .set({ disposition: "interrupted", completedAt: interruptedAt })
       .where(isNull(scrapeRuns.disposition))
       .run();
   }

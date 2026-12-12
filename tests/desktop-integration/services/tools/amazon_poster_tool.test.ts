@@ -54,7 +54,7 @@ const writeMovie = async (
   );
 };
 
-const config = configurationSchema.parse({ download: { tagBadges: true, tagBadgeTypes: ["censored"] } });
+const config = configurationSchema.parse({ download: { tagBadges: true, tagBadgeCorners: { censored: "topLeft" } } });
 
 describe("Amazon poster tool", () => {
   afterEach(async () => {
@@ -205,7 +205,7 @@ describe("Amazon poster tool", () => {
       await new PosterWatermarkService({ dataDir: root }).applyTagBadges(
         expectedPath,
         listPosterBadgeDefinitions(["censored"]),
-        { position: "topLeft", sizePercent: 100, insetPercent: 3, opacity: 100 },
+        { sizePercent: 100, insetPercent: 3, opacity: 100 },
       );
       const poster = await readFile(posterPath);
       expect(await sharp(poster).raw().toBuffer(), row.name).toEqual(await sharp(expectedPath).raw().toBuffer());

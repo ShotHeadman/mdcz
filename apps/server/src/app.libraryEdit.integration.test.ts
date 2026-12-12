@@ -153,4 +153,25 @@ it("edits each locked NFO and its record atomically, survives reattachment, and 
   });
   expect(excluded.statusCode).not.toBe(200);
   expect(excluded.body).toContain("download.nfoIgnoreFields");
+
+  // A name mapping rewrites the movies whose records hold one of its spellings, and an edited field stays edited.
+  const applyMapping = async (aliases: string[]) => {
+    const response = await fastify.inject({
+      method: "POST",
+      url: "/trpc/nameMappings.applyToLibrary",
+      headers,
+      payload: { field: "actors", name: "Mapped", aliases },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json().result.data;
+  };
+  await expect(applyMapping(["Nobody"])).resolves.toBeNull();
+  await expect(applyMapping(["renamed"])).resolves.toMatchObject({ total: 1 });
+  await expect.poll(async () => (await status()).status).toBe("completed");
+  expect(await status()).toMatchObject({ changed: 1, failures: [] });
+  for (const target of targets) {
+    const snapshot = parseNfoSnapshot(await readFile(target, "utf8"));
+    expect(snapshot.crawlerData.actors).toEqual(["Mapped"]);
+    expect(snapshot.localState?.edits?.actor).toBeDefined();
+  }
 });

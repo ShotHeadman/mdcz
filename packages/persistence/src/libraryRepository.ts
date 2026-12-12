@@ -419,25 +419,10 @@ export class LibraryRepository {
     );
   }
 
-  inventoryOwnership(refs?: readonly { rootId: string; relativePath: string; entryIdentity?: string }[]) {
-    if (refs?.length === 0) return [];
-    const roots = new Map(
-      this.database.db
-        .select()
-        .from(mediaRoots)
-        .all()
-        .map((root) => [root.id, root]),
-    );
-    const identities = refs
-      ? JSON.stringify(
-          refs.map((ref) => {
-            if (ref.entryIdentity) return ref.entryIdentity;
-            const root = roots.get(ref.rootId);
-            if (!root) throw new Error(`Media root not found: ${ref.rootId}`);
-            return filesystemPathKey(path.resolve(root.realPath ?? root.hostPath, ref.relativePath));
-          }),
-        )
-      : null;
+  /** Every file and asset of the movies owning any of `entryIdentities`, or of all movies without them. */
+  inventoryOwnership(entryIdentities?: readonly string[]) {
+    if (entryIdentities?.length === 0) return [];
+    const identities = entryIdentities ? JSON.stringify(entryIdentities) : null;
     return this.database.sqlite
       .prepare<
         [string | null, string | null],
@@ -643,6 +628,26 @@ export class LibraryRepository {
     );
   }
 
+  /** Every numbered video at the path a media server plays it through: its link where it has one, else the file. */
+  listPlayedFiles() {
+    return this.database.db
+      .select({
+        movieId: libraryItemFiles.itemId,
+        number: sql<string>`${libraryItems.number}`,
+        partNumber: libraryItemFiles.partNumber,
+        rootId: sql<string>`coalesce(${libraryItemAssets.rootId}, ${libraryItemFiles.rootId})`,
+        relativePath: sql<string>`coalesce(${libraryItemAssets.relativePath}, ${libraryItemFiles.rootRelativePath})`,
+      })
+      .from(libraryItemFiles)
+      .innerJoin(libraryItems, eq(libraryItems.id, libraryItemFiles.itemId))
+      .leftJoin(
+        libraryItemAssets,
+        and(eq(libraryItemAssets.fileId, libraryItemFiles.id), eq(libraryItemAssets.kind, "link")),
+      )
+      .where(isNotNull(libraryItems.number))
+      .all();
+  }
+
   /**
    * Raw crawler payloads only — no file/asset joins and no record mapping. For callers that need a
    * single field out of every entry, this avoids the per-entry work a full listing would do.
@@ -800,14 +805,33 @@ export class LibraryRepository {
     };
   }
 
-  /** Every text value a crawler field holds across the movies the filter lists, each entry of a list field on its own. */
-  crawlerFieldValues(filter: LibraryEntryFilter, field: string): string[] {
+  /**
+   * Every text value a crawler field holds across the movies the filter lists, each entry of a list field on its own,
+   * with how many movies hold it, most common first.
+   */
+  crawlerFieldValueCounts(filter: LibraryEntryFilter, field: string): LibraryFacetCount[] {
+    return this.database.db.all<LibraryFacetCount>(
+      sql`SELECT field.value AS name, count(DISTINCT ${libraryItems.id}) AS count
+        FROM library_items, json_each(${libraryItems.crawlerDataJson}, ${`$.${field}`}) AS field
+        WHERE ${buildLibraryListWhere(filter) ?? sql`1`} AND field.type = 'text' AND field.value <> ''
+        GROUP BY field.value ORDER BY 2 DESC, 1`,
+    );
+  }
+
+  /** The movies a crawler field of which holds any of `values` exactly. */
+  idsWithCrawlerFieldValues(field: string, values: readonly string[]): string[] {
+    if (!values.length) return [];
     return this.database.db
-      .all<{ value: string }>(
-        sql`SELECT DISTINCT field.value AS value FROM library_items, json_each(${libraryItems.crawlerDataJson}, ${`$.${field}`}) AS field
-          WHERE ${buildLibraryListWhere(filter) ?? sql`1`} AND field.type = 'text' AND field.value <> ''`,
+      .all<{ id: string }>(
+        sql`SELECT DISTINCT ${libraryItems.id} AS id
+          FROM library_items, json_each(${libraryItems.crawlerDataJson}, ${`$.${field}`}) AS field
+          WHERE ${buildLibraryListWhere({}) ?? sql`1`} AND field.type = 'text'
+          AND field.value IN (${sql.join(
+            values.map((value) => sql`${value}`),
+            sql`, `,
+          )})`,
       )
-      .map((row) => row.value);
+      .map((row) => row.id);
   }
 
   /** Stops counting `filter.health` for every movie the filter lists. */
@@ -1007,7 +1031,8 @@ const unresolvedCondition = (
   filter: Pick<LibraryEntryFilter, "includeBackdrop" | "pathPrefixes">,
 ): SQL => {
   if (issue === "missingBackdrop" && filter.includeBackdrop === false) return sql`0`;
-  if (issue !== "duplicate") return HEALTH_CONDITIONS[issue];
+  // A video copied as-is has no metadata because no site has it, so nothing it lacks is a problem to fix.
+  if (issue !== "duplicate") return sql`${libraryItems.crawlerDataJson} IS NOT NULL AND ${HEALTH_CONDITIONS[issue]}`;
   // The same number in another library is a different copy, not a duplicate.
   const sameScope = filter.pathPrefixes ? sql`AND ${pathPrefixCondition(filter.pathPrefixes, sql`other.id`)}` : sql``;
   return sql`trim(coalesce(${libraryItems.number}, '')) <> '' AND EXISTS (

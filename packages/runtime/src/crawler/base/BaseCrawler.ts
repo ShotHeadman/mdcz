@@ -3,6 +3,7 @@ import { runtimeLoggerService, toErrorMessage } from "@mdcz/runtime/shared";
 import type { Website } from "@mdcz/shared/enums";
 import type { CrawlerData } from "@mdcz/shared/types";
 import { type CheerioAPI, load } from "cheerio";
+import { readTaggedDateSequence } from "../../scrape/utils/number";
 import type { FetchGateway, FetchOptions } from "../FetchGateway";
 import { verifyMovieNumber } from "./identity";
 
@@ -131,7 +132,11 @@ export abstract class BaseCrawler implements SiteAdapter {
       verifyMovieNumber(data.number, requestedNumber);
       return {
         success: true,
-        data: this.normalizeCrawlerData(context, data),
+        data: this.normalizeCrawlerData(context, {
+          ...data,
+          // Aggregators leave the studio out of date-sequence numbers, but the studio's own site needs it next time.
+          number: readTaggedDateSequence(requestedNumber) ? requestedNumber : data.number,
+        }),
       };
     } catch (error) {
       this.logger.warn(`Crawler pipeline failed for ${context.number}: ${toErrorMessage(error)}`);

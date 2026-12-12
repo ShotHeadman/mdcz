@@ -3,6 +3,7 @@ import { openNewWorkbenchTask, resetScrapeWorkbenchToSetup } from "@mdcz/views/a
 import {
   changeMaintenancePreset,
   selectMaintenanceEntries,
+  selectMaintenanceHasWork,
   selectMaintenanceProgress,
   useMaintenanceStore,
 } from "@mdcz/views/state/maintenanceStore";
@@ -43,7 +44,7 @@ describe("workbench session scrape setup", () => {
     expect(selectScrapeResults(useScrapeStore.getState())).toEqual([]);
   });
 
-  it("hydrates incremental import_local previews and rejects retired sessions", () => {
+  it("hydrates incremental import_local previews, holds the workbench until every change is applied, and rejects retired sessions", () => {
     const refs = ["one.mp4", "two.mp4"].map((relativePath) => ({ rootId: "root-1", relativePath }));
     const session = new MaintenanceSession({
       id: "maintenance-1",
@@ -92,6 +93,16 @@ describe("workbench session scrape setup", () => {
     expect(selectMaintenanceEntries(useMaintenanceStore.getState())).toHaveLength(2);
     expect(selectMaintenanceProgress(useMaintenanceStore.getState())).toBe(100);
     expect(useMaintenanceStore.getState().selectedIds).toEqual(["root-1:two.mp4"]);
+
+    // Applied previews leave the list; a failed one stays for a retry and keeps the run on the workbench.
+    const applied = { ...completed, phase: "apply" as const };
+    useMaintenanceStore
+      .getState()
+      .setSnapshot({ ...applied, previews: [{ ...completed.previews[0], status: "failed" }] });
+    expect(selectMaintenanceHasWork(useMaintenanceStore.getState())).toBe(true);
+    useMaintenanceStore.getState().setSnapshot({ ...applied, previews: [] });
+    expect(selectMaintenanceHasWork(useMaintenanceStore.getState())).toBe(false);
+
     changeMaintenancePreset("local_organize");
     useMaintenanceStore.getState().setSnapshot(completed);
     expect(useMaintenanceStore.getState().snapshot).toBeNull();

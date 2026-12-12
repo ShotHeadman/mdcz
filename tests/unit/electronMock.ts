@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -49,15 +50,15 @@ export const session = {
 };
 
 export class BrowserWindow {
-  webContents = {
+  webContents = Object.assign(new EventEmitter(), {
     session,
+    navigationHistory: { canGoBack: () => false, canGoForward: () => false, goBack: () => {}, goForward: () => {} },
     setWindowOpenHandler: () => {},
-    on: () => {},
     isDestroyed: () => false,
     isDevToolsOpened: () => false,
     closeDevTools: () => {},
     openDevTools: () => {},
-  };
+  });
 
   static getAllWindows(): unknown[] {
     return [];

@@ -95,11 +95,13 @@ export class DownloadManager {
       // outputDir is the publication staging folder, so a cover fetched there only as a source is never published.
       resolveCover: async () => {
         if (assets.thumb || config.download.downloadThumb) return assets.thumb;
-        cover ??= this.imageDownloader.downloadBestImage(
-          buildImageCandidates(data.thumb_url, plan.imageAlternatives.thumb_url),
-          join(outputDir, ".mdcz-cover.jpg"),
-          plan.signal,
-        );
+        cover ??= this.imageDownloader
+          .downloadBestImage(
+            buildImageCandidates(data.thumb_url, plan.imageAlternatives.thumb_url),
+            join(outputDir, ".mdcz-cover.jpg"),
+            plan.signal,
+          )
+          .then((saved) => saved?.path);
         return await cover;
       },
       logger: this.logger,
@@ -147,22 +149,26 @@ export class DownloadManager {
     const resolveCover = async () =>
       input.thumbPath ??
       (data.thumb_source_url
-        ? await this.imageDownloader.downloadBestImage(
-            [data.thumb_source_url],
-            join(dirname(targetPath), ".mdcz-cover.jpg"),
-            signal,
-          )
+        ? (
+            await this.imageDownloader.downloadBestImage(
+              [data.thumb_source_url],
+              join(dirname(targetPath), ".mdcz-cover.jpg"),
+              signal,
+            )
+          )?.path
         : undefined);
     return await runWithNetworkChannel("media", async () => {
       if (cut) {
         const sourcePath =
           cut.source === "cover"
             ? await resolveCover()
-            : await this.imageDownloader.downloadBestImage(
-                [cut.source],
-                join(dirname(targetPath), ".mdcz-poster-source.jpg"),
-                signal,
-              );
+            : (
+                await this.imageDownloader.downloadBestImage(
+                  [cut.source],
+                  join(dirname(targetPath), ".mdcz-poster-source.jpg"),
+                  signal,
+                )
+              )?.path;
         if (!sourcePath) return undefined;
         if (await cutPoster(sourcePath, cut.crop, targetPath)) return targetPath;
         this.logger.warn(`${cut.source} changed shape since the poster was cut from it`);
@@ -170,7 +176,7 @@ export class DownloadManager {
       }
       const sitePoster = scrapedSitePoster(data);
       const posterPath = sitePoster
-        ? await this.imageDownloader.downloadBestImage([sitePoster], targetPath, signal)
+        ? (await this.imageDownloader.downloadBestImage([sitePoster], targetPath, signal))?.path
         : undefined;
       if (sitePoster && !posterPath) return undefined;
       const derived = await new PosterImageDerivationService(this.logger).deriveFromThumbIfNeeded({

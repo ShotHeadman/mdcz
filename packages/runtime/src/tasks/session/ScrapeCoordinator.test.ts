@@ -44,6 +44,7 @@ const waitForAbort = async (signal: AbortSignal, gate: Promise<void>): Promise<v
 
 const createStore = (run: Run): ScrapeRunStore<Run> => ({
   finalize: vi.fn(async () => run),
+  recordCounts: vi.fn(),
   interruptUnfinished: vi.fn(),
 });
 
@@ -510,15 +511,19 @@ describe("ScrapeCoordinator", () => {
     expect(coordinator.liveRuns()).toEqual([]);
   });
 
-  it("interrupts unfinished runs on shutdown", async () => {
+  it("keeps counts as files finish and interrupts unfinished runs on shutdown", async () => {
     const run: Run = {
       id: "run-1",
-      items: [{ id: "item-1", rootId: "root-1", relativePath: "ABC-001.mp4" }],
+      items: [
+        { id: "item-1", rootId: "root-1", relativePath: "ABC-001.mp4" },
+        { id: "item-2", rootId: "root-1", relativePath: "ABC-002.mp4" },
+      ],
     };
     const store = createStore(run);
     const started = deferred<void>();
     const hanging = deferred<void>();
     const host = createHost(run, async (item, signal) => {
+      if (item.id === "item-1") return resultFor(item, "success");
       started.resolve();
       await waitForAbort(signal, hanging.promise);
       return resultFor(item, "failed");
@@ -527,6 +532,13 @@ describe("ScrapeCoordinator", () => {
 
     await coordinator.start("start");
     await started.promise;
+    // What a killed process leaves behind: the run is never finalized, but the finished file is counted.
+    expect(store.recordCounts).toHaveBeenLastCalledWith("run-1", {
+      successCount: 1,
+      failedCount: 0,
+      skippedCount: 0,
+      totalBytes: 12,
+    });
     await coordinator.abortForShutdown();
 
     expect(store.interruptUnfinished).toHaveBeenCalledOnce();

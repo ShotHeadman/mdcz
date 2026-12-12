@@ -54,7 +54,7 @@ interface RegisteredAutoSaveField {
 interface SettingsEditorAutosaveContextValue {
   registerField: (path: string, options: UseAutoSaveFieldOptions) => () => void;
   getFieldStatus: (path: string) => AutoSaveStatus;
-  resetFieldToDefault: (path: string) => void;
+  resetToDefault: (paths: readonly string[], label: string) => void;
 }
 
 interface SettingsEditorAutosaveProviderProps {
@@ -256,80 +256,93 @@ export function SettingsEditorAutosaveProvider({
     [clearFieldTimers, enqueueSave],
   );
 
-  const resetFieldToDefault = useCallback(
-    (path: string) => {
-      if (!defaultValuesReady || !Object.hasOwn(defaultValuesRef.current, path)) {
+  const resetToDefault = useCallback(
+    (paths: readonly string[], label: string) => {
+      if (!defaultValuesReady) {
         return;
       }
 
-      const defaultValue = defaultValuesRef.current[path];
-      const previousValue = formRef.current.getValues(path);
-      const fieldLabel = formatFieldLabel(path);
-
-      clearFieldTimers(path);
-      const revision = nextRevision(saveRevisionsRef.current, path);
-      pendingProgrammaticValuesRef.current.set(path, defaultValue);
-      formRef.current.setValue(path, defaultValue, {
-        shouldDirty: true,
-        shouldTouch: true,
-      });
-
-      servicesRef.current.incrementInFlightSaves();
-      setFieldStatus(path, "saving");
+      const resets = paths
+        .filter((path) => Object.hasOwn(defaultValuesRef.current, path))
+        .map((path) => {
+          const value = defaultValuesRef.current[path];
+          const previousValue = formRef.current.getValues(path);
+          clearFieldTimers(path);
+          const revision = nextRevision(saveRevisionsRef.current, path);
+          pendingProgrammaticValuesRef.current.set(path, value);
+          pendingSaveValuesRef.current.set(path, value);
+          formRef.current.setValue(path, value, {
+            shouldDirty: true,
+            shouldTouch: true,
+          });
+          servicesRef.current.incrementInFlightSaves();
+          setFieldStatus(path, "saving");
+          return { path, value, previousValue, revision };
+        });
 
       saveChainRef.current = saveChainRef.current
         .catch(() => {})
-        .then(() => {
-          return runLatestRevisionTask({
-            revisions: saveRevisionsRef.current,
-            path,
-            revision,
-            finalize: () => servicesRef.current.decrementInFlightSaves(),
-            run: async () => {
-              try {
-                await servicesRef.current.resetConfig(path);
+        .then(async () => {
+          const done: typeof resets = [];
+          for (const reset of resets) {
+            const { path, value, previousValue, revision } = reset;
+            await runLatestRevisionTask({
+              revisions: saveRevisionsRef.current,
+              path,
+              revision,
+              finalize: () => servicesRef.current.decrementInFlightSaves(),
+              run: async () => {
+                try {
+                  await servicesRef.current.resetConfig(path);
 
-                if (!isLatestRevision(saveRevisionsRef.current, path, revision)) {
-                  return;
+                  if (!isLatestRevision(saveRevisionsRef.current, path, revision)) {
+                    return;
+                  }
+
+                  committedValuesRef.current.set(path, value);
+                  pendingSaveValuesRef.current.delete(path);
+                  formRef.current.clearErrors(path);
+                  servicesRef.current.updateCurrentConfigCache?.({ [path]: value });
+                  markFieldSaved(path);
+                  done.push(reset);
+                } catch (error) {
+                  if (!isLatestRevision(saveRevisionsRef.current, path, revision)) {
+                    return;
+                  }
+
+                  pendingSaveValuesRef.current.delete(path);
+                  pendingProgrammaticValuesRef.current.set(path, previousValue);
+                  formRef.current.setValue(path, previousValue, {
+                    shouldDirty: true,
+                    shouldTouch: true,
+                  });
+                  formRef.current.setError(path, {
+                    type: "server",
+                    message: toConfigErrorMessage(error, getT().settings.autoSave.resetFailed),
+                  });
+                  setFieldStatus(path, "error");
+                  toast.error(
+                    getT().settings.autoSave.fieldResetFailed(
+                      formatFieldLabel(path),
+                      toConfigErrorMessage(error, getT().common.unknownError),
+                    ),
+                    { id: `settings-field-${path}` },
+                  );
                 }
+              },
+            });
+          }
 
-                committedValuesRef.current.set(path, defaultValue);
-                formRef.current.clearErrors(path);
-                servicesRef.current.updateCurrentConfigCache?.({ [path]: defaultValue });
-                markFieldSaved(path);
-
-                toast.success(getT().settings.autoSave.fieldReset(fieldLabel), {
-                  id: `settings-field-${path}`,
-                  action: {
-                    label: getT().settings.autoSave.undo,
-                    onClick: () => {
-                      programmaticSave(path, previousValue);
-                    },
-                  },
-                });
-              } catch (error) {
-                if (!isLatestRevision(saveRevisionsRef.current, path, revision)) {
-                  return;
-                }
-
-                pendingProgrammaticValuesRef.current.set(path, previousValue);
-                formRef.current.setValue(path, previousValue, {
-                  shouldDirty: true,
-                  shouldTouch: true,
-                });
-                formRef.current.setError(path, {
-                  type: "server",
-                  message: toConfigErrorMessage(error, getT().settings.autoSave.resetFailed),
-                });
-                setFieldStatus(path, "error");
-                toast.error(
-                  getT().settings.autoSave.fieldResetFailed(
-                    fieldLabel,
-                    toConfigErrorMessage(error, getT().common.unknownError),
-                  ),
-                  { id: `settings-field-${path}` },
-                );
-              }
+          if (done.length === 0) {
+            return;
+          }
+          toast.success(getT().settings.autoSave.fieldReset(label), {
+            id: `settings-field-${done[0].path}`,
+            action: {
+              label: getT().settings.autoSave.undo,
+              onClick: () => {
+                for (const { path, previousValue } of done) programmaticSave(path, previousValue);
+              },
             },
           });
         });
@@ -365,7 +378,6 @@ export function SettingsEditorAutosaveProvider({
         pendingFlushesRef.current.get(path)?.();
         clearFieldTimers(path);
         pendingProgrammaticValuesRef.current.delete(path);
-        pendingSaveValuesRef.current.delete(path);
 
         setRegisteredFields((previous) => {
           if (!(path in previous)) {
@@ -477,20 +489,27 @@ export function SettingsEditorAutosaveProvider({
     () => ({
       registerField,
       getFieldStatus: (path) => fieldStatuses[path] ?? "idle",
-      resetFieldToDefault,
+      resetToDefault,
     }),
-    [fieldStatuses, registerField, resetFieldToDefault],
+    [fieldStatuses, registerField, resetToDefault],
   );
 
   return createElement(SettingsEditorAutosaveContext.Provider, { value: contextValue }, children);
 }
 
-export function useAutoSaveField(path: string, options: UseAutoSaveFieldOptions = {}): UseAutoSaveFieldResult {
+function useSettingsAutosave(): SettingsEditorAutosaveContextValue {
   const autosave = useContext(SettingsEditorAutosaveContext);
   if (!autosave) {
-    throw new Error("useAutoSaveField must be used within <SettingsEditorAutosaveProvider>");
+    throw new Error("Settings fields must be used within <SettingsEditorAutosaveProvider>");
   }
-  const { getFieldStatus, registerField, resetFieldToDefault } = autosave;
+  return autosave;
+}
+
+/** Puts several settings back at once, with one undo for all of them. */
+export const useResetToDefault = () => useSettingsAutosave().resetToDefault;
+
+export function useAutoSaveField(path: string, options: UseAutoSaveFieldOptions = {}): UseAutoSaveFieldResult {
+  const { getFieldStatus, registerField, resetToDefault } = useSettingsAutosave();
 
   const registrationOptions = useMemo(
     () => ({
@@ -504,6 +523,6 @@ export function useAutoSaveField(path: string, options: UseAutoSaveFieldOptions 
 
   return {
     status: getFieldStatus(path),
-    resetToDefault: () => resetFieldToDefault(path),
+    resetToDefault: () => resetToDefault([path], formatFieldLabel(path)),
   };
 }

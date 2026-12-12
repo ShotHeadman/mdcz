@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import { dirname, extname, join, parse } from "node:path";
 import {
   POSTER_TAG_BADGE_ASPECT_RATIO,
+  POSTER_TAG_BADGE_CORNERS,
   POSTER_TAG_BADGE_IMAGE_EXTENSIONS,
   POSTER_TAG_BADGE_IMAGE_FILENAMES,
-  type PosterTagBadgePosition,
+  type PosterTagBadgeCorner,
+  type PosterTagBadgePlacement,
   type PosterTagBadgeType,
 } from "@mdcz/shared/posterBadges";
 import sharp from "sharp";
@@ -30,7 +32,6 @@ export interface BadgeOverlayLayout {
   badgeWidth: number;
   badgeHeight: number;
   badgeGap: number;
-  overlayHeight: number;
 }
 
 export interface BadgeOverlayRenderResult {
@@ -46,11 +47,11 @@ interface BadgeOverlayInput {
 }
 
 export interface PosterWatermarkOptions {
+  corners?: Partial<Record<PosterTagBadgeType, PosterTagBadgePlacement>>;
   imageOverrides?: boolean;
   insetPercent?: number;
   onWarn?: (message: string) => void;
   opacity?: number;
-  position?: PosterTagBadgePosition;
   sizePercent?: number;
   watermarkDirectory?: string;
 }
@@ -138,12 +139,7 @@ export const resolveBadgeOverlayLayout = (
     overlayHeight = badgeHeight * badgeCount + badgeGap * Math.max(0, badgeCount - 1);
   }
 
-  return {
-    badgeWidth,
-    badgeHeight,
-    badgeGap,
-    overlayHeight: Math.min(overlayHeight, maxPosterHeight),
-  };
+  return { badgeWidth, badgeHeight, badgeGap };
 };
 
 export const buildGeneratedBadgeOverlaySvg = (
@@ -165,13 +161,13 @@ export const resolveBadgeOverlayPlacement = (
   posterHeight: number,
   overlayWidth: number,
   overlayHeight: number,
-  position: PosterTagBadgePosition,
+  corner: PosterTagBadgeCorner,
   inset = 0,
 ): { left: number; top: number } => {
   const maxLeft = Math.max(0, posterWidth - overlayWidth);
   const maxTop = Math.max(0, posterHeight - overlayHeight);
-  const left = position.endsWith("Right") ? Math.max(0, maxLeft - inset) : Math.min(inset, maxLeft);
-  const top = position.startsWith("bottom") ? Math.max(0, maxTop - inset) : Math.min(inset, maxTop);
+  const left = corner.endsWith("Right") ? Math.max(0, maxLeft - inset) : Math.min(inset, maxLeft);
+  const top = corner.startsWith("bottom") ? Math.max(0, maxTop - inset) : Math.min(inset, maxTop);
 
   return { left, top };
 };
@@ -272,23 +268,34 @@ const buildBadgeOverlayInputs = async (
   badges: readonly PosterBadgeDefinition[],
   options: ResolvedPosterWatermarkOptions,
 ): Promise<BadgeOverlayInput[]> => {
-  const layout = resolveBadgeOverlayLayout(posterWidth, posterHeight, badges.length, options.sizePercent);
-  const insetPixels = Math.round((Math.min(posterWidth, posterHeight) * (options.insetPercent ?? 0)) / 100);
-  const placement = resolveBadgeOverlayPlacement(
+  const cornerOf = ({ id }: PosterBadgeDefinition) => options.corners?.[id] ?? "topLeft";
+  const leftCount = badges.filter((badge) => cornerOf(badge).endsWith("Left")).length;
+  // All badges share one size, at which the fuller side of the poster holds the stacks of both its corners.
+  const { badgeWidth, badgeHeight, badgeGap } = resolveBadgeOverlayLayout(
     posterWidth,
     posterHeight,
-    layout.badgeWidth,
-    layout.overlayHeight,
-    options.position ?? "topLeft",
-    insetPixels,
+    Math.max(leftCount, badges.length - leftCount),
+    options.sizePercent,
   );
+  const insetPixels = Math.round((Math.min(posterWidth, posterHeight) * (options.insetPercent ?? 0)) / 100);
 
   const overlays = await Promise.all(
-    badges.map(async (badge, index) => ({
-      input: await renderBadgeImage(badge, layout.badgeWidth, layout.badgeHeight, options),
-      left: placement.left,
-      top: placement.top + index * (layout.badgeHeight + layout.badgeGap),
-    })),
+    POSTER_TAG_BADGE_CORNERS.flatMap((corner) => {
+      const stack = badges.filter((badge) => cornerOf(badge) === corner);
+      const placement = resolveBadgeOverlayPlacement(
+        posterWidth,
+        posterHeight,
+        badgeWidth,
+        stack.length * (badgeHeight + badgeGap) - badgeGap,
+        corner,
+        insetPixels,
+      );
+      return stack.map(async (badge, index) => ({
+        input: await renderBadgeImage(badge, badgeWidth, badgeHeight, options),
+        left: placement.left,
+        top: placement.top + index * (badgeHeight + badgeGap),
+      }));
+    }),
   );
 
   return overlays.filter((overlay) => overlay.top < posterHeight && overlay.left < posterWidth);

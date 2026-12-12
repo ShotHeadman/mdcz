@@ -64,4 +64,40 @@ describe("WindowService", () => {
       expect(holdClose).toHaveBeenCalledOnce();
     }
   });
+
+  it("walks history from mouse side buttons and the platform's back and forward keys", () => {
+    const handlers = new Map<string, (...args: unknown[]) => void>();
+    vi.spyOn(BrowserWindow.prototype, "on").mockImplementation(function (this: BrowserWindow, event, listener) {
+      handlers.set(String(event), listener as (...args: unknown[]) => void);
+      return this;
+    });
+    const mainWindow = new WindowService().createMainWindow({
+      useCustomTitleBar: false,
+      startMinimizedToTray: false,
+      holdClose: () => true,
+    });
+    const { navigationHistory } = mainWindow.webContents;
+    vi.spyOn(navigationHistory, "canGoBack").mockReturnValue(true);
+    const goBack = vi.spyOn(navigationHistory, "goBack");
+    const goForward = vi.spyOn(navigationHistory, "goForward");
+    const shortcut =
+      process.platform === "darwin"
+        ? { modifier: { meta: true }, back: "[", forward: "]" }
+        : { modifier: { alt: true }, back: "ArrowLeft", forward: "ArrowRight" };
+    const press = (key: string, modifier: { alt?: boolean; meta?: boolean }) => {
+      const event = { preventDefault: vi.fn() };
+      const input = { type: "keyDown", key, alt: false, meta: false, shift: false, control: false, ...modifier };
+      mainWindow.webContents.emit("before-input-event", event, input);
+      return event.preventDefault;
+    };
+
+    handlers.get("app-command")?.({}, "browser-backward");
+    expect(press(shortcut.back, shortcut.modifier)).toHaveBeenCalledOnce();
+    expect(press(shortcut.back, {})).not.toHaveBeenCalled();
+    expect(goBack).toHaveBeenCalledTimes(2);
+
+    handlers.get("app-command")?.({}, "browser-forward");
+    expect(press(shortcut.forward, shortcut.modifier)).toHaveBeenCalledOnce();
+    expect(goForward).not.toHaveBeenCalled();
+  });
 });

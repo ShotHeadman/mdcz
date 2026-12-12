@@ -130,9 +130,7 @@ describe("ServerPersistenceService", () => {
         .prepare("INSERT INTO media_roots (id, display_name, host_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
         .run("old-root", "Old", "/media", 0, 0);
       // A journal behind the actual schema is what databases from an unreleased or reshuffled lineage look like.
-      database.sqlite.exec(
-        "DELETE FROM __drizzle_migrations WHERE created_at = (SELECT MAX(created_at) FROM __drizzle_migrations)",
-      );
+      database.sqlite.exec("DELETE FROM __drizzle_migrations WHERE created_at > 0");
       await harness.service.close();
 
       const blocked = new ServerPersistenceService({ databasePath: harness.databasePath });

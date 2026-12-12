@@ -30,10 +30,10 @@ const createHarness = async () => {
   };
   // Admission is under test, not scraping: every prepared group fails as if no site had metadata.
   const prepare = vi.spyOn(FileScraper.prototype, "prepareGroup").mockImplementation(async (entries) => ({
-    fileId: entries[0]?.filePath ?? "",
+    fileId: entries[0]?.fileInfo.filePath ?? "",
     rootId: entries[0]?.options.source?.rootId ?? "local",
-    relativePath: entries[0]?.options.source?.relativePath ?? entries[0]?.filePath ?? "",
-    fileName: entries[0]?.filePath ?? "",
+    relativePath: entries[0]?.options.source?.relativePath ?? entries[0]?.fileInfo.filePath ?? "",
+    fileName: entries[0]?.fileInfo.filePath ?? "",
     status: "failed",
     error: "metadata unavailable",
     assets: [],

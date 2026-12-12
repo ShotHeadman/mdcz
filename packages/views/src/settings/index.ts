@@ -3,13 +3,13 @@ export * from "./autoSaveUtils";
 export * from "./CrossFieldBanner";
 export * from "./FloatingToc";
 export * from "./focusSettingField";
+export * from "./NamingTemplateHelp";
 export * from "./orderedSite";
 export * from "./orderedSiteSummary";
 export * from "./ProfileCapsule";
 export * from "./preloadSettingsExperience";
 export * from "./ResetToDefaultButton";
 export * from "./SectionAnchor";
-export * from "./SettingRow";
 export * from "./SettingsEditor";
 export * from "./SettingsFooter";
 export * from "./SettingsLayout";
@@ -19,12 +19,21 @@ export * from "./SettingsSearch";
 export * from "./SettingsSearchContext";
 export * from "./SettingsSectionModeContext";
 export * from "./SettingsServices";
+export * from "./SettingTopic";
 export * from "./SiteConnectivityPill";
 export * from "./SitePriorityEditorField";
-export * from "./Subsection";
+export * from "./sections/AdvancedSection";
+export * from "./sections/AutomationSection";
+export * from "./sections/DownloadSection";
+export * from "./sections/LanguageSection";
+export * from "./sections/LlmSection";
 export * from "./sections/MediaServerSections";
+export * from "./sections/NamingSection";
+export * from "./sections/NetworkSection";
+export * from "./sections/ScrapeSection";
+export * from "./sections/SystemSection";
+export * from "./sections/TranslateSection";
 export * from "./settingsBrowseState";
-export * from "./settingsContent";
 export {
   getSettingsSuggestions,
   parseSettingsQuery,

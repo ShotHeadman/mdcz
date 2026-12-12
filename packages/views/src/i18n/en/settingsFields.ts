@@ -16,7 +16,6 @@ export interface SectionText {
 const PRIORITY_ALIASES = ["aggregation", "priority"];
 
 const sections: Record<FieldAnchor, SectionText> = {
-  paths: { label: "Paths", aliases: ["path", "paths", "folder", "directory", "directories", "exclude", "actor photo"] },
   scrape: { label: "Scraping", aliases: ["scrape", "crawler", "site", "sites", "source", "sources", "rate", "limit"] },
   network: { label: "Network", aliases: ["network", "proxy", "cookie", "retry", "timeout"] },
   translate: { label: "Translation", aliases: ["translate", "translation", "translator", "language"] },
@@ -102,18 +101,19 @@ const fields: Record<FieldKey, FieldText> = {
       "AVBase",
       "FC2",
       "FC2Hub",
+      "FC2CMADB",
       "H0930",
       "H4610",
       "PPVDataBank",
       "R18.dev",
       "AVWikiDB",
+      "JAV Mania",
     ],
   },
   "scrape.r18MetadataLanguage": { label: "R18.dev metadata language" },
   "scrape.filenameIgnoreTokens": {
     label: "Code detection ignore words",
-    description:
-      "Ignored before detecting the movie code; only affects detection and never renames files. Add with Enter, comma or space.",
+    description: "Ignored before detecting the movie code; files are never renamed. Add with Enter, comma or space.",
   },
   "scrape.aiNumberFallback": {
     label: "AI number fallback",
@@ -124,26 +124,24 @@ const fields: Record<FieldKey, FieldText> = {
   "scrape.filenameBlacklistTokens": {
     label: "Auto-scan blacklist words",
     description:
-      "Files and folders (with everything inside) whose names contain these words are excluded from automatic scans; matching is case-insensitive. Add with Enter, comma or space.",
+      "Files and folders whose names contain these words are excluded from automatic scans; matching is case-insensitive. Add with Enter, comma or space.",
   },
   "scrape.filenameSubtitleTokens": {
     label: "Chinese subtitle words",
-    description:
-      "A file whose name contains one of these words has Chinese subtitles. Built in: C, CH, CHS, UC, 中文, 中字, 中文字幕 and more. Add with Enter, comma or space.",
+    description: "Built in: C, CH, CHS, UC, 中文, 中字, 中文字幕 and more.",
   },
   "scrape.filenameUmrTokens": {
     label: "Cracked (UMR) words",
     // A non-breaking hyphen keeps the built-in word C-U on one line.
-    description:
-      "A file whose name contains one of these words is cracked uncensored, e.g. LTX or restored. Built in: UMR, 破解, C\u2011U.",
+    description: "Built in: UMR, 破解, C\u2011U.",
   },
   "scrape.filenameLeakTokens": {
     label: "Leak words",
-    description: "A file whose name contains one of these words is a leaked uncensored release. None built in.",
+    description: "None built in.",
   },
   "scrape.filenameUncensoredTokens": {
     label: "Uncensored words",
-    description: "A file whose name contains one of these words is uncensored. Built in: U, UC.",
+    description: "Built in: U, UC.",
   },
   "scrape.minVideoSizeMb": {
     label: "Minimum video size (MB)",
@@ -156,7 +154,6 @@ const fields: Record<FieldKey, FieldText> = {
   "scrape.restDuration": { label: "Pause duration" },
   "network.proxyType": { label: "Proxy type" },
   "network.proxy": { label: "Proxy address" },
-  "network.useProxy": { label: "Use proxy" },
   "network.directSites": { label: "Direct sites (bypass proxy)" },
   "network.timeout": { label: "Timeout (s)" },
   "network.retryCount": { label: "Retry count" },
@@ -175,77 +172,62 @@ const fields: Record<FieldKey, FieldText> = {
   "network.fantiaCookie": { label: "Fantia Cookie", aliases: ["cookie", "fantia", "credentials"] },
   "aggregation.fieldPriorities.title": {
     label: "Title source order",
-    description: "Pick the movie title by site order.",
     aliases: [...PRIORITY_ALIASES, "title", "field source"],
   },
   "aggregation.fieldPriorities.plot": {
     label: "Plot source order",
-    description: "Pick the movie plot by site order.",
     aliases: [...PRIORITY_ALIASES, "plot", "summary"],
   },
   "aggregation.fieldPriorities.actors": {
     label: "Actor source order",
-    description: "Pick the actor list by site order.",
     aliases: [...PRIORITY_ALIASES, "actors", "cast"],
   },
   "aggregation.fieldPriorities.genres": {
     label: "Genre source order",
-    description: "Pick genres and tags by site order.",
     aliases: [...PRIORITY_ALIASES, "genres", "tags"],
   },
   "aggregation.fieldPriorities.thumb_url": {
     label: "Thumbnail source order",
-    description: "Pick the landscape thumbnail by site order.",
     aliases: [...PRIORITY_ALIASES, "thumb", "thumbnail"],
   },
   "aggregation.fieldPriorities.poster_url": {
     label: "Poster source order",
-    description: "Pick the poster by site order.",
     aliases: [...PRIORITY_ALIASES, "poster", "cover"],
   },
   "aggregation.fieldPriorities.scene_images": {
     label: "Scene image source order",
-    description: "Pick the scene image set by site order.",
     aliases: [...PRIORITY_ALIASES, "scene images", "extrafanart"],
   },
   "aggregation.fieldPriorities.studio": {
     label: "Studio source order",
-    description: "Pick studio information by site order.",
     aliases: [...PRIORITY_ALIASES, "studio", "maker"],
   },
   "aggregation.fieldPriorities.director": {
     label: "Director source order",
-    description: "Pick director information by site order.",
     aliases: [...PRIORITY_ALIASES, "director"],
   },
   "aggregation.fieldPriorities.publisher": {
     label: "Publisher source order",
-    description: "Pick publisher information by site order.",
     aliases: [...PRIORITY_ALIASES, "publisher", "label"],
   },
   "aggregation.fieldPriorities.series": {
     label: "Series source order",
-    description: "Pick series information by site order.",
     aliases: [...PRIORITY_ALIASES, "series"],
   },
   "aggregation.fieldPriorities.release_date": {
     label: "Release date source order",
-    description: "Pick the release date by site order.",
     aliases: [...PRIORITY_ALIASES, "release date", "date"],
   },
   "aggregation.fieldPriorities.durationSeconds": {
     label: "Duration source order",
-    description: "Pick the movie duration by site order.",
     aliases: [...PRIORITY_ALIASES, "duration", "runtime"],
   },
   "aggregation.fieldPriorities.rating": {
     label: "Rating source order",
-    description: "Pick the rating by site order.",
     aliases: [...PRIORITY_ALIASES, "rating", "score"],
   },
   "aggregation.fieldPriorities.trailer_url": {
     label: "Trailer source order",
-    description: "Pick the trailer URL by site order.",
     aliases: [...PRIORITY_ALIASES, "trailer", "preview"],
   },
   "aggregation.maxParallelCrawlers": {
@@ -255,7 +237,6 @@ const fields: Record<FieldKey, FieldText> = {
   },
   "aggregation.perCrawlerTimeoutMs": {
     label: "Per-site timeout (ms)",
-    description: "Longest wait allowed for a single site during aggregation.",
     aliases: ["aggregation", "timeout", "single crawler timeout"],
   },
   "aggregation.globalTimeoutMs": {
@@ -266,35 +247,30 @@ const fields: Record<FieldKey, FieldText> = {
   "download.downloadThumb": { label: "Download landscape thumbnail" },
   "download.downloadPoster": { label: "Download poster" },
   "download.tagBadges": {
-    label: "Add tag badges to posters",
+    label: "Poster badges",
     description:
-      "Add badges based on the movie's existing tags; badge types and corner are configurable. When tags or badge settings change, maintenance writes (Re-merge, Refresh in place, Organize locally) redraw the badges on kept posters.",
-    aliases: ["badge", "badges", "mark", "corner"],
-  },
-  "download.tagBadgeTypes": {
-    label: "Badge types",
-    description:
-      "Built-in badge types allowed to render. Unselected types are never drawn on posters, even when detected.",
+      "Add badges to posters based on the movie's tags. When tags or badge settings change, maintenance writes (Re-merge, Refresh in place, Organize locally) redraw the badges on kept posters.",
     aliases: [
+      "badge",
+      "badges",
+      "mark",
+      "corner",
       "badge types",
-      "badge filters",
-      "subtitle",
-      "censored",
-      "umr",
-      "leak",
-      "uncensored",
-      "fullhd",
-      "1080p",
-      "2160p",
-      "4k",
-      "8k",
+      "badge position",
+      "top left",
+      "top right",
+      "bottom left",
+      "bottom right",
     ],
   },
-  "download.tagBadgePosition": {
-    label: "Badge position",
-    description: "Multiple badges are stacked in order in the same corner.",
-    aliases: ["badge position", "corner", "top left", "top right", "bottom left", "bottom right"],
-  },
+  "download.tagBadgeCorners.subtitle": { label: "Subtitle badge corner", aliases: ["Chinese subtitles"] },
+  "download.tagBadgeCorners.censored": { label: "Censored badge corner" },
+  "download.tagBadgeCorners.umr": { label: "UMR badge corner" },
+  "download.tagBadgeCorners.leak": { label: "Leak badge corner" },
+  "download.tagBadgeCorners.uncensored": { label: "Uncensored badge corner" },
+  "download.tagBadgeCorners.fullHd": { label: "1080P badge corner", aliases: ["fullhd"] },
+  "download.tagBadgeCorners.fourK": { label: "4K badge corner", aliases: ["2160p"] },
+  "download.tagBadgeCorners.eightK": { label: "8K badge corner" },
   "download.tagBadgeSizePercent": {
     label: "Badge size (%)",
     description: "Relative to the default size (8% of the poster's short side).",
@@ -302,40 +278,42 @@ const fields: Record<FieldKey, FieldText> = {
   },
   "download.tagBadgeOpacity": {
     label: "Badge opacity (%)",
-    description: "100 is fully opaque; lower values make badges more transparent.",
     aliases: ["badge opacity", "transparency"],
   },
   "download.tagBadgeInsetPercent": {
     label: "Badge margin (%)",
     description:
-      "Distance from the chosen corner, as a percentage of the poster's short side. Media servers that round poster corners clip badges placed flush in the corner; a margin keeps them clear.",
+      "A percentage of the poster's short side. Media servers that round poster corners clip badges placed flush in the corner; a margin keeps them clear.",
     aliases: ["badge margin", "badge inset", "rounded corners", "offset"],
   },
   "download.tagBadgeImageOverrides": {
     label: "Custom badge images",
     description:
-      "When on, matching images from the watermark folder in the user data directory replace built-in badges.",
+      "When on, matching images from the watermark folder in the user data directory replace built-in badges; badges without a matching image keep the built-in style.",
     aliases: ["watermark", "badge image", "custom badge", "poster badge image"],
   },
   "download.downloadFanart": { label: "Download fanart" },
   "download.downloadSceneImages": {
     label: "Download scene images",
-    description:
-      "Scene images are saved into the extrafanart subfolder; skipped when multiple movies share a folder (prevents mixing).",
+    description: "Skipped when multiple movies share a folder (prevents mixing).",
   },
   "download.downloadTrailer": { label: "Download trailer" },
   "download.sceneImageConcurrency": {
     label: "Scene image download concurrency",
-    description: "Only affects concurrent scene image downloads; has no effect when “Download scene images” is off.",
     aliases: ["scene images", "download concurrency", "parallel"],
   },
-  "download.generateNfo": { label: "Generate NFO", aliases: ["nfo", "metadata file"] },
+  "download.generateNfo": {
+    label: "Generate NFO",
+    description: "Media servers read the title, plot, actors and other details of a movie from its NFO file.",
+    aliases: ["nfo", "metadata file"],
+  },
   "download.nfoIgnoreFields": {
     label: "Excluded NFO fields",
     description:
-      "Optional fields that are not written to NFO files; core fields such as title, code and actors are always kept. Leave empty to write all optional fields.",
+      "Optional fields that are not written to NFO files; core fields such as title, code and actors are always kept.",
     aliases: [
       "nfo",
+      "leave out",
       "metadata file",
       "num",
       "number",
@@ -366,7 +344,7 @@ const fields: Record<FieldKey, FieldText> = {
   "titleRepair.enabled": {
     label: "Restore masked words in titles and plots",
     description:
-      "Restore censorship symbols (●, 〇, etc.) in official titles and plots to the original words (e.g. 「催●」 → 「催眠」, 「●っ払う」 → 「酔っ払う」) before translation; the original title is still kept in the NFO.",
+      "Restore censorship symbols (●, 〇, etc.) in official titles and plots to the original words (e.g. 「催●」 → 「催眠」) before translation; the original title is still kept in the NFO.",
     aliases: ["title repair", "masked title", "masked plot"],
   },
   "titleRepair.stripTrailingActors": {
@@ -383,66 +361,63 @@ const fields: Record<FieldKey, FieldText> = {
   "naming.actorNameMore": { label: "Suffix for extra actors" },
   "naming.actorFallbackToStudio": {
     label: "Use studio or seller when no actors",
-    description:
-      "When on, {actor} falls back to the studio or seller name if there are no actors; use {actorFallbackPrefix}{actor} in templates to show the source.",
+    description: "Use {actorFallbackPrefix}{actor} in templates to show the source.",
   },
-  "personSync.actorAliases": {
-    label: "Actor aliases",
-    description:
-      "Unifies the spellings sites use for one actor under a canonical name. Later scrapes write the canonical name into actor lists, the {actor} path and NFOs, and keep the other spellings as person aliases for photo and biography lookups; existing movies are not renamed.",
-    aliases: ["alias", "actor name", "rename"],
+  "naming.releaseRule": {
+    label: "Release date format",
+    description: "Used for {date} in templates; YYYY, MM and DD stand for the year, month and day.",
   },
-  "naming.releaseRule": { label: "Release date format" },
   "naming.folderNameMax": { label: "Maximum folder name length" },
   "naming.fileNameMax": { label: "Maximum file name length" },
   "naming.cnwordStyle": {
     label: "Chinese subtitle marker",
     description:
       "Suffix appended when organizing; the words that recognize file names are under Scrape › File name markers.",
+    aliases: ["Chinese subtitles", "version suffix"],
   },
   "naming.umrStyle": {
     label: "UMR marker",
     description:
       "Suffix appended when organizing; the words that recognize file names are under Scrape › File name markers.",
+    aliases: ["version suffix"],
   },
   "naming.leakStyle": {
     label: "Leak marker",
     description:
       "Suffix appended when organizing; the words that recognize file names are under Scrape › File name markers.",
+    aliases: ["version suffix"],
   },
   "naming.uncensoredStyle": {
     label: "Uncensored marker",
     description:
       "Suffix appended when organizing; the words that recognize file names are under Scrape › File name markers.",
+    aliases: ["version suffix"],
   },
-  "naming.censoredStyle": { label: "Censored marker" },
+  "naming.censoredStyle": { label: "Censored marker", aliases: ["version suffix"] },
   "naming.partStyle": {
     label: "Part style",
-    description: "Keep the original suffix of multi-part videos, or rewrite it as CD / PART / DISC.",
+    aliases: ["multi-part"],
+    description:
+      "When a movie is split into several files, keep their original suffixes or rewrite them all as CD / PART / DISC.",
   },
   "aggregation.behavior.maxSceneImages": {
     label: "Maximum scene images",
-    description: "Upper limit of scene images kept after aggregation.",
     aliases: ["aggregation", "scene images", "max"],
   },
   "aggregation.behavior.maxActors": {
     label: "Maximum actors",
-    description: "Upper limit of actors kept after aggregation.",
     aliases: ["aggregation", "actors", "max"],
   },
   "aggregation.behavior.maxGenres": {
     label: "Maximum tags",
-    description: "Upper limit of genres or tags kept after aggregation.",
     aliases: ["aggregation", "genres", "tags"],
   },
   "translate.enableTranslation": {
     label: "Translate content",
-    description:
-      "Classic machine translation (DeepL, Baidu) is limited in quality, so an LLM is recommended; you can also leave this off and translate NFOs with another tool later.",
+    description: "Classic machine translation (DeepL, Baidu) is limited in quality, so an LLM is recommended.",
   },
   "translate.fields": {
     label: "Fields to translate",
-    description: "Only the selected fields are translated; the rest keep the original text.",
     aliases: ["translation scope"],
   },
   "translate.engine": { label: "Translation engine", aliases: ["translator", "translation"] },
@@ -463,7 +438,7 @@ const fields: Record<FieldKey, FieldText> = {
   },
   "llm.apiKey": {
     label: "API key",
-    description: "Required for the default OpenAI endpoint; optional for local or compatible services as configured.",
+    description: "Required for the official OpenAI endpoint.",
     aliases: ["api key", "token", "openai key"],
   },
   "llm.baseUrl": {
@@ -474,7 +449,7 @@ const fields: Record<FieldKey, FieldText> = {
   "llm.apiFormat": { label: "API protocol" },
   "llm.serviceType": {
     label: "Service type",
-    description: "Select Google or DeepSeek explicitly for custom endpoints; not inferred from the URL.",
+    description: "Select Google or DeepSeek explicitly for custom endpoints.",
   },
   "translate.llmPrompt": { label: "LLM translation prompt", aliases: ["prompt"] },
   "llm.temperature": {
@@ -486,7 +461,7 @@ const fields: Record<FieldKey, FieldText> = {
   "llm.outputFormat": {
     label: "Output format",
     description:
-      "Prompt JSON omits structured output parameters; metadata translation always requests JSON and validates it locally.",
+      "Asks the service to return answers in a set format. Not specified works with every service; Strict JSON structure is the most reliable where the model supports it. A service that doesn't support the chosen format rejects the request.",
   },
   "llm.timeout": { label: "Request timeout (s)" },
   "llm.maxRetries": { label: "Max retries" },
@@ -497,13 +472,13 @@ const fields: Record<FieldKey, FieldText> = {
   "personSync.downloadActorPhotos": {
     label: "Download actor photos",
     description:
-      "Downloads actor photos into each movie's .actors folder based on the photo source order above, allowing media servers to display or sync local avatars. If you already manage actor photos another way, turn this off to speed up scraping.",
+      "Saved to each movie's .actors folder for media servers to read or sync. If you already manage actor photos another way, turn this off to speed up scraping.",
     aliases: ["actor photo", "avatar", "person photo", ".actors"],
   },
   "personSync.syncAfterPublish": {
     label: "Sync actors after scraping",
     description:
-      "When a scrape run ends, wait for each server to scan the new movies, then sync their actors. Actors the run added get MDCz's info and photo in place of what the server matched by name, and are locked; actors the server already had only get what they miss. Applies to servers with folder refresh after organizing turned on.",
+      "Wait for each server to scan the new movies, then sync their actors. Actors the run added get MDCz's info and photo in place of what the server matched by name, and are locked; actors the server already had only get what they miss. Applies to servers with folder refresh after organizing turned on.",
   },
   "personSync.bioLabelLanguage": {
     label: "Actor bio label language",
@@ -517,13 +492,12 @@ const fields: Record<FieldKey, FieldText> = {
   },
   "jellyfin.useProxy": {
     label: "Use proxy for Jellyfin",
-    description: "Connects directly by default; turn on only when a remote Jellyfin server requires the global proxy.",
+    description: "Turn on only when the server must be reached through the proxy.",
     aliases: ["proxy", "direct", "jellyfin"],
   },
   "jellyfin.lockOverviewAfterSync": {
     label: "Lock person overview after sync",
-    description:
-      "After writing the overview, add Overview to LockedFields so Jellyfin metadata refreshes are less likely to overwrite it.",
+    description: "Adds Overview to LockedFields so Jellyfin metadata refreshes are less likely to overwrite it.",
   },
   "emby.url": { label: "Emby server URL", aliases: ["media server", "emby", "server"] },
   "emby.apiKey": { label: "Emby API Key" },
@@ -533,18 +507,16 @@ const fields: Record<FieldKey, FieldText> = {
   },
   "emby.useProxy": {
     label: "Use proxy for Emby",
-    description: "Connects directly by default; turn on only when a remote Emby server requires the global proxy.",
+    description: "Turn on only when the server must be reached through the proxy.",
     aliases: ["proxy", "direct", "emby"],
   },
   "emby.notifyAfterPublish": {
     label: "Refresh folder after organizing",
-    description:
-      "After a movie is organized into the library, ask Emby to scan just that folder so it appears without a full library refresh.",
+    description: "Ask Emby to scan just the movie's folder so it appears without a full library refresh.",
   },
   "jellyfin.notifyAfterPublish": {
     label: "Refresh folder after organizing",
-    description:
-      "After a movie is organized into the library, ask Jellyfin to scan just that folder so it appears without a full library refresh.",
+    description: "Ask Jellyfin to scan just the movie's folder so it appears without a full library refresh.",
   },
   "automation.pathMappings": {
     label: "Downloader path mappings",
@@ -591,18 +563,17 @@ const fields: Record<FieldKey, FieldText> = {
   "notifications.ntfyToken": { label: "ntfy access token", description: "Leave empty for public topics." },
   "notifications.dailyDigest": {
     label: "Daily digest",
-    description: "Once a day, report the movies added in the last day and how many files are pending.",
+    description: "Reports the movies added in the last day and how many files are pending.",
   },
   "notifications.digestHour": { label: "Digest hour (0-23)", description: "Server local time." },
   "shortcuts.startOrStopScrape": {
     label: "Start/stop scraping",
-    description: "Example: S",
     aliases: ["hotkey", "shortcut"],
   },
-  "shortcuts.retryScrape": { label: "Scrape again", description: "Example: R" },
-  "shortcuts.openFolder": { label: "Open containing folder", description: "Example: F" },
-  "shortcuts.editNfo": { label: "Edit NFO", description: "Example: E" },
-  "shortcuts.playVideo": { label: "Play video", description: "Example: P" },
+  "shortcuts.retryScrape": { label: "Scrape again" },
+  "shortcuts.openFolder": { label: "Open containing folder" },
+  "shortcuts.editNfo": { label: "Edit NFO" },
+  "shortcuts.playVideo": { label: "Play video" },
   "ui.showLogsPanel": { label: "Show log panel", aliases: ["logs", "log panel"] },
   "ui.useCustomTitleBar": {
     label: "Use custom title bar",
@@ -611,13 +582,11 @@ const fields: Record<FieldKey, FieldText> = {
   },
   "ui.closeToTray": {
     label: "Close to system tray",
-    description:
-      "Hide to the system tray instead of quitting when closing the window; running tasks continue in the background.",
+    description: "Running tasks continue in the background.",
     aliases: ["tray", "background"],
   },
   "ui.startMinimizedToTray": {
     label: "Start minimized to tray",
-    description: "Launch hidden in the system tray without showing the main window.",
     aliases: ["tray", "silent start"],
   },
   "ui.hideDock": { label: "Hide Dock icon" },

@@ -53,15 +53,4 @@ describe("maintenance NFO snapshot identifiers", () => {
 
     expect(parsed.crawlerData).toMatchObject({ number: "DMM-001", website: Website.DMM });
   });
-
-  it("rejects NFO files without a reliable number", () => {
-    expect(() =>
-      parseNfoSnapshot(`
-        <movie>
-          <title>No Number</title>
-          <javdbid>source-id</javdbid>
-        </movie>
-      `),
-    ).toThrow("NFO missing number");
-  });
 });

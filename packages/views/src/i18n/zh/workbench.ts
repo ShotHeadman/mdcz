@@ -14,15 +14,13 @@ export const workbench: Messages["workbench"] = {
 
   // Frame actions
   analyzingFiles: "正在分析文件...",
-  runSummary: (succeeded: number, failed: number, skipped: number, duration: string | null) =>
-    [`成功 ${succeeded}`, `失败 ${failed}`, `跳过 ${skipped}`, duration ?? ""].filter(Boolean).join(" · "),
   resumeScrape: "恢复刮削任务",
   pauseScrape: "暂停刮削任务",
   resume: "恢复",
   pause: "暂停",
   stopScrape: "停止刮削任务",
   stop: "停止",
-  scrapeReturnDescription: "返回后会清空当前刮削结果并回到工作台初始页面。确定继续吗？",
+  scrapeReturnDescription: "返回后会清空当前刮削结果。确定继续吗？",
   rescrapeDirectory: "重新刮削此目录",
   taskStateVideos: "视频",
   taskStateSkipped: "跳过",

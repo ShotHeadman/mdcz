@@ -114,6 +114,26 @@ export class WindowService {
     });
     // The page is web's app, titled for the browser.
     mainWindow.on("page-title-updated", (event) => event.preventDefault());
+    // Without browser chrome, mouse side buttons and Alt+←/→ (⌘[ / ⌘] on macOS) are how a user walks history.
+    const { navigationHistory } = mainWindow.webContents;
+    const walkHistory = (direction: "back" | "forward") => {
+      if (direction === "back" && navigationHistory.canGoBack()) navigationHistory.goBack();
+      if (direction === "forward" && navigationHistory.canGoForward()) navigationHistory.goForward();
+    };
+    mainWindow.on("app-command", (_event, command) => {
+      if (command === "browser-backward") walkHistory("back");
+      if (command === "browser-forward") walkHistory("forward");
+    });
+    mainWindow.webContents.on("before-input-event", (event, input) => {
+      if (input.type !== "keyDown" || input.shift || input.control) return;
+      const keys =
+        process.platform === "darwin"
+          ? { held: input.meta && !input.alt, back: "[", forward: "]" }
+          : { held: input.alt && !input.meta, back: "ArrowLeft", forward: "ArrowRight" };
+      if (!keys.held || (input.key !== keys.back && input.key !== keys.forward)) return;
+      event.preventDefault();
+      walkHistory(input.key === keys.back ? "back" : "forward");
+    });
 
     mainWindow.on("close", (event) => {
       if (this.closeToTray) {

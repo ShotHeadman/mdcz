@@ -3,6 +3,7 @@ import path from "node:path";
 import { filesystemPathKey, type MediaRoot } from "@mdcz/media-store";
 import type { Configuration } from "@mdcz/shared/config";
 import { toErrorMessage } from "@mdcz/shared/error";
+import { formatBytes } from "@mdcz/shared/format";
 import { buildFileId } from "@mdcz/shared/mediaIdentity";
 import type { MovieNaming, PublicationTarget } from "@mdcz/shared/mediaLibrary";
 import type { RootFileRef } from "@mdcz/shared/mediaRef";
@@ -31,10 +32,10 @@ import type { RuntimeActorImageService, RuntimeActorSourceProvider } from "./act
 import type { AggregationResult, AggregationService, ManualScrapeOptions } from "./aggregation";
 import { DirectoryInventory } from "./DirectoryInventory";
 import type { DownloadManager } from "./download";
-import type { FileOrganizer, ResolvedPublicationLayout } from "./FileOrganizer";
+import type { FileOrganizer, MediaLink, OrganizePlan, ResolvedPublicationLayout } from "./FileOrganizer";
 import { resolveFileInfoWithSubtitles } from "./media";
 import { getNfoReadCandidates, getNfoWritePaths, type NfoGenerator, type NfoOptions } from "./nfo";
-import { assignVersionLabels, versionKey } from "./organize/versionLabels";
+import { assignVersionLabels, versionHeight, versionKey } from "./organize/versionLabels";
 import {
   downloadCrawlerAssets,
   prepareOutputCrawlerData,
@@ -78,11 +79,12 @@ export interface FileScraperDependencies {
   aggregationService: Pick<AggregationService, "aggregate">;
   downloadManager: DownloadManager;
   fileOrganizer: FileOrganizer;
-  findExistingMovie?(
-    targetVideoPath: string,
-    number: string,
-    sourcePaths: readonly string[],
-  ): Promise<Pick<PreparedMovieGroup, "movieId" | "assets"> | undefined>;
+  findExistingMovie?(input: {
+    playedPath: string;
+    link?: MediaLink["kind"];
+    number: string;
+    sourcePaths: readonly string[];
+  }): Promise<Pick<PreparedMovieGroup, "movieId" | "assets"> | undefined>;
   getConfiguration(): Promise<Configuration>;
   logger: { info(message: string): void; warn(message: string): void; error(message: string): void };
   nfoGenerator: NfoGenerator;
@@ -203,8 +205,7 @@ export class FileScraper {
 
   async prepareGroup(
     entries: readonly {
-      filePath: string;
-      fileInfo?: FileInfo;
+      fileInfo: FileInfo;
       groupMovieId?: string;
       groupFileId?: string;
       groupAssets?: Array<RootFileRef & { fileId: string | null; kind: string; published: boolean }>;
@@ -226,21 +227,18 @@ export class FileScraper {
     }
     const configuration = structuredClone(entries[0].options.configuration ?? (await this.deps.getConfiguration()));
     const inventory = this.options.inventory ?? new DirectoryInventory();
-    const members = entries.map(
-      ({ filePath, fileInfo: providedFileInfo, groupMovieId, groupFileId, groupAssets, options, progress }, index) => {
-        const fileInfo = providedFileInfo ?? parseFileInfo(filePath, configuration.scrape);
-        const fileId = groupFileId ?? buildFileId(fileInfo.filePath);
-        return {
-          options,
-          groupMovieId,
-          groupAssets,
-          progress: progress ?? { fileIndex: index + 1, totalFiles: entries.length },
-          fileInfo,
-          identity: toScrapeIdentity(fileId, fileInfo, options),
-          signalService: options.signalService ?? this.deps.signalService,
-        };
-      },
-    );
+    const members = entries.map(({ fileInfo, groupMovieId, groupFileId, groupAssets, options, progress }, index) => {
+      const fileId = groupFileId ?? buildFileId(fileInfo.filePath);
+      return {
+        options,
+        groupMovieId,
+        groupAssets,
+        progress: progress ?? { fileIndex: index + 1, totalFiles: entries.length },
+        fileInfo,
+        identity: toScrapeIdentity(fileId, fileInfo, options),
+        signalService: options.signalService ?? this.deps.signalService,
+      };
+    });
     try {
       throwIfAborted(signal);
       const inspected = [];
@@ -260,7 +258,7 @@ export class FileScraper {
           throw error;
         });
         if (!facts.isFile()) throw new Error("Scrape source is not a file");
-        const resolved = await resolveFileInfoWithSubtitles(parsedFileInfo.filePath, { parsedFileInfo, inventory });
+        const resolved = await resolveFileInfoWithSubtitles(parsedFileInfo, inventory);
         member.fileInfo = resolved.fileInfo;
         member.identity = toScrapeIdentity(member.identity.fileId, resolved.fileInfo, options);
         let localState = options.localState;
@@ -377,44 +375,78 @@ export class FileScraper {
       const plans = inspected.map((member) => planMember(member));
       let movieId = inspected[0].groupMovieId ?? randomUUID();
       let assets = inspected[0].groupAssets ?? [];
+      const playedPath = (plan: OrganizePlan) => plan.link?.path ?? plan.targetVideoPath;
+      // Versions left at their sources keep their own names; placed videos and links share the movie's name.
+      const versioned = plans[0].mode === "move" || plans[0].link !== undefined;
       const occupiedKeys = new Set<string>();
-      const renaming = plans[0].mode === "move";
       const sourcePaths = inspected.map((member) => member.fileInfo.filePath);
-      for (const plan of renaming ? plans : []) {
-        const existing = await this.deps.findExistingMovie?.(plan.targetVideoPath, crawlerData.number, sourcePaths);
+      for (const plan of versioned ? plans : []) {
+        const existing = await this.deps.findExistingMovie?.({
+          playedPath: playedPath(plan),
+          link: plan.link?.kind,
+          number: crawlerData.number,
+          sourcePaths,
+        });
         if (!existing) continue;
         if (occupiedKeys.size && existing.movieId !== movieId)
           throw new Error("Movie versions belong to different library movies");
-        occupiedKeys.add(versionKey(plan.targetVideoPath));
+        occupiedKeys.add(versionKey(playedPath(plan)));
         movieId = existing.movieId;
         assets = existing.assets;
       }
-      const labels = renaming
-        ? assignVersionLabels(
-            inspected.map((member, index) => ({
-              sourcePath: member.fileInfo.filePath,
-              targetVideoPath: plans[index].targetVideoPath,
-              multipart: Boolean(member.fileInfo.part),
-              height: member.videoMeta?.height,
-              filenameResolution: member.fileInfo.resolution,
-              size: member.size,
-            })),
-            occupiedKeys,
+      const candidates = versioned
+        ? await Promise.all(
+            inspected.map(async (member, index) => {
+              const { link, targetVideoPath } = plans[index];
+              const source = filesystemPathKey(await inventory.entryPath(member.fileInfo.filePath));
+              const placed = link
+                ? await inventory.linkedIdentity(link.kind, link.path)
+                : filesystemPathKey(await inventory.entryPath(targetVideoPath));
+              return {
+                sourcePath: member.fileInfo.filePath,
+                playedPath: playedPath(plans[index]),
+                inPlace: placed === source,
+                multipart: Boolean(member.fileInfo.part),
+                height: member.videoMeta?.height,
+                filenameResolution: member.fileInfo.resolution,
+                size: member.size,
+              };
+            }),
           )
         : [];
+      const labels = assignVersionLabels(candidates, occupiedKeys);
+      const labeledPlans = inspected.map((member, index) => {
+        const label = labels[index];
+        return label ? planMember(member, label) : plans[index];
+      });
+      const sharedNames = new Map<string, number[]>();
+      for (const [index, plan] of versioned ? labeledPlans.entries() : []) {
+        const key = versionKey(playedPath(plan));
+        sharedNames.set(key, [...(sharedNames.get(key) ?? []), index]);
+      }
+      for (const [key, indices] of sharedNames) {
+        const occupied = occupiedKeys.has(key);
+        if (indices.length < 2 && !occupied) continue;
+        const versions = indices.map((index) => {
+          const height = versionHeight(candidates[index]);
+          const resolution = height ? `${height}p` : "resolution unknown";
+          return `${path.basename(sourcePaths[index])} (${formatBytes(candidates[index].size)}, ${resolution})`;
+        });
+        if (occupied) versions.unshift("the version already in the library");
+        const name = path.parse(playedPath(labeledPlans[indices[0]])).name;
+        throw new Error(
+          `Versions of ${crawlerData.number} would share the name ${name}: ${versions.join(", ")}. ` +
+            'Versions are told apart by resolution: add it to the file name where it is missing (for example "-1080p" or "-4K"), mark a different edition (for example "-C" for subtitles), or remove the copy you don\'t need.',
+        );
+      }
       const outputPlans = [];
       for (const [index, member] of inspected.entries()) {
-        const label = labels[index];
         outputPlans.push(
-          await this.deps.fileOrganizer.resolveOutputPlan(
-            label ? planMember(member, label) : plans[index],
-            member.fileInfo.filePath,
-            {
-              existingMetadataDir: path.dirname(member.fileInfo.filePath),
-              subtitleSidecars: member.subtitleSidecars,
-              inventory,
-            },
-          ),
+          await this.deps.fileOrganizer.resolveOutputPlan(labeledPlans[index], member.fileInfo.filePath, {
+            existingMetadataDir: path.dirname(member.fileInfo.filePath),
+            subtitleSidecars: member.subtitleSidecars,
+            inventory,
+          }),
         );
         throwIfAborted(signal);
         this.setProgress(member.progress, 50);

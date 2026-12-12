@@ -151,8 +151,8 @@ export const parseNfoSnapshot = (xml: string): ParsedNfoSnapshot => {
   const releaseDate = premiered ?? releasedate;
   const ratingText = toStringValue(movieNode.rating);
   const identifier = resolveNfoIdentifier(movieNode);
+  // Media servers write no number (Jellyfin keeps a plugin's id as <{provider}id>); the video's file name supplies it.
   const number = identifier.number ?? "";
-  if (!number) throw new Error("NFO missing number");
   if (!title) throw new Error("NFO missing title");
 
   const actorNodes = toArray(movieNode.actor);

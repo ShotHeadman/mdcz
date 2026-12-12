@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { resolveRootRelativePath } from "@mdcz/media-store";
+import { filesystemPathKey, isPathInside, resolveRootRelativePath } from "@mdcz/media-store";
 import type {
   LibraryRepository,
   MediaLibraryRepository,
@@ -27,6 +29,11 @@ import type { ScrapeStartInput } from "@mdcz/shared/serverDtos";
 import { z } from "zod";
 import type { MaintenanceRuntime } from "../maintenance/MaintenanceRuntime";
 import { committedMovieRows } from "../publication/committedMovie";
+import { acquireOutputDirectories } from "../publication/outputMutex";
+import { toRootFileRef } from "../publication/outputRefs";
+import { WriteOutput } from "../publication/WriteOutput";
+import { DirectoryInventory } from "../scrape/DirectoryInventory";
+import { isStrmFile, prepareMovedStrmContent } from "../scrape/utils/strm";
 import { runtimeLoggerService } from "../shared";
 import { toMediaLibrary, toPublicationTarget } from "./mediaLibraryService";
 import type { ConfiguredMediaRootService } from "./mediaRootService";
@@ -194,6 +201,57 @@ export class PendingService {
   async ignore(ids: readonly string[]): Promise<void> {
     (await this.deps.repositories()).pending.delete(ids);
     this.deps.onChanged?.();
+  }
+
+  /**
+   * For .strm files that will never scrape: the media server still lists them, only without metadata. The library
+   * records each copy and its source, so a folder scrape leaves that source out like any other copied movie's.
+   */
+  async copyAsIs(ids: readonly string[]): Promise<void> {
+    const repositories = await this.deps.repositories();
+    const roots = await this.deps.mediaRoots.listRoots();
+    const inventory = new DirectoryInventory();
+    try {
+      for (const id of ids) {
+        const item = repositories.pending.get(id);
+        const library = item.libraryId ? toMediaLibrary(repositories.mediaLibraries.get(item.libraryId)) : undefined;
+        if (item.kind === "uncensored" || library?.placement !== "copy" || !isStrmFile(item.relativePath))
+          throw new Error(`${item.relativePath} is not a .strm file pending for a copy library`);
+        const sourcePath = resolveRootRelativePath(await this.deps.mediaRoots.get(item.rootId), item.relativePath);
+        if (!isPathInside(library.sourcePath, sourcePath))
+          throw new Error(`${sourcePath} is outside the source directory of library "${library.name}"`);
+        const targetPath = path.join(library.outputPath, path.relative(library.sourcePath, sourcePath));
+        const target = toRootFileRef(targetPath, roots);
+        const title = path.parse(sourcePath).name;
+        const data = (await prepareMovedStrmContent(sourcePath, targetPath)) ?? (await readFile(sourcePath));
+        const retainedSourceIdentity = filesystemPathKey(await inventory.entryPath(sourcePath));
+        const release = await acquireOutputDirectories([targetPath]);
+        try {
+          // The target is derived from the source path, so whatever already sits there is an earlier copy of this file.
+          await new WriteOutput().install([{ targetPath, data }], {
+            protectedMediaFiles: [sourcePath],
+            commit: () =>
+              repositories.pending.commitPublication(
+                { id: randomUUID(), mediaIdentity: item.number ?? title, number: item.number, title },
+                [
+                  {
+                    fileId: randomUUID(),
+                    retainedSourceIdentity,
+                    rootId: target.rootId,
+                    rootRelativePath: target.relativePath,
+                    size: Buffer.byteLength(data),
+                  },
+                ],
+                { clearFiles: [item] },
+              ),
+          });
+        } finally {
+          release();
+        }
+      }
+    } finally {
+      this.deps.onChanged?.();
+    }
   }
 
   private async saveRule(rule: NonNullable<PendingRetryInput["rule"]>, number: string | undefined): Promise<void> {

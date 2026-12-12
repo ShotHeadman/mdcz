@@ -32,7 +32,7 @@ import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useLoad } from "../common/useLoad";
 import { useT } from "../i18n";
 import { PathAutocompleteInput, type PathAutocompleteResult } from "../path";
-import { NamingTemplateHelp } from "../settings/settingsContent";
+import { NamingTemplateHelp } from "../settings/NamingTemplateHelp";
 
 export interface LibraryEditorDialogProps {
   open: boolean;
@@ -112,7 +112,7 @@ export function LibraryEditorDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[90vh] max-w-2xl overflow-y-auto"
+        className="max-w-2xl"
         onEscapeKeyDown={(event) => {
           // Escape first closes an open path suggestion list; the dialog stays.
           if (event.target instanceof HTMLElement && event.target.getAttribute("aria-expanded") === "true")

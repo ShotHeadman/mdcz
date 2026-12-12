@@ -1,103 +1,57 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ActorMappingLanguageTarget, LanguageTarget, TranslationMappingStore } from "../scrape/translate/types";
+import type { BuiltInNameMappings } from "@mdcz/shared/nameMappings";
+import { normalizeTermKey } from "../scrape/translate/shared";
+import type { TranslationMappingStore } from "../scrape/translate/types";
 
-type MappingCategory = "actor" | "genre";
-
-interface MappingEntry {
-  zh_cn: string;
-  zh_tw: string;
-  jp: string;
-  keywords: string[];
+interface GenreTable {
+  /** Terms that are dropped instead of published. */
+  remove: string[];
+  entries: { canonical: string; aliases: string[] }[];
 }
 
-interface ActorMappingRow {
-  canonical: string;
-  aliases: string[];
-}
-
-interface GenreMappingRow {
-  zh_cn: string;
-  zh_tw: string;
-  jp: string;
-  keywords: string[];
-}
-
-const MAPPING_FILE: Record<MappingCategory, string> = {
-  actor: "mapping_actor.json",
-  genre: "mapping_info.json",
-};
-
-const normalizeKeyword = (input: string): string => input.normalize("NFC").trim().toUpperCase();
+const GENRE_FILE = "mapping_info.json";
 
 export class FileTranslationMappingStore implements TranslationMappingStore {
-  private loaded = false;
-  private actorIndex = new Map<string, MappingEntry>();
-  private genreIndex = new Map<string, MappingEntry>();
+  private data?: Promise<{ table: GenreTable; index: Map<string, string> }>;
 
   constructor(private readonly directory: string) {}
 
-  async findMappedActorName(value: string, language: ActorMappingLanguageTarget = "zh_cn"): Promise<string | null> {
-    return await this.lookup(value, "actor", language);
+  async findMappedGenreName(value: string): Promise<string | null> {
+    return (await this.load()).index.get(normalizeTermKey(value)) ?? null;
   }
 
-  async findMappedGenreName(value: string, language: LanguageTarget = "zh_cn"): Promise<string | null> {
-    return await this.lookup(value, "genre", language);
+  async tables(): Promise<BuiltInNameMappings> {
+    const { table } = await this.load();
+    return {
+      genres: table.entries.map(({ canonical, aliases }) => ({ name: canonical, aliases })),
+      removedGenres: table.remove,
+    };
   }
 
-  private async ensureLoaded(): Promise<void> {
-    if (this.loaded) return;
-
-    const [actorDocument, genreDocument] = await Promise.all([
-      readFile(join(this.directory, MAPPING_FILE.actor), "utf8"),
-      readFile(join(this.directory, MAPPING_FILE.genre), "utf8"),
-    ]);
-    const actorRows = (JSON.parse(actorDocument) as { entries: ActorMappingRow[] }).entries;
-    const genreRows = (JSON.parse(genreDocument) as { entries: GenreMappingRow[] }).entries;
-    const actors = actorRows.map(({ canonical, aliases }) => ({
-      zh_cn: canonical,
-      zh_tw: canonical,
-      jp: canonical,
-      keywords: [...aliases, canonical].map(normalizeKeyword),
-    }));
-    const genres = genreRows.map((row) => ({
-      zh_cn: row.zh_cn,
-      zh_tw: row.zh_tw,
-      jp: row.jp,
-      keywords: row.keywords.map(normalizeKeyword),
-    }));
-
-    this.actorIndex = this.buildIndex(actors);
-    this.genreIndex = this.buildIndex(genres);
-    this.loaded = true;
-  }
-
-  private buildIndex(entries: MappingEntry[]): Map<string, MappingEntry> {
-    const index = new Map<string, MappingEntry>();
-    for (const entry of entries) {
-      for (const keyword of entry.keywords) {
-        if (!index.has(keyword)) index.set(keyword, entry);
+  private load() {
+    this.data ??= (async () => {
+      const table: GenreTable = JSON.parse(await readFile(join(this.directory, GENRE_FILE), "utf8"));
+      const index = new Map<string, string>();
+      const owners = new Map<string, string>();
+      const terms = [
+        ...table.remove.map((term) => ({ term, mapped: "", owner: "remove" })),
+        ...table.entries.flatMap(({ canonical, aliases }) =>
+          [canonical, ...aliases].map((term) => ({ term, mapped: canonical.trim(), owner: canonical })),
+        ),
+      ];
+      for (const { term, mapped, owner } of terms) {
+        const key = normalizeTermKey(term);
+        if (!key) throw new Error(`Empty mapping term in ${GENRE_FILE} (${owner})`);
+        const existing = owners.get(key);
+        if (existing !== undefined) {
+          throw new Error(`Duplicate mapping term "${term}" in ${GENRE_FILE}: "${existing}" vs "${owner}"`);
+        }
+        owners.set(key, owner);
+        index.set(key, mapped);
       }
-    }
-    return index;
-  }
-
-  private async lookup(
-    value: string,
-    category: MappingCategory,
-    language: ActorMappingLanguageTarget,
-  ): Promise<string | null> {
-    await this.ensureLoaded();
-    const entry = (category === "actor" ? this.actorIndex : this.genreIndex).get(normalizeKeyword(value));
-    if (!entry) return null;
-
-    const mapped =
-      language === "zh_tw"
-        ? entry.zh_tw || entry.zh_cn
-        : language === "jp"
-          ? entry.jp || entry.zh_cn
-          : entry.zh_cn || entry.zh_tw;
-    const cleaned = mapped.replaceAll("删除", "").trim();
-    return category === "genre" ? cleaned : cleaned || null;
+      return { table, index };
+    })();
+    return this.data;
   }
 }

@@ -39,7 +39,6 @@ export const isSecretField = (key: string): boolean => isBriefSettingsKey(key) &
 
 /** Entries of the two object lists are added whole and removed by this key. */
 export const SETTINGS_ENTRY_KEYS: Partial<Record<FieldKey, string>> = {
-  "personSync.actorAliases": "name",
   "automation.pathMappings": "from",
 };
 

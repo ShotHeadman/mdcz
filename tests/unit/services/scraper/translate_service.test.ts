@@ -19,7 +19,6 @@ vi.mock("node:timers/promises", () => {
   };
 });
 
-const findMappedActorName = vi.fn();
 const findMappedGenreName = vi.fn();
 
 const createBaseConfig = () => {
@@ -46,10 +45,7 @@ const createTranslateService = (networkClient: NetworkClient, llmApiClient: LlmA
   new TranslateService(networkClient, {
     llmApiClient,
     logger,
-    mappingStore: {
-      findMappedActorName,
-      findMappedGenreName,
-    },
+    mappingStore: { findMappedGenreName },
   });
 
 const createLogger = () => ({
@@ -62,7 +58,6 @@ const createLogger = () => ({
 describe("TranslateService term consistency", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(findMappedActorName).mockResolvedValue(null);
     vi.mocked(findMappedGenreName).mockResolvedValue(null);
   });
 
@@ -79,7 +74,7 @@ describe("TranslateService term consistency", () => {
         title: "Japanese title",
         plot: "Japanese plot",
         number: "DLDSS-463",
-        actors: ["同一日语词", "同一日语词"],
+        actors: [],
         genres: ["同じ日本語"],
         scene_images: [],
         website: Website.DMM,
@@ -95,7 +90,6 @@ describe("TranslateService term consistency", () => {
       }),
       undefined,
     );
-    expect(translated.data.actors).toEqual(["同一日语词"]);
     expect(translated.data.title_zh).toBe("中文标题");
     expect(translated.data.plot_zh).toBe(plot);
     expect(translated.data.genres).toEqual(["统一译名"]);
@@ -129,41 +123,31 @@ describe("TranslateService term consistency", () => {
     expect(translated.data.genres).toEqual(["ジャンル"]);
   });
 
-  it("applies actor/genre mappings without llm and preserves actor photos", async () => {
+  it("maps genres by the built-in table without the translator, except those the user mapped", async () => {
     const generateText = vi.fn();
-    const llmApiClient = createLlmApiClient(generateText);
-
-    vi.mocked(findMappedActorName).mockResolvedValue("小花暖");
-    vi.mocked(findMappedGenreName).mockImplementation(async (term) => (term === "Sample" ? "" : "小花暖"));
-
-    const service = createTranslateService(new NetworkClient({}), llmApiClient);
-    const config = createBaseConfig();
+    vi.mocked(findMappedGenreName).mockImplementation(async (term) => (term === "Sample" ? "" : "内射"));
+    const service = createTranslateService(new NetworkClient({}), createLlmApiClient(generateText));
+    const config = configurationSchema.parse({
+      ...createBaseConfig(),
+      nameMappings: { genres: [{ name: "中出", aliases: ["中出し"] }] },
+    });
 
     const translated = await service.translateCrawlerData(
       {
         title: " ",
-        number: "DLDSS-463",
-        actors: ["小花のん"],
-        actor_profiles: [{ name: "小花のん", photo_url: "https://img.example.com/actor-a.jpg" }],
-        genres: ["小花のん", "Sample", "Sample"],
+        number: "ABC-123",
+        actors: ["平野苍"],
+        genres: ["中出し", "なかだし", "Sample", "Sample"],
         scene_images: [],
         website: Website.DMM,
       },
       config,
     );
 
+    expect(translated.data.actors).toEqual(["平野苍"]);
+    expect(translated.data.genres).toEqual(["中出", "内射"]);
+    expect(vi.mocked(findMappedGenreName).mock.calls).toEqual([["なかだし"], ["Sample"]]);
     expect(generateText).not.toHaveBeenCalled();
-    expect(vi.mocked(findMappedActorName)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(findMappedGenreName)).toHaveBeenCalledTimes(2);
-    expect(translated.data.actors).toEqual(["小花暖"]);
-    expect(translated.data.genres).toEqual(["小花暖"]);
-    expect(translated.data.actor_profiles).toEqual([
-      {
-        name: "小花暖",
-        aliases: ["小花のん"],
-        photo_url: "https://img.example.com/actor-a.jpg",
-      },
-    ]);
   });
 
   it.each([
@@ -452,14 +436,12 @@ describe("TranslateService term consistency", () => {
         baiduAppId: "app",
         baiduApiKey: "secret",
       });
-      findMappedActorName.mockResolvedValue("小花暖");
       findMappedGenreName.mockImplementation(async (term) => (term === "Mapped" ? "剧情" : null));
       const data = {
         title: "Original title",
         plot: "Original plot",
         number: "TEST-1",
         actors: ["小花のん"],
-        actor_profiles: [{ name: "小花のん", photo_url: "https://example.test/actor.jpg" }],
         genres: ["Mapped", "Drama"],
         scene_images: [],
         website: Website.DMM,
@@ -471,9 +453,7 @@ describe("TranslateService term consistency", () => {
       await expect(service.translateCrawlerData(data, config)).resolves.toEqual({
         data: {
           ...data,
-          actors: ["小花暖"],
           genres: ["剧情", "Drama"],
-          actor_profiles: [{ name: "小花暖", aliases: ["小花のん"], photo_url: "https://example.test/actor.jpg" }],
           title_zh: undefined,
           plot_zh: undefined,
         },

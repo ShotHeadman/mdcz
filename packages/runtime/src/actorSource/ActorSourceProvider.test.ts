@@ -11,8 +11,8 @@ describe("ActorSourceProvider media-server ports", () => {
     const result = await provider.lookup(
       {
         paths: { actorPhotoFolder: "", mediaPath: "" },
+        nameMappings: { actors: [] },
         personSync: {
-          actorAliases: [],
           personImageSources: ["gfriends"],
           personOverviewSources: [],
         },
@@ -50,8 +50,8 @@ describe("ActorSourceProvider media-server ports", () => {
     const result = await provider.lookup(
       {
         paths: { actorPhotoFolder: "", mediaPath: "" },
+        nameMappings: { actors: [] },
         personSync: {
-          actorAliases: [],
           personImageSources: ["local", "gfriends"],
           personOverviewSources: [],
         },
@@ -63,5 +63,44 @@ describe("ActorSourceProvider media-server ports", () => {
     expect(result.profile.photo_url).toBe("/photos/actor-a.jpg");
     expect(result.profileSources.photo_url).toBe("local");
     expect(loggedWarnings).toEqual(["local source note"]);
+  });
+
+  it("lists the stage names of the first source whose performer used the name, and fails when one that failed might have known them", async () => {
+    const calls: string[] = [];
+    const source = (name: "minnano" | "avbase", result: Omit<ActorSourceResult, "source" | "warnings">) => ({
+      name,
+      lookup: async (): Promise<ActorSourceResult> => {
+        calls.push(name);
+        return { source: name, warnings: [`${name} note`], ...result };
+      },
+    });
+    const lookup = (registry: BaseActorSource[], name: string) =>
+      new ActorSourceProvider({ registry: new ActorSourceRegistry(registry) }).lookupStageNames({} as never, name);
+    const minnanoKnows = source("minnano", { success: true, profile: { name: "橋本ありな", aliases: ["新ありな"] } });
+
+    await expect(
+      lookup(
+        [source("avbase", { success: true, profile: { name: "新ありな", aliases: ["橋本ありな"] } }), minnanoKnows],
+        "橋本ありな",
+      ),
+    ).resolves.toEqual(["橋本ありな", "新ありな"]);
+    expect(calls).toEqual(["avbase"]);
+    // avbase's search returned someone else, so みんなのAV decides.
+    await expect(
+      lookup(
+        [source("avbase", { success: true, profile: { name: "別人", aliases: ["別名"] } }), minnanoKnows],
+        "橋本ありな",
+      ),
+    ).resolves.toEqual(["橋本ありな", "新ありな"]);
+    await expect(
+      lookup([source("avbase", { success: true }), source("minnano", { success: true })], "Nobody"),
+    ).resolves.toEqual(["Nobody"]);
+    await expect(lookup([source("avbase", { success: false }), minnanoKnows], "橋本ありな")).resolves.toEqual([
+      "橋本ありな",
+      "新ありな",
+    ]);
+    await expect(
+      lookup([source("avbase", { success: false }), source("minnano", { success: true })], "Nobody"),
+    ).rejects.toThrow(/avbase note/u);
   });
 });

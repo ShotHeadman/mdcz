@@ -1,4 +1,4 @@
-import { normalizeActorName } from "./actorAliases";
+import { normalizeActorName } from "./actorNames";
 import type { CrawlerData, NfoEditorField } from "./types";
 
 export const applyNfoEditorChanges = (

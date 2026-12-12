@@ -111,3 +111,14 @@ export type BatchTranslateApplyResultItem = {
   translatedFields: BatchTranslateField[];
   error?: string;
 };
+
+/** Every subtitle found counts once, as copied, existing, unmatched or failed. */
+export type SubtitleMatchResult = {
+  /** Subtitles copied, or the ones a dry run would copy. */
+  copied: number;
+  /** Movies those subtitles belong to. */
+  movies: number;
+  existing: number;
+  unmatched: number;
+  failed: number;
+};

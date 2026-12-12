@@ -1,6 +1,18 @@
 import type { ToolDefinition } from "@mdcz/shared/toolCatalog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, Label } from "@mdcz/ui";
-import { Bug, FileSearch, FileText, FolderOpen, Languages, Link2, Search, ShoppingCart, UserCheck } from "lucide-react";
+import {
+  Bug,
+  Captions,
+  Combine,
+  FileSearch,
+  FileText,
+  FolderOpen,
+  Languages,
+  Link2,
+  Search,
+  ShoppingCart,
+  UserCheck,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useT } from "../i18n";
 
@@ -13,6 +25,8 @@ export const ToolCardIcon = ({ icon }: { icon: ToolDefinition["overviewIcon"] })
   if (icon === "link") return <Link2 className={iconClassName} strokeWidth={1.8} />;
   if (icon === "translate") return <Languages className={iconClassName} strokeWidth={1.8} />;
   if (icon === "search") return <Search className={iconClassName} strokeWidth={1.8} />;
+  if (icon === "merge") return <Combine className={iconClassName} strokeWidth={1.8} />;
+  if (icon === "subtitle") return <Captions className={iconClassName} strokeWidth={1.8} />;
 
   return (
     <span className="relative text-[2.2rem] font-semibold leading-none lowercase tracking-tight">
@@ -31,6 +45,8 @@ const ToolDetailIcon = ({ toolId }: { toolId: ToolDefinition["id"] }) => {
   if (toolId === "media-library-tools") return <UserCheck className={iconClassName} />;
   if (toolId === "symlink-manager") return <Link2 className={iconClassName} />;
   if (toolId === "batch-nfo-translator") return <FileSearch className={iconClassName} />;
+  if (toolId === "name-mappings") return <Combine className={iconClassName} />;
+  if (toolId === "subtitle-matcher") return <Captions className={iconClassName} />;
   return <Search className={iconClassName} />;
 };
 
@@ -41,7 +57,7 @@ export const ToolShell = ({ tool, children }: { tool: ToolDefinition; children: 
       <CardHeader className="px-6 pt-6 pb-0 md:px-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-surface-low text-foreground">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-surface-low text-foreground">
               <ToolDetailIcon toolId={tool.id} />
             </div>
             <div className="min-w-0">
@@ -60,9 +76,11 @@ export const ToolShell = ({ tool, children }: { tool: ToolDefinition; children: 
   );
 };
 
-export const ToolField = ({ label, children }: { label: string; children: ReactNode }) => (
+export const ToolField = ({ label, htmlFor, children }: { label: string; htmlFor?: string; children: ReactNode }) => (
   <div className="grid gap-2">
-    <Label className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{label}</Label>
+    <Label htmlFor={htmlFor} className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+      {label}
+    </Label>
     {children}
   </div>
 );

@@ -10,7 +10,7 @@ import { DirectoryInventory } from "../scrape/DirectoryInventory";
 import { newestNfosFirst, preferredLocalNfoBaseNames, selectLocalNfoNames } from "../scrape/selectLocalNfo";
 import { throwIfAborted } from "../scrape/utils/abort";
 import { DEFAULT_VIDEO_EXTENSIONS, listVideoFiles } from "../scrape/utils/filesystem";
-import { type FilenameRules, parseFileInfo } from "../scrape/utils/number";
+import type { FilenameRules } from "../scrape/utils/number";
 import { runtimeLoggerService } from "../shared";
 import { resolveLocalAssetReference, uniqueDefinedPaths } from "./localAssetReferences";
 
@@ -270,11 +270,8 @@ export class LocalScanService {
   ): Promise<LocalScanEntry> {
     metadata ??= this.registeredOutputs ? { registeredOutputs: await this.registeredOutputs([videoPath]) } : undefined;
     throwIfAborted(signal);
-    const rules = metadata?.filenameRules;
-    const { fileInfo } = await resolveFileInfoWithSubtitles(videoPath, {
-      inventory,
-      parsedFileInfo: rules && parseFileInfo(videoPath, rules),
-    });
+    const rules = metadata?.filenameRules ?? {};
+    const { fileInfo } = await resolveFileInfoWithSubtitles(await inventory.fileInfo(videoPath, rules), inventory);
     const dir = dirname(videoPath);
 
     const registered = metadata?.registeredOutputs?.get(videoPath);
@@ -283,7 +280,7 @@ export class LocalScanService {
     // Registered NFOs may have been deleted since; the files on disk decide, then name preference.
     let nfoPaths = await newestNfosFirst(registeredNfos, (path) => inventory.stats(path));
     if (!nfoPaths.length && (registeredNfos.length || !registered))
-      nfoPaths = await this.findNfos(metadataDir, fileInfo, inventory, rules ?? {}, signal);
+      nfoPaths = await this.findNfos(metadataDir, fileInfo, inventory, rules, signal);
     const nfoPath = nfoPaths[0];
     let crawlerData: CrawlerData | undefined;
     let nfoLocalState: LocalScanEntry["nfoLocalState"];
@@ -297,7 +294,7 @@ export class LocalScanService {
         if (!snapshot)
           scanError = [scanError, `NFO recorded in library does not exist: ${nfoPath}`].filter(Boolean).join("; ");
         else {
-          crawlerData = snapshot.crawlerData;
+          crawlerData = { ...snapshot.crawlerData, number: snapshot.crawlerData.number || fileInfo.number };
           nfoLocalState = snapshot.localState;
         }
       } catch (error) {
@@ -307,7 +304,7 @@ export class LocalScanService {
       }
     }
 
-    const assets =
+    const listed =
       registered?.assets ??
       (registered && !registeredNfos.length
         ? { sceneImages: [], actorPhotos: [] }
@@ -319,20 +316,32 @@ export class LocalScanService {
             crawlerData,
             sceneImagesFolder,
             inventory,
-            filenameRules: rules ?? {},
+            filenameRules: rules,
             signal,
           }));
+    const missing = new Set<string>();
     for (const path of [
-      assets.thumb,
-      assets.poster,
-      assets.fanart,
-      assets.trailer,
-      ...assets.sceneImages,
-      ...assets.actorPhotos,
+      listed.thumb,
+      listed.poster,
+      listed.fanart,
+      listed.trailer,
+      ...listed.sceneImages,
+      ...listed.actorPhotos,
     ]) {
-      if (path && !(await fileExists(path, inventory)))
-        scanError = [scanError, `File recorded in library does not exist: ${path}`].filter(Boolean).join("; ");
+      if (!path || (await fileExists(path, inventory))) continue;
+      missing.add(path);
+      scanError = [scanError, `File recorded in library does not exist: ${path}`].filter(Boolean).join("; ");
     }
+    // The library keeps recording files deleted since; the entry lists what is on disk, so a refresh fetches the rest.
+    const onDisk = (path: string | undefined) => (path && missing.has(path) ? undefined : path);
+    const assets: DiscoveredAssets = {
+      thumb: onDisk(listed.thumb),
+      poster: onDisk(listed.poster),
+      fanart: onDisk(listed.fanart),
+      trailer: onDisk(listed.trailer),
+      sceneImages: listed.sceneImages.filter((path) => !missing.has(path)),
+      actorPhotos: listed.actorPhotos.filter((path) => !missing.has(path)),
+    };
 
     return {
       fileId: buildFileId(videoPath),

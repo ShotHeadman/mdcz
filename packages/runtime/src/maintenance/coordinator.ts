@@ -292,18 +292,17 @@ export class MaintenanceSessionCoordinator {
       this.sessionController.abort();
       this.sessionController = new AbortController();
       const canonical = await canonicalizeRootFileRefs(await this.deps.roots.list(), input.refs);
-      const admitted = await Promise.all(
-        canonical.map(async (ref) => ({
-          ...ref,
-          entryIdentity: filesystemPathKey(
+      const identities = await Promise.all(
+        canonical.map(async (ref) =>
+          filesystemPathKey(
             await this.inventory.entryPath(
               resolveRootRelativePath(await this.deps.roots.get(ref.rootId), ref.relativePath),
             ),
           ),
-        })),
+        ),
       );
       const ownership =
-        admitted.length === 0 ? [] : (await this.deps.persistence.get()).library.inventoryOwnership(admitted);
+        identities.length === 0 ? [] : (await this.deps.persistence.get()).library.inventoryOwnership(identities);
       const selections = await resolveMovieSelections(
         this.deps.roots,
         ownership,
@@ -643,17 +642,16 @@ export class MaintenanceSessionCoordinator {
         if (progressError) throw progressError;
         scanController.signal.throwIfAborted();
         const canonical = await canonicalizeRootFileRefs(await this.deps.roots.list(), refs);
-        const admitted = await Promise.all(
-          canonical.map(async (ref) => ({
-            ...ref,
-            entryIdentity: filesystemPathKey(
+        const identities = await Promise.all(
+          canonical.map(async (ref) =>
+            filesystemPathKey(
               await this.inventory.entryPath(
                 resolveRootRelativePath(await this.deps.roots.get(ref.rootId), ref.relativePath),
               ),
             ),
-          })),
+          ),
         );
-        const ownership = (await this.deps.persistence.get()).library.inventoryOwnership(admitted);
+        const ownership = (await this.deps.persistence.get()).library.inventoryOwnership(identities);
         const selections = await resolveMovieSelections(
           this.deps.roots,
           ownership,

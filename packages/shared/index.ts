@@ -1,4 +1,4 @@
-export * from "./actorAliases";
+export * from "./actorNames";
 export * from "./actorSource";
 export * from "./assetNaming";
 export * from "./config";
@@ -16,6 +16,7 @@ export * from "./mediaCandidate";
 export * from "./mediaExtensions";
 export * from "./mediaIdentity";
 export * from "./mediaRef";
+export * from "./nameMappings";
 export * from "./posterBadges";
 export * from "./posterCrop";
 export * from "./r18";

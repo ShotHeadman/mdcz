@@ -12,20 +12,9 @@ export interface ComputedConfiguration {
 }
 
 const normalizeProxyUrl = (configuration: Configuration): string | undefined => {
-  if (!configuration.network.useProxy) {
-    return undefined;
-  }
-
+  const { proxyType } = configuration.network;
   const proxy = configuration.network.proxy.trim();
-  if (!proxy) {
-    return undefined;
-  }
-
-  const proxyType = configuration.network.proxyType;
-  if (proxyType === ProxyType.NONE) {
-    return undefined;
-  }
-
+  if (proxyType === ProxyType.NONE || !proxy) return undefined;
   if (/^[a-z][a-z0-9+.-]*:\/\//iu.test(proxy)) {
     return proxy;
   }

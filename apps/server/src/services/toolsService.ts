@@ -17,12 +17,14 @@ import {
   TranslateService,
   toTarget,
 } from "@mdcz/runtime/scrape";
+import { normalizeTypedNumber } from "@mdcz/runtime/scrape/utils/number";
 import { runtimeLoggerService } from "@mdcz/runtime/shared";
 import {
   applyAmazonPosters,
   applyBatchNfoTranslations,
   createSymlinks,
   lookupAmazonPoster,
+  matchSubtitles,
   scanAmazonPosters,
   scanBatchNfoTranslations,
 } from "@mdcz/runtime/tools";
@@ -90,11 +92,14 @@ export class ToolsService {
       }
       case "crawler-tester": {
         const config = await this.config.get();
-        const result = await new AggregationService(this.crawlerProvider, { config }).aggregate(input.number, {
-          manualScrape:
-            resolveManualScrapeRoute(input.manualUrl, config.network) ??
-            (input.site ? { site: input.site } : undefined),
-        });
+        const result = await new AggregationService(this.crawlerProvider, { config }).aggregate(
+          normalizeTypedNumber(input.number),
+          {
+            manualScrape:
+              resolveManualScrapeRoute(input.manualUrl, config.network) ??
+              (input.site ? { site: input.site } : undefined),
+          },
+        );
         return { toolId: input.toolId, ok: true, data: result };
       }
       case "media-library-tools": {
@@ -111,6 +116,19 @@ export class ToolsService {
       }
       case "symlink-manager": {
         const result = await createSymlinks(input);
+        return { toolId: input.toolId, ok: result.failed === 0, data: result };
+      }
+      case "subtitle-matcher": {
+        const [config, state, roots] = await Promise.all([
+          this.config.get(),
+          this.persistence.getState(),
+          this.mediaRoots.listRoots(),
+        ]);
+        const result = await matchSubtitles(input, {
+          videos: state.repositories.library.listPlayedFiles(),
+          roots,
+          filenameRules: config.scrape,
+        });
         return { toolId: input.toolId, ok: result.failed === 0, data: result };
       }
       case "batch-nfo-translator": {

@@ -1,4 +1,4 @@
-import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorAliases";
+import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorNames";
 import type { UiLocale } from "@mdcz/shared/enums";
 import type { ActorProfile } from "@mdcz/shared/types";
 

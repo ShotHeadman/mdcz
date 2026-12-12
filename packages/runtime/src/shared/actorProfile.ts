@@ -1,4 +1,4 @@
-import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorAliases";
+import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorNames";
 import type { ActorProfile } from "@mdcz/shared/types";
 import { normalizeText } from "./utils";
 

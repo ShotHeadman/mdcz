@@ -50,7 +50,9 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-5 p-6 duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
+          // Centered below the desktop title bar strip, where the native window controls sit. The side margin is on
+          // width, not max-width, so a dialog's own max-w-* can't override it.
+          "fixed top-[calc(50%+var(--titlebar-height,0px)/2)] left-[50%] z-50 grid max-h-[calc(100%-var(--titlebar-height,0px)-2rem)] w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-5 overflow-y-auto p-6 duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 max-w-lg",
           quietHeroRadiusClass,
           quietFloatingSurfaceClass,
           quietFocusRingClass,

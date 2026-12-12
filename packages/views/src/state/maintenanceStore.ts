@@ -163,7 +163,13 @@ export const selectMaintenanceProgress = (state: MaintenanceState): number =>
 export const selectMaintenanceFieldSelections = (state: MaintenanceState) =>
   selectMaintenanceSnapshotView(state).fieldSelections;
 
-export const selectMaintenanceHasWork = (state: MaintenanceState): boolean => Boolean(state.snapshot) || state.pending;
+// Applied previews leave the list, so a run whose every change went in has nothing left to show and frees the workbench.
+export const selectMaintenanceHasWork = (state: MaintenanceState): boolean =>
+  state.pending ||
+  Boolean(
+    state.snapshot &&
+      !(state.snapshot.phase === "apply" && state.snapshot.status === "completed" && !state.snapshot.previews.length),
+  );
 export const selectMaintenanceSessionId = (state: MaintenanceState): string => state.snapshot?.id ?? "";
 
 export const useMaintenanceStore = create<MaintenanceState>()((set) => ({

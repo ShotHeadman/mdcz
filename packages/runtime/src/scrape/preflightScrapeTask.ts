@@ -5,7 +5,9 @@ import type { DirectoryInventory } from "./DirectoryInventory";
 export interface ScrapeTargetMember {
   itemId: string;
   sourcePath: string;
-  targetVideoPath: string;
+  /** What a media server will play: the placed video, or the link to a video that stays at its source. */
+  targetPath: string;
+  link?: "symlink" | "strm";
   artifactPaths?: readonly string[];
 }
 
@@ -72,7 +74,7 @@ export async function checkScrapeTargets(
       const source = filesystemPathKey(await inventory.entryPath(member.sourcePath));
       sources.set(member.itemId, source);
       videos.set(source, { group, member, kind: "source" });
-      const target = await inventory.entryPath(member.targetVideoPath);
+      const target = await inventory.entryPath(member.targetPath);
       const targetKey = filesystemPathKey(target);
       videos.set(targetKey, { group, member, kind: "target" });
       const key = filesystemPathKey(join(dirname(target), parse(target).name));
@@ -100,7 +102,7 @@ export async function checkScrapeTargets(
       new Set(siblings.map(({ group }) => group)).size === 1
         ? "Multiple videos of the same movie get the same target name and their resolution cannot tell them apart; please adjust naming rules"
         : "Multiple movies have identical target filenames";
-    for (const { member } of siblings) addConflict(conflicts, member, member.targetVideoPath, message);
+    for (const { member } of siblings) addConflict(conflicts, member, member.targetPath, message);
   }
 
   for (const directory of directories) {
@@ -109,7 +111,10 @@ export async function checkScrapeTargets(
       const matches = planned.get(filesystemPathKey(join(directory, parse(entry.name).name)));
       if (!matches) continue;
       for (const { member } of matches) {
-        if (sources.get(member.itemId) === filesystemPathKey(targetPath)) continue;
+        const occupant = member.link
+          ? await inventory.linkedIdentity(member.link, targetPath)
+          : filesystemPathKey(targetPath);
+        if (sources.get(member.itemId) === occupant) continue;
         addConflict(conflicts, member, targetPath, "Target directory already contains a movie with the same name");
       }
     }
@@ -123,7 +128,7 @@ export async function checkScrapeTargets(
     }
     const video = videos.get(path);
     if (video && distinctGroups.some((owner) => owner.group !== video.group)) {
-      markGroup(conflicts, video.group, video.member.targetVideoPath, "Generated file conflicts with video filename");
+      markGroup(conflicts, video.group, video.member.targetPath, "Generated file conflicts with video filename");
       for (const owner of distinctGroups) {
         if (owner.group !== video.group)
           markGroup(conflicts, owner.group, owner.path, "Generated file conflicts with video filename");

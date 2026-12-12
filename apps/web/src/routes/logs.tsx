@@ -87,7 +87,7 @@ export const LogsPage = () => {
   }, [logsQ.data?.logs, query]);
 
   return (
-    <main className="h-full overflow-hidden bg-surface-canvas">
+    <div className="h-full overflow-hidden bg-surface-canvas">
       <div className="mx-auto flex h-full w-full max-w-[1240px] flex-col px-5 py-4 sm:px-6 md:px-8 lg:px-10 lg:py-5">
         <LogsPanelView
           autoScroll={autoScroll}
@@ -123,7 +123,7 @@ export const LogsPage = () => {
           </DialogContent>
         </Dialog>
       </div>
-    </main>
+    </div>
   );
 };
 

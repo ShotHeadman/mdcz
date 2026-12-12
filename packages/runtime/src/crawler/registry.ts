@@ -10,6 +10,7 @@ import { crawlerRegistration as dmmTvRegistration } from "./sites/dmm/dmm_tv";
 import { crawlerRegistration as falenoRegistration } from "./sites/faleno";
 import { crawlerRegistration as fantiaRegistration } from "./sites/fantia";
 import { crawlerRegistration as fc2Registration } from "./sites/fc2";
+import { crawlerRegistration as fc2cmadbRegistration } from "./sites/fc2cmadb";
 import { crawlerRegistration as fc2hubRegistration } from "./sites/fc2hub";
 import { crawlerRegistration as h0930Registration } from "./sites/h0930";
 import { crawlerRegistration as h4610Registration } from "./sites/h4610";
@@ -17,6 +18,7 @@ import { crawlerRegistration as heyzoRegistration } from "./sites/heyzo";
 import { crawlerRegistration as jav321Registration } from "./sites/jav321";
 import { crawlerRegistration as javbusRegistration } from "./sites/javbus";
 import { crawlerRegistration as javdbRegistration } from "./sites/javdb";
+import { crawlerRegistration as javManiaRegistration } from "./sites/javmania";
 import { crawlerRegistration as kingdomRegistration } from "./sites/kingdom";
 import { crawlerRegistration as kmProduceRegistration } from "./sites/kmproduce";
 import { crawlerRegistration as mgstageRegistration } from "./sites/mgstage";
@@ -63,6 +65,7 @@ const crawlerRegistrations: CrawlerRegistration[] = [
   fantiaRegistration,
   fc2Registration,
   fc2hubRegistration,
+  fc2cmadbRegistration,
   h0930Registration,
   h4610Registration,
   jav321Registration,
@@ -80,6 +83,7 @@ const crawlerRegistrations: CrawlerRegistration[] = [
   tenMusumeRegistration,
   caribbeancomRegistration,
   heyzoRegistration,
+  javManiaRegistration,
 ];
 
 for (const registration of crawlerRegistrations) {

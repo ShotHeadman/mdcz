@@ -13,7 +13,7 @@ export const web = {
 
   // Account
   changePassword: "Change password",
-  adminPasswordDescription: "Signs in to this web interface. Changing it signs out every other browser.",
+  adminPasswordDescription: "Signs in to this web interface.",
   passwordManagedByEnvironment: "The password is set by the MDCZ_ADMIN_PASSWORD environment variable; change it there.",
   currentPassword: "Current password",
   newPassword: "New password",
@@ -28,9 +28,9 @@ export const web = {
   passwordsDoNotMatch: "Passwords do not match",
   initAdminDescription: "After creating an administrator account, you can configure your media library.",
   adminPassword: "Administrator Password",
-  adminPasswordPlaceholder: "Enter new password (no format restrictions)",
+  adminPasswordPlaceholder: "Enter new password",
   confirmPassword: "Confirm Password",
-  confirmPasswordPlaceholder: "Re-enter new password to confirm",
+  confirmPasswordPlaceholder: "Re-enter new password",
   completingInit: "Completing setup…",
   completeInit: "Complete Setup",
 
@@ -50,14 +50,10 @@ export const web = {
 
   // Tools
   openWorkbench: "Open Workbench",
-  jellyfinInfoMissing: "Only fill in missing actor bios and basic details.",
-  jellyfinInfoAll: "Update actor bios and basic details according to current scraping results.",
-  jellyfinPhotoMissing: "Only add photos for actors without photos.",
-  jellyfinPhotoAll: "Resync actor photos according to current scraping results.",
-  embyInfoMissing: "Only fill in missing actor bios and basic details, preserving unchanged fields.",
-  embyInfoAll: "Update actor bios and basic details according to current scraping results and write back to Emby.",
-  embyPhotoMissing: "Only add photos for actors without photos.",
-  embyPhotoAll: "Resync actor photos according to current scraping results.",
+  personInfoMissing: "Only fill in missing actor bios and basic details.",
+  personInfoAll: "Update actor bios and basic details according to current scraping results.",
+  personPhotoMissing: "Only add photos for actors without photos.",
+  personPhotoAll: "Resync actor photos according to current scraping results.",
   photoAdminNotice:
     "Uploading person photos usually requires an admin API key. If 401 or 403 is returned, retry using an admin API key.",
 

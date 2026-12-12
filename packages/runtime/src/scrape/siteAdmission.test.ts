@@ -37,7 +37,7 @@ describe("resolveSiteAdmission", () => {
     Website.AVWIKIDB,
   ];
   it.each([
-    ["FC2-1234", [Website.FC2, Website.FC2HUB, Website.PPVDATABANK, Website.JAVDB], []],
+    ["FC2-1234", [Website.FC2, Website.FC2HUB, Website.FC2CMADB, Website.PPVDATABANK, Website.JAVDB], []],
     ["HEYZO-3806", [Website.JAVBUS, Website.JAVDB, Website.HEYZO], censoredCatalogs],
     ["100524_001", [Website.JAVBUS, Website.JAVDB], censoredCatalogs],
     [
@@ -58,6 +58,7 @@ describe("resolveSiteAdmission", () => {
     for (const site of [
       Website.FC2,
       Website.FC2HUB,
+      Website.FC2CMADB,
       Website.PPVDATABANK,
       Website.DAHLIA,
       Website.FALENO,
@@ -84,6 +85,8 @@ describe("resolveSiteAdmission", () => {
       ["HEYZO-3806", Website.HEYZO],
       ["H0930-GOL205", Website.H0930],
       ["H4610-ORI1693", Website.H4610],
+      ["PACO-112426_100", Website.JAVMANIA],
+      ["C0930-KI261027", Website.JAVMANIA],
     ] as const) {
       expect(admit(number, { configuredSites: [site] }).admitted).toEqual([site]);
       expect(admit("UNRELATED-123", { configuredSites: [site] })).toEqual({
@@ -101,6 +104,7 @@ describe("resolveSiteAdmission", () => {
       { site: Website.JAVDB, number: "FC2-1234", credentials: { javdbCookie: "session=ok" }, needsCredential: true },
       { site: Website.JAVDB, number: "SMBD-123", credentials: { javdbCookie: "session=ok" }, needsCredential: true },
       { site: Website.JAVDB, number: "MKBD-S120", credentials: { javdbCookie: "session=ok" }, needsCredential: true },
+      { site: Website.JAVDB, number: "112126_1276", credentials: { javdbCookie: "session=ok" }, needsCredential: true },
       { site: Website.JAVDB, number: "SNOS-309", credentials: { javdbCookie: "session=ok" }, needsCredential: false },
     ];
     for (const { site, number, credentials, needsCredential } of cases) {

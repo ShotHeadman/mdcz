@@ -9,7 +9,7 @@ import {
   selectMaintenancePreviewResults,
   useMaintenanceStore,
 } from "@mdcz/views/state/maintenanceStore";
-import { CircleCheck, CircleStop, Loader2, SearchX, TriangleAlert } from "lucide-react";
+import { CircleStop, Loader2, SearchX, TriangleAlert } from "lucide-react";
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
@@ -106,10 +106,7 @@ export function MaintenanceWorkbenchAdapter({ ports }: { ports: SharedWorkbenchP
     discovering: { icon: Loader2, tone: "active", title: t.maintenance.scanningFiles },
     stopping: { icon: Loader2, tone: "active", title: t.maintenance.stoppingWaitingCurrent },
     stopped: { icon: CircleStop, tone: "muted", title: t.maintenance.taskStopped },
-    completed:
-      snapshot?.totalEntries === 0
-        ? { icon: SearchX, tone: "muted", title: t.maintenance.noVideosToProcess }
-        : { icon: CircleCheck, tone: "muted", title: t.maintenance.taskCompleted },
+    completed: { icon: SearchX, tone: "muted", title: t.maintenance.noVideosToProcess },
   };
 
   return (
