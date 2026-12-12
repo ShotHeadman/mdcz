@@ -417,6 +417,10 @@ export const settings = {
         description:
           "FC2 aggregator that actively fills in titles, runtime and ratings; one of the main sources for FC2 codes.",
       },
+      [Website.FC2CMADB]: {
+        label: "fc2cmadb",
+        description: "Looks up FC2 codes to fill in titles, sellers, tags, release dates, runtime and cover images.",
+      },
       [Website.PPVDATABANK]: {
         label: "ppvdatabank",
         description:

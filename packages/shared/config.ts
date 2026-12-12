@@ -26,6 +26,7 @@ const DEFAULT_SITES: Website[] = [
   Website.DAHLIA,
   Website.FC2,
   Website.FC2HUB,
+  Website.FC2CMADB,
   Website.PPVDATABANK,
   Website.JAVDB,
   Website.JAVBUS,
@@ -361,6 +362,7 @@ const fieldPrioritiesSchema = z.object({
       Website.AVWIKIDB,
       Website.FC2HUB,
       Website.FC2,
+      Website.FC2CMADB,
       Website.JAVDB,
       Website.JAVBUS,
       Website.JAV321,
@@ -397,6 +399,7 @@ const fieldPrioritiesSchema = z.object({
       Website.AVWIKIDB,
       Website.FC2,
       Website.FC2HUB,
+      Website.FC2CMADB,
       Website.JAVDB,
       Website.JAVBUS,
     ]),
@@ -409,6 +412,7 @@ const fieldPrioritiesSchema = z.object({
       Website.AVWIKIDB,
       Website.FC2,
       Website.FC2HUB,
+      Website.FC2CMADB,
       Website.JAVDB,
       Website.JAVBUS,
     ]),
@@ -421,6 +425,7 @@ const fieldPrioritiesSchema = z.object({
       Website.AVWIKIDB,
       Website.FC2,
       Website.FC2HUB,
+      Website.FC2CMADB,
       Website.JAVDB,
       Website.JAVBUS,
     ]),
@@ -444,13 +449,22 @@ const fieldPrioritiesSchema = z.object({
       Website.AVWIKIDB,
       Website.FC2,
       Website.FC2HUB,
+      Website.FC2CMADB,
       Website.JAVDB,
       Website.JAVBUS,
     ]),
   director: z.array(z.enum(Website)).default([Website.AVBASE, Website.DMM, Website.JAVDB, Website.AVWIKIDB]),
   publisher: z
     .array(z.enum(Website))
-    .default([Website.AVBASE, Website.DMM, Website.AVWIKIDB, Website.FC2, Website.FC2HUB, Website.JAVDB]),
+    .default([
+      Website.AVBASE,
+      Website.DMM,
+      Website.AVWIKIDB,
+      Website.FC2,
+      Website.FC2HUB,
+      Website.FC2CMADB,
+      Website.JAVDB,
+    ]),
   series: z
     .array(z.enum(Website))
     .default([Website.AVBASE, Website.DMM, Website.JAVDB, Website.JAVBUS, Website.AVWIKIDB]),
@@ -462,10 +476,13 @@ const fieldPrioritiesSchema = z.object({
       Website.AVWIKIDB,
       Website.FC2,
       Website.FC2HUB,
+      Website.FC2CMADB,
       Website.JAVDB,
       Website.JAVBUS,
     ]),
-  durationSeconds: z.array(z.enum(Website)).default([Website.AVBASE, Website.DMM_TV, Website.AVWIKIDB, Website.FC2HUB]),
+  durationSeconds: z
+    .array(z.enum(Website))
+    .default([Website.AVBASE, Website.DMM_TV, Website.AVWIKIDB, Website.FC2HUB, Website.FC2CMADB]),
   rating: z.array(z.enum(Website)).default([Website.DMM_TV, Website.DMM, Website.FC2HUB, Website.JAVDB]),
   trailer_url: z.array(z.enum(Website)).default([Website.DMM_TV, Website.DMM, Website.JAVBUS, Website.AVWIKIDB]),
 });

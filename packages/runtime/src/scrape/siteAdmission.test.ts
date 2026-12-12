@@ -37,7 +37,7 @@ describe("resolveSiteAdmission", () => {
     Website.AVWIKIDB,
   ];
   it.each([
-    ["FC2-1234", [Website.FC2, Website.FC2HUB, Website.PPVDATABANK, Website.JAVDB], []],
+    ["FC2-1234", [Website.FC2, Website.FC2HUB, Website.FC2CMADB, Website.PPVDATABANK, Website.JAVDB], []],
     ["HEYZO-3806", [Website.JAVBUS, Website.JAVDB, Website.HEYZO], censoredCatalogs],
     ["100524_001", [Website.JAVBUS, Website.JAVDB], censoredCatalogs],
     [
@@ -58,6 +58,7 @@ describe("resolveSiteAdmission", () => {
     for (const site of [
       Website.FC2,
       Website.FC2HUB,
+      Website.FC2CMADB,
       Website.PPVDATABANK,
       Website.DAHLIA,
       Website.FALENO,

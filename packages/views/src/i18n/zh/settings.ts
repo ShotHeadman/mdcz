@@ -382,6 +382,10 @@ export const settings: Messages["settings"] = {
         label: "fc2hub",
         description: "FC2 聚合源，标题、时长、评分等补充较积极，适合作为 FC2 编号的主抓取来源之一。",
       },
+      fc2cmadb: {
+        label: "fc2cmadb",
+        description: "按 FC2 番号查询，补充标题、卖家、标签、发行日期、时长和封面。",
+      },
       ppvdatabank: {
         label: "ppvdatabank",
         description: "FC2 补充库，常用于回填卖家、日期、封面和样品图，适合作为 FC2 兜底来源。",

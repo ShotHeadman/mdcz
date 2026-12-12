@@ -109,6 +109,11 @@ const SITE_RULES: readonly ManualScrapeSiteRule[] = [
     isDetailUrl: (url) => pathMatches(url, /^\/article\/\d+\/?$/iu),
   },
   {
+    site: Website.FC2CMADB,
+    hosts: ["fc2cmadb.com", "www.fc2cmadb.com"],
+    isDetailUrl: (url) => pathMatches(url, /^\/articles\/\d+\/?$/u),
+  },
+  {
     site: Website.FC2HUB,
     hosts: ["javten.com", "www.javten.com"],
     isDetailUrl: (url) => pathMatches(url, /^\/video\/\d+\/[^/]+\/?$/iu),

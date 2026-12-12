@@ -101,6 +101,7 @@ const fields: Record<FieldKey, FieldText> = {
       "AVBase",
       "FC2",
       "FC2Hub",
+      "FC2CMADB",
       "H0930",
       "H4610",
       "PPVDataBank",

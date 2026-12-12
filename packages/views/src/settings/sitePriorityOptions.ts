@@ -35,6 +35,7 @@ const SITE_PRIORITY_OPTION_DEFINITIONS: SitePriorityOptionDefinition[] = [
   { id: Website.JAVMANIA, sites: [Website.JAVMANIA] },
   { id: Website.FC2, sites: [Website.FC2] },
   { id: Website.FC2HUB, sites: [Website.FC2HUB] },
+  { id: Website.FC2CMADB, sites: [Website.FC2CMADB] },
   { id: Website.PPVDATABANK, sites: [Website.PPVDATABANK] },
   { id: Website.SOKMIL, sites: [Website.SOKMIL] },
   { id: Website.KINGDOM, sites: [Website.KINGDOM] },

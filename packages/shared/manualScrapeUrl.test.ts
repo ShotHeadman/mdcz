@@ -22,6 +22,13 @@ describe("manual scrape URL routing", () => {
         Website.JAVMANIA,
         "https://www.jav-mania.net/movies/pacopacomama/112426_100/",
       ],
+      ["https://fc2cmadb.com/", officialOnly, Website.FC2CMADB, undefined],
+      [
+        "https://fc2cmadb.com/articles/4663355",
+        officialOnly,
+        Website.FC2CMADB,
+        "https://fc2cmadb.com/articles/4663355",
+      ],
       ["https://javdb.com/v/abc", withJavdbMirror, Website.JAVDB, "https://javdb.com/v/abc"],
       ["https://www.javdb.com/v/abc", withJavdbMirror, Website.JAVDB, "https://www.javdb.com/v/abc"],
       ["https://javdb571.com/v/abc", withJavdbMirror, Website.JAVDB, "https://javdb571.com/v/abc"],

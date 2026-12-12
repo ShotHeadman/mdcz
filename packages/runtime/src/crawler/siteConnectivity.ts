@@ -13,6 +13,7 @@ const DEFAULT_SITE_CONNECTIVITY_URLS: Record<Exclude<Website, MirrorableSite>, s
   [Website.FANTIA]: "https://fantia.jp",
   [Website.FC2]: "https://adult.contents.fc2.com",
   [Website.FC2HUB]: "https://javten.com",
+  [Website.FC2CMADB]: "https://fc2cmadb.com",
   [Website.H0930]: "https://www.h0930.com",
   [Website.H4610]: "https://www.h4610.com",
   [Website.PPVDATABANK]: "https://ppvdatabank.com",
