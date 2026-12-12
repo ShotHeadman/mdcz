@@ -9,7 +9,6 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
-  ScrollArea,
   Select,
   SelectContent,
   SelectItem,
@@ -282,13 +281,13 @@ export function NfoEditorDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[88vh] max-w-5xl gap-0 overflow-hidden p-0 sm:max-w-5xl">
+      <DialogContent className="flex max-w-5xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="border-b border-border/50 px-6 py-5">
           <DialogTitle>{t.nfo.editor.title}</DialogTitle>
           <DialogDescription className="sr-only">{t.nfo.editor.description}</DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="max-h-[calc(88vh-150px)]">
+        <div className="overflow-y-auto">
           <fieldset disabled={saving} className="space-y-6 px-6 py-5">
             <Section title={t.nfo.editor.sections.basic}>
               <div className="grid gap-4 min-[760px]:grid-cols-2">
@@ -475,7 +474,7 @@ export function NfoEditorDialog({
               </div>
             </Section>
           </fieldset>
-        </ScrollArea>
+        </div>
 
         <DialogFooter className="border-t border-border/50 px-6 py-4">
           <div className="mr-auto self-center text-xs text-muted-foreground">

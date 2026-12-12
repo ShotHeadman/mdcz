@@ -19,7 +19,6 @@ import {
   Input,
   Label,
   Progress,
-  ScrollArea,
 } from "@mdcz/ui";
 import { ArrowRight, Check, Crop, FolderOpen, ImageIcon, LoaderCircle, Minus, Search } from "lucide-react";
 import type { ComponentType } from "react";
@@ -451,7 +450,7 @@ export function AmazonPosterWorkspaceDetail({
           setDialogOpen(nextOpen);
         }}
       >
-        <DialogContent className="max-w-5xl gap-0 p-0 sm:max-w-5xl">
+        <DialogContent className="flex max-w-5xl flex-col gap-0 p-0">
           <div className="border-b px-6 py-5">
             <DialogHeader className="space-y-3 text-left">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
@@ -466,7 +465,7 @@ export function AmazonPosterWorkspaceDetail({
             </DialogHeader>
           </div>
 
-          <ScrollArea className="max-h-[70vh] px-6 py-4">
+          <div className="max-h-[70vh] overflow-y-auto px-6 py-4">
             <div className="space-y-3 pr-3">
               {itemStates.length === 0 ? (
                 <div className="flex min-h-48 items-center justify-center rounded-xl border border-dashed text-sm text-muted-foreground">
@@ -665,7 +664,7 @@ export function AmazonPosterWorkspaceDetail({
                 })
               )}
             </div>
-          </ScrollArea>
+          </div>
 
           <DialogFooter className="border-t px-6 py-4 sm:items-center sm:justify-between">
             <div className="text-sm text-muted-foreground">
@@ -689,7 +688,7 @@ export function AmazonPosterWorkspaceDetail({
       </Dialog>
 
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{t.tools.confirmReplaceTitle}</DialogTitle>
             <DialogDescription>{t.tools.confirmReplaceDescription(selectedAmazonItems.length)}</DialogDescription>

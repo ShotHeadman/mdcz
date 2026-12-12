@@ -48,7 +48,7 @@ function valuesEqual(a: string[], b: string[]): boolean {
 }
 
 const EDITOR_DIALOG_CLASS_NAME =
-  "w-[94vw] max-w-[94vw] gap-0 overflow-hidden rounded-[var(--radius-quiet-xl)] border border-border/50 bg-surface-floating p-0 shadow-[0_32px_90px_-40px_rgba(15,23,42,0.45)] sm:w-[90vw] sm:max-w-[90vw] xl:w-[84vw] xl:max-w-[84vw]";
+  "flex w-[94vw] max-w-[94vw] flex-col gap-0 overflow-hidden rounded-[var(--radius-quiet-xl)] border border-border/50 bg-surface-floating p-0 shadow-[0_32px_90px_-40px_rgba(15,23,42,0.45)] sm:w-[90vw] sm:max-w-[90vw] xl:w-[84vw] xl:max-w-[84vw]";
 
 const WEBSITE_VALUES = new Set<string>(Object.values(Website));
 const R18_LANGUAGE_FIELD_NAME = "scrape.r18MetadataLanguage";

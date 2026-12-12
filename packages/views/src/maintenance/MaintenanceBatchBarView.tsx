@@ -213,7 +213,7 @@ export function MaintenanceBatchBarView({
       ) : null}
 
       <Dialog open={usesDiffView && executeDialogOpen} onOpenChange={onExecuteDialogOpenChange}>
-        <DialogContent className="max-w-xl min-w-0 overflow-hidden sm:max-w-xl">
+        <DialogContent className="max-w-xl min-w-0 overflow-x-hidden">
           <DialogHeader>
             <DialogTitle>{t.maintenance.confirmReplaceTitle}</DialogTitle>
             <DialogDescription>{t.maintenance.confirmReplaceDesc}</DialogDescription>

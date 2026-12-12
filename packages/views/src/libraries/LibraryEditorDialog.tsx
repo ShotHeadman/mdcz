@@ -112,7 +112,7 @@ export function LibraryEditorDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[90vh] max-w-2xl overflow-y-auto"
+        className="max-w-2xl"
         onEscapeKeyDown={(event) => {
           // Escape first closes an open path suggestion list; the dialog stays.
           if (event.target instanceof HTMLElement && event.target.getAttribute("aria-expanded") === "true")

@@ -11,7 +11,7 @@ export function ScrapeStartErrorDialog({ error, onClose }: { error: unknown; onC
 
   return (
     <Dialog open={error !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t.scrape.incompleteTitle}</DialogTitle>
           <DialogDescription>{t.scrape.incompleteDesc}</DialogDescription>

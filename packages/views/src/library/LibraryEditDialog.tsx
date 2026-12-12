@@ -23,7 +23,7 @@ export function LibraryEditDialog({
   const labels = t.library.edit;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] max-w-3xl flex-col overflow-y-auto sm:max-w-3xl">
+      <DialogContent className="flex max-w-3xl flex-col">
         <DialogHeader>
           <DialogTitle>{labels.title(job?.total ?? form.entries.length)}</DialogTitle>
           <DialogDescription>{labels.description}</DialogDescription>
