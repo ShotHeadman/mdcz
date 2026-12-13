@@ -234,6 +234,13 @@ export const libraryWatchSnapshots = sqliteTable("library_watch_snapshots", {
   fileKeysJson: text("file_keys_json").notNull(),
 });
 
+export const libraryFileChecks = sqliteTable("library_file_checks", {
+  libraryId: text("library_id")
+    .primaryKey()
+    .references(() => mediaLibraries.id, { onDelete: "cascade" }),
+  reportJson: text("report_json").notNull(),
+});
+
 export const PENDING_KINDS = ["no_number", "not_found", "ambiguous", "failed", "uncensored", "new_file"] as const;
 export type PendingKind = (typeof PENDING_KINDS)[number];
 
@@ -320,6 +327,7 @@ export const schema = {
   libraryItemAssets,
   siteResults,
   libraryWatchSnapshots,
+  libraryFileChecks,
   pendingItems,
   apiKeys,
   authSessions,

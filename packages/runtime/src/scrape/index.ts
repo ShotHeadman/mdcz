@@ -33,4 +33,5 @@ export * from "./ScrapeRunner";
 export * from "./TranslateService";
 export * from "./translate/shared";
 export * from "./translate/types";
+export { createVideoProbe } from "./utils/video";
 export * from "./watermarkDirectory";

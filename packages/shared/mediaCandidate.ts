@@ -71,6 +71,7 @@ export const resolveMediaCandidateScanPlan = (
   scanDir: string,
   recursive: boolean,
   config?: Configuration,
+  libraryId?: string,
 ): MediaCandidateScanPlan => {
   const defaultExcludeDirPaths =
     mode === "scrape" ? resolveConfiguredDirs(scanDir, config?.paths?.defaultScanExcludeDirs) : [];
@@ -80,6 +81,7 @@ export const resolveMediaCandidateScanPlan = (
     excludeDirPaths,
     scanKey: JSON.stringify([
       mode,
+      libraryId,
       normalizeComparableHostPath(scanDir),
       recursive,
       excludeDirPaths.map(normalizeComparableHostPath),

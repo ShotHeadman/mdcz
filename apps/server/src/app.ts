@@ -14,7 +14,12 @@ import type { MaintenanceRuntime } from "@mdcz/runtime/maintenance";
 import { ActorSyncFollowUp, PersonSyncLock } from "@mdcz/runtime/mediaserver";
 import { type CookieResolver, NetworkClient } from "@mdcz/runtime/network";
 import { publicationPolicy } from "@mdcz/runtime/publication";
-import { ActorImageService, applyScrapeNetworkPolicy, type PrepareScrapeItem } from "@mdcz/runtime/scrape";
+import {
+  ActorImageService,
+  applyScrapeNetworkPolicy,
+  createVideoProbe,
+  type PrepareScrapeItem,
+} from "@mdcz/runtime/scrape";
 import { runtimeLoggerService } from "@mdcz/runtime/shared";
 import { LibraryTaskGate } from "@mdcz/runtime/tasks";
 import type { FileTranslationMappingStore } from "@mdcz/runtime/translate";
@@ -200,7 +205,14 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
       mediaInfoWasmPath: options.resources?.mediaInfoWasmPath,
     });
   const library =
-    options.services?.library ?? new LibraryService(persistence, mediaRoots, libraries, () => config.get());
+    options.services?.library ??
+    new LibraryService(
+      persistence,
+      mediaRoots,
+      libraries,
+      () => config.get(),
+      createVideoProbe(options.resources?.mediaInfoWasmPath),
+    );
   const maintenanceRuntime =
     options.resources?.maintenanceRuntime ??
     createServerMaintenanceRuntime({

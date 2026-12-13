@@ -26,6 +26,7 @@ export type ScrapeRunItemStatus = "pending" | "processing" | "success" | "failed
 
 export interface ScrapeRunItem {
   id: string;
+  existingVersions?: number;
   rootId: string;
   relativePath: string;
   sourcePath: string;

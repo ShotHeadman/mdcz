@@ -11,12 +11,17 @@ export const toLibraryEntryFilter = async (
 ): Promise<LibraryEntryFilter> => {
   const { query, rootId, libraryId, health, ignored, actor, studio, tag } = input ?? {};
   const library = libraryId ? await libraries.get(libraryId) : undefined;
+  const disabledResources: NonNullable<LibraryEntryFilter["disabledResources"]>[number][] = [];
+  if (!configuration.download.downloadFanart) disabledResources.push("missingBackdrop");
+  if (!configuration.download.downloadPoster) disabledResources.push("missingPoster");
+  if (!configuration.download.generateNfo) disabledResources.push("noNfo");
   return {
     query,
+    multiVersion: input?.multiVersion,
     rootId,
     health,
     healthIgnored: ignored,
-    includeBackdrop: configuration.download.downloadFanart,
+    disabledResources,
     actor,
     studio,
     tag,

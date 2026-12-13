@@ -1,5 +1,5 @@
 import type { MediaLibraryDto, MediaLibrarySettingsInput } from "@mdcz/shared/mediaLibrary";
-import type { LibraryHealthIssue, LibrarySummaryResponse } from "@mdcz/shared/serverDtos";
+import type { LibraryFileCheck, LibraryHealthIssue, LibrarySummaryResponse } from "@mdcz/shared/serverDtos";
 import type { NamingPreviewItem } from "@mdcz/shared/types";
 import { Badge, Button, cn, quietPanelSurfaceClass } from "@mdcz/ui";
 import { AlertCircle, Download, FolderCog, FolderInput, FolderOutput, Pencil, Plus, Trash2 } from "lucide-react";
@@ -19,12 +19,17 @@ export interface LibrariesViewProps {
   /** Per library id; absent until the summary arrives. */
   summaries?: Record<string, LibrarySummaryResponse | undefined>;
   pendingCounts?: Record<string, number>;
+  checks: Record<string, LibraryFileCheck | null | undefined>;
+  onCheckFiles: (id: string, cancel: boolean) => Promise<void>;
+  onViewFile: (fileId: string) => void;
+  onRebuildLink: (libraryId: string, fileId: string, linkId: string) => Promise<void>;
   /** Server only: per library id, when a CloudDrive2 webhook last touched its cloud path. */
   cloudDriveEvents?: Record<string, string>;
   onCreate: (settings: MediaLibrarySettingsInput) => Promise<MediaLibraryDto>;
   /** Opens the workbench ready to read the library's directory into the index. */
   onImport: (library: MediaLibraryDto) => void;
   onViewIssue: (library: MediaLibraryDto, issue: LibraryHealthIssue) => void;
+  onViewVersions: (library: MediaLibraryDto) => void;
   onViewPending: (library: MediaLibraryDto) => void;
   onUpdate: (id: string, settings: MediaLibrarySettingsInput) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
@@ -41,10 +46,15 @@ export function LibrariesView({
   showAutomation,
   summaries = {},
   pendingCounts = {},
+  checks,
+  onCheckFiles,
+  onViewFile,
+  onRebuildLink,
   cloudDriveEvents = {},
   onCreate,
   onImport,
   onViewIssue,
+  onViewVersions,
   onViewPending,
   onUpdate,
   onDelete,
@@ -173,10 +183,21 @@ export function LibrariesView({
                 </div>
               </div>
               <LibraryHealthPanel
+                key={JSON.stringify([
+                  library.sourcePath,
+                  library.outputPath,
+                  library.placement,
+                  summaries[library.id]?.total,
+                ])}
+                result={checks[library.id]}
+                onCheckFiles={(cancel) => onCheckFiles(library.id, cancel)}
+                onViewFile={onViewFile}
+                onRebuildLink={(fileId, linkId) => onRebuildLink(library.id, fileId, linkId)}
                 summary={summaries[library.id]}
                 pendingCount={pendingCounts[library.id] ?? 0}
                 onImport={() => onImport(library)}
                 onViewIssue={(issue) => onViewIssue(library, issue)}
+                onViewVersions={() => onViewVersions(library)}
                 onViewPending={() => onViewPending(library)}
               />
             </article>

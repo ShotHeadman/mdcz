@@ -407,8 +407,10 @@ describe("buildServer scrape integration", () => {
     );
     await mkdir(join(root, "extra"));
     await writeFile(join(root, "extra/ABC-123.mp4"), "height=1080");
-    await scrape(["extra/ABC-123.mp4"]);
-    await scrape([published[0].ref]);
+    const preview = await services.scans.candidates({ scanDir: join(root, "extra"), recursive: false, libraryId });
+    expect(preview.candidates[0].existingVersions).toBe(3);
+    expect((await scrape(["extra/ABC-123.mp4"])).items[0].existingVersions).toBe(3);
+    expect((await scrape([published[0].ref])).items[0].existingVersions).toBeUndefined();
     await scrape([published[1].ref]);
     const other = await scrape(["XYZ-999.mp4"], "failed");
 
@@ -509,9 +511,40 @@ describe("buildServer scrape integration", () => {
     // Removing a version whose source is gone takes down the link MDCz made for it, never a video or a link
     // someone pointed elsewhere.
     const [, , hd, ltx] = published;
+    const checkFiles = async () => {
+      await services.library.checkFiles(libraryId);
+      await vi.waitFor(async () => expect((await services.library.fileCheck(libraryId))?.status).toBe("completed"));
+      return (await services.library.fileCheck(libraryId))?.problems ?? [];
+    };
+    expect(await checkFiles()).toEqual([]);
     if (placement === "strm") {
+      const missing = join(output, `${hd.name}.strm`);
+      await rm(missing);
+      const [problem] = await checkFiles();
+      if (!problem.repairableLinkId) throw new Error("Expected a repairable STRM");
+      const repair = { libraryId, fileId: problem.fileId, linkId: problem.repairableLinkId };
+      await services.library.rebuildLink(repair);
+      expect((await services.library.fileCheck(libraryId))?.problems).toEqual([]);
+      expect(await readFile(missing, "utf8")).toBe(`${join(root, hd.source)}\n`);
       await rm(join(root, ltx.source));
       await writeFile(join(output, `${hd.name}.strm`), "https://example.com/hd.mp4\n");
+      await expect(services.library.rebuildLink(repair)).rejects.toMatchObject({ code: "EEXIST" });
+      expect(
+        (await services.library.compare(movie.id)).map((detail) => detail.video?.height ?? 0).sort((a, b) => a - b),
+      ).toEqual([0, 800, 1080, 2160]);
+      expect((await checkFiles()).map(({ reason }) => reason).sort()).toEqual(["customTarget", "missingFile"]);
+      const relativePath = "replacement.mp4";
+      await writeFile(join(root, relativePath), "height=2160");
+      const fileId = movie.files.find((file) => file.rootRelativePath === ltx.ref)?.id;
+      if (!fileId) throw new Error("Missing LTX version");
+      const { entry } = await services.library.relink({ fileId, rootId, relativePath });
+      expect(entry.fileRefs.find((file) => file.id === fileId)).toMatchObject({
+        relativePath,
+        resolution: "2160p",
+        available: true,
+      });
+      expect(await readFile(join(output, `${ltx.name}.strm`), "utf8")).toBe(`${join(root, relativePath)}\n`);
+      expect(await readFile(join(output, `${hd.name}.strm`), "utf8")).toBe("https://example.com/hd.mp4\n");
     }
     for (const version of [hd, ltx]) {
       const removal = await fastify.inject({

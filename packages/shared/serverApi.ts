@@ -58,6 +58,8 @@ import type {
   LibraryDeleteInput,
   LibraryDetailInput,
   LibraryDetailResponse,
+  LibraryFileCheck,
+  LibraryFileDetails,
   LibraryIgnoreHealthInput,
   LibraryListInput,
   LibraryListResponse,
@@ -88,6 +90,7 @@ import type {
   PersonSyncStartInput,
   PosterCropSaveInput,
   PosterCropSessionResponse,
+  RebuildLinkInput,
   RootBrowserInput,
   RootBrowserResponse,
   ScanCandidatesInput,
@@ -198,12 +201,17 @@ export interface ServerApiContract {
     };
     removeFile(input: import("./serverDtos").LibraryFileRemoveInput): Promise<{ success: true }>;
     availability(input: LibraryAvailabilityInput): Promise<LibraryAvailabilityResponse>;
+    checkFiles(input: { id: string }): Promise<LibraryFileCheck>;
+    fileCheck(input: { id: string }): Promise<LibraryFileCheck | null>;
+    cancelFileCheck(input: { id: string }): Promise<LibraryFileCheck | null>;
+    compare(input: LibraryDetailInput): Promise<LibraryFileDetails[]>;
+    rebuildLink(input: RebuildLinkInput): Promise<{ success: true }>;
     list(input?: LibraryListInput): Promise<LibraryListResponse>;
     summary(input?: LibrarySummaryInput): Promise<LibrarySummaryResponse>;
     detail(input: LibraryDetailInput): Promise<LibraryDetailResponse>;
     refresh(input: LibraryDetailInput): Promise<LibraryDetailResponse>;
     rescan(input: LibraryDetailInput): Promise<ScanTaskDto>;
-    relink(input: LibraryRelinkInput): Promise<LibraryDetailResponse>;
+    relink(input: LibraryRelinkInput): Promise<LibraryDetailResponse & { skippedLinks: string[] }>;
     delete(input: LibraryDeleteInput): Promise<{ success: true }>;
     ignoreHealth(input: LibraryIgnoreHealthInput): Promise<{ success: true }>;
     restoreIgnored(input: LibraryRestoreIgnoredInput): Promise<{ success: true }>;

@@ -133,17 +133,16 @@ function MediaRow({
   selected,
   disabled,
   formatBytes,
-  inLibraryLabel,
   onToggle,
 }: {
   candidate: MediaCandidate;
   selected: boolean;
   disabled: boolean;
   formatBytes: FormatBytes;
-  inLibraryLabel: string;
   onToggle: () => void;
 }) {
   const checkboxId = useId();
+  const t = useT();
 
   return (
     <label
@@ -159,10 +158,16 @@ function MediaRow({
         onCheckedChange={onToggle}
       />
       <div className="min-w-0 space-y-0.5">
-        <div className="truncate text-sm font-bold leading-5 tracking-tight text-foreground">
-          {candidate.name}
+        <div className="flex flex-wrap items-center gap-x-2 text-sm font-bold leading-5 tracking-tight text-foreground">
+          <span className="truncate" title={candidate.name}>
+            {candidate.name}
+          </span>
           {candidate.inLibrary ? (
-            <span className="ml-2 text-[10px] font-normal text-muted-foreground">{inLibraryLabel}</span>
+            <span className="text-[10px] font-normal text-muted-foreground">{t.workbench.alreadyInLibrary}</span>
+          ) : candidate.existingVersions ? (
+            <span className="rounded-full bg-sky-500/10 px-2 text-[11px] font-medium text-sky-700 dark:text-sky-300">
+              {t.workbench.existingVersions(candidate.existingVersions)}
+            </span>
           ) : null}
         </div>
         {candidate.ref.relativePath.includes("/") ? (
@@ -466,7 +471,6 @@ export function CandidateList({
               selected={selectedPathSet.has(candidate.path)}
               disabled={disabled || scanning}
               formatBytes={formatBytes}
-              inLibraryLabel={t.workbench.alreadyInLibrary}
               onToggle={() => onToggle(candidate.path)}
             />
           ))}

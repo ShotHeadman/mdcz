@@ -1,7 +1,6 @@
-import { lstat, readlink, rm } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { rm } from "node:fs/promises";
 import { filesystemPathKey, resolveRootRelativePath } from "@mdcz/media-store";
-import { inspectStrmTarget } from "../scrape/utils/strm";
+import { allowMissing, readLibraryLink } from "./link";
 import { mediaPathOwnership } from "./mediaPathOwnership";
 
 /**
@@ -30,15 +29,7 @@ export const removeLibraryFile = async (input: {
   const release = mediaPathOwnership.acquireAll([source, ...links].map(filesystemPathKey));
   try {
     for (const link of links) {
-      const stats = await lstat(link).catch((error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") return undefined;
-        throw error;
-      });
-      if (!stats) continue;
-      // The source may already be deleted, so the link's own target is compared, not what it resolves to.
-      const target = stats.isSymbolicLink()
-        ? resolve(dirname(link), await readlink(link))
-        : (await inspectStrmTarget(link))?.resolvedPath;
+      const target = (await readLibraryLink(link).catch(allowMissing))?.resolvedPath;
       if (target && filesystemPathKey(target) === filesystemPathKey(source)) await rm(link);
     }
     input.remove(file.id);

@@ -8,7 +8,7 @@ import {
   type WorkbenchSetupMode,
 } from "@mdcz/shared/mediaCandidate";
 import type { MediaLibraryDto } from "@mdcz/shared/mediaLibrary";
-import type { ServerPathSuggestResponse } from "@mdcz/shared/serverDtos";
+import type { ScanCandidatesInput, ServerPathSuggestResponse } from "@mdcz/shared/serverDtos";
 import type { MaintenancePresetId, MediaCandidate } from "@mdcz/shared/types";
 import { randomId } from "@mdcz/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -26,12 +26,7 @@ export interface CandidateScanResult {
 export interface WorkbenchSetupPort {
   /** A native picker; only the desktop app has one. */
   browseDirectory?: () => Promise<string | null>;
-  scanCandidates(
-    scanDir: string,
-    recursive: boolean,
-    excludeDirPaths?: readonly string[],
-    scanId?: string,
-  ): Promise<CandidateScanResult>;
+  scanCandidates(input: ScanCandidatesInput): Promise<CandidateScanResult>;
   cancelCandidates(scanId: string): Promise<void>;
   suggestDirectory?: (path: string) => Promise<ServerPathSuggestResponse>;
 }
@@ -96,10 +91,11 @@ export function useWorkbenchSetup(
   } = state;
   const [draftDir, setDraftDir] = useState(scanDir);
   const [directoryError, setDirectoryError] = useState("");
+  const previewLibraryId = mode === "scrape" && libraryId ? libraryId : undefined;
   useEffect(() => setDraftDir(scanDir), [scanDir]);
   const scanPlan = useMemo(
-    () => resolveMediaCandidateScanPlan(mode, scanDir, recursive, config),
-    [mode, scanDir, recursive, config],
+    () => resolveMediaCandidateScanPlan(mode, scanDir, recursive, config, previewLibraryId),
+    [mode, scanDir, recursive, config, previewLibraryId],
   );
   const scanReady = Boolean(config && !configLoading && scanDir);
   const [startPending, setStartPending] = useState(false);
@@ -140,7 +136,13 @@ export function useWorkbenchSetup(
     const completion = (async () => {
       const isCurrentScan = () => scanRequestRef.current === requestId;
       try {
-        const result = await port.scanCandidates(scanDir, recursive, scanPlan.excludeDirPaths, id);
+        const result = await port.scanCandidates({
+          scanDir,
+          recursive,
+          excludeDirPaths: scanPlan.excludeDirPaths,
+          scanId: id,
+          libraryId: previewLibraryId,
+        });
         if (!isCurrentScan()) return;
         applyScanResult(scanPlan.scanKey, result.candidates, result.supportedExtensions, {
           warnings: result.warnings,
@@ -167,6 +169,7 @@ export function useWorkbenchSetup(
     beginScan,
     failScan,
     mode,
+    previewLibraryId,
     port,
     recursive,
     scanDir,

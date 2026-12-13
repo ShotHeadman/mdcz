@@ -68,7 +68,7 @@ import { DownloadManager, type ImageHostCooldownStore } from "./download";
 import { createScrapeExecutionPolicy } from "./executionPolicy";
 import { FileOrganizer } from "./FileOrganizer";
 import { FileScraper, type PreparedMovieGroup, type RuntimeScrapeSignalService } from "./FileScraper";
-import { admitScrapeGroups, type MovieGroup } from "./movieGroups";
+import { admitScrapeGroups, type MovieGroup, type MovieMember } from "./movieGroups";
 import { NfoGenerator } from "./nfo";
 import { versionKey } from "./organize/versionSuffixes";
 import { checkScrapeTargets } from "./preflightScrapeTask";
@@ -894,6 +894,14 @@ export class ScrapeRunner {
             },
     };
 
+    const members = groups.flatMap((group) => group.members);
+    const owned = this.deps.persistence.library.knownMediaIdentities(members.map((member) => member.entryIdentity));
+    const candidateNumber = (member: MovieMember) =>
+      member.fileInfo.part || owned.has(member.entryIdentity) ? "" : member.fileInfo.number.trim().toUpperCase();
+    const existing = this.deps.persistence.library.existingVersionCounts(
+      this.runLibrary(manifest),
+      members.map(candidateNumber),
+    );
     const movieGroups: MovieGroup<RunnerScrapeItem>[] = groups.map((group) => ({
       ...group,
       members: group.members.map((member) => {
@@ -901,6 +909,7 @@ export class ScrapeRunner {
           ...member,
           ...member.source,
           id: member.fileId,
+          existingVersions: existing.get(candidateNumber(member)),
           sourcePath: resolveRootRelativePath(requireRoot(member.source.rootId), member.source.relativePath),
         };
         return this.deps.prepareScrapeItem?.(item) ?? item;

@@ -24,6 +24,7 @@ const liveItemToDto = (manifest: ScrapeSnapshotManifest, item: ScrapeRunItemSnap
   const result = item.result;
   return {
     id: item.id,
+    existingVersions: item.existingVersions,
     resultId: result?.resultId ?? null,
     rootId: item.rootId,
     relativePath: item.relativePath,

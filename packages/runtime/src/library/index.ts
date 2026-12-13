@@ -3,6 +3,7 @@ export * from "./desktopInputRoot";
 export * from "./desktopOutputRoot";
 export * from "./entryDto";
 export * from "./libraryScope";
+export { rebuildLibraryLink } from "./link";
 export * from "./mediaLibraryService";
 export * from "./mediaPathOwnership";
 export * from "./mediaRootService";

@@ -35,7 +35,17 @@ describe("createVideoProbe", () => {
         media: {
           track: [
             { "@type": "General", Duration: "120.5" },
-            { "@type": "Video", Width: "3840", Height: "2160", BitRate: "8000000" },
+            {
+              "@type": "Video",
+              Width: "3840",
+              Height: "2160",
+              BitRate: "8000000",
+              Format: "HEVC",
+              FrameRate: "23.976",
+              BitDepth: "10",
+            },
+            { "@type": "Audio", Format: "AAC", Language: "ja", Channels: "2" },
+            { "@type": "Text", Format: "UTF-8", Language: "zh" },
           ],
         },
       };
@@ -48,11 +58,18 @@ describe("createVideoProbe", () => {
     await expect(probe(videoPath)).rejects.toThrow("transient init failure");
     const results = await Promise.all([probe(videoPath), probe(videoPath), probe(join(tempDir, "movie.strm"))]);
 
-    expect(results).toEqual([
-      { durationSeconds: 120.5, width: 3840, height: 2160, bitrate: 8_000_000 },
-      { durationSeconds: 120.5, width: 3840, height: 2160, bitrate: 8_000_000 },
-      undefined,
-    ]);
+    const video = {
+      durationSeconds: 120.5,
+      width: 3840,
+      height: 2160,
+      bitrate: 8_000_000,
+      codec: "HEVC",
+      bitDepth: 10,
+      frameRate: 23.976,
+      audio: [{ codec: "AAC", language: "ja", channels: 2 }],
+      subtitles: [{ codec: "UTF-8", language: "zh" }],
+    };
+    expect(results).toEqual([video, video, undefined]);
     expect(mediaInfoFactory).toHaveBeenCalledTimes(2);
     const locateFile = vi.mocked(mediaInfoFactory).mock.calls[1]?.[0]?.locateFile;
     expect(locateFile?.("MediaInfoModule.wasm", "")).toBe(pathToFileURL(wasmPath).href);

@@ -38,7 +38,7 @@ export function LibraryPage() {
   const search = Route.useSearch();
   const restoredScroll = useElementScrollRestoration({ id: "library" });
   const scope = toLibraryListScope(search);
-  const { libraryId, actor, studio, tag } = scope;
+  const { libraryId, multiVersion, actor, studio, tag } = scope;
   const libraryView = useLibraryView();
   const librarySort = useLibrarySort();
   const { sortBy, sortOrder } = librarySort;
@@ -190,11 +190,11 @@ export function LibraryPage() {
             await previewMaintenance(presetId, matches);
           },
           onIgnore: async (health) => {
-            await api.library.ignoreHealth({ libraryId, actor, studio, tag, query, health });
+            await api.library.ignoreHealth({ libraryId, multiVersion, actor, studio, tag, query, health });
             await queryClient.invalidateQueries({ queryKey: queryKeys.library.all });
           },
           onRestore: async () => {
-            await api.library.restoreIgnored({ libraryId, actor, studio, tag, query });
+            await api.library.restoreIgnored({ libraryId, multiVersion, actor, studio, tag, query });
             await queryClient.invalidateQueries({ queryKey: queryKeys.library.all });
           },
         })}
@@ -208,6 +208,7 @@ export function LibraryPage() {
         linkComponent={LibraryEntryLink}
         onAvailabilityFilterChange={(value) => refineSearch({ available: value === "all" ? undefined : value })}
         onDeleteEntries={setDeleteTargets}
+        onCompare={api.library.compare}
         onEditEntries={(entries) => void openEdit(entries)}
         onEditAll={() => openEdit()}
         onRemoveFile={async (input) => {
@@ -215,7 +216,9 @@ export function LibraryPage() {
           await queryClient.invalidateQueries({ queryKey: queryKeys.library.all });
         }}
         onRelinkFile={async (input) => {
-          await api.library.relink(input);
+          const { skippedLinks } = await api.library.relink(input);
+          if (skippedLinks.length) toast.warning(t.library.relinkSkipped, { description: skippedLinks.join("\n") });
+          else toast.success(t.library.relinked);
           await queryClient.invalidateQueries({ queryKey: queryKeys.library.all });
         }}
         onRefreshFromSites={(entries) => previewMaintenance("refresh_metadata", entries)}

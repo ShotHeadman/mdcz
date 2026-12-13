@@ -10,6 +10,7 @@ import {
 } from "@mdcz/media-store";
 import type { ScanTask } from "@mdcz/persistence";
 import { createMediaWalkFilters, excludeGeneratedStrmPaths, isPrimaryVideoFile } from "@mdcz/runtime/scrape";
+import { parseFileInfo, withPartFromRun } from "@mdcz/runtime/scrape/utils/number";
 import { CandidatePreview } from "@mdcz/runtime/tasks";
 import type {
   LogListResponse,
@@ -169,10 +170,37 @@ export class ScanQueueService {
     const inLibrary = repositories.library.knownMediaIdentities(
       files.map((file) => filesystemPathKey(path.resolve(file.absolutePath))),
     );
+    const hints = new Map<string, number>();
+    if (input.libraryId) {
+      const library = repositories.mediaLibraries.get(input.libraryId);
+      const parsed = files.map((file) => parseFileInfo(file.absolutePath, configuration.scrape));
+      const versions = repositories.library.existingVersionCounts(
+        library,
+        parsed.map((file) => file.number),
+      );
+      const groups = new Map<string, typeof parsed>();
+      for (const file of parsed) {
+        const number = file.number.trim().toUpperCase();
+        if (!versions.has(number)) continue;
+        const key = `${path.dirname(file.filePath)}\0${number}`;
+        const group = groups.get(key) ?? [];
+        group.push(file);
+        groups.set(key, group);
+      }
+      for (const group of groups.values()) {
+        const names = group.map((file) => file.fileName);
+        const count = versions.get(group[0].number.trim().toUpperCase());
+        if (!count) continue;
+        for (const file of group) {
+          if (!withPartFromRun(file, names, configuration.scrape).part) hints.set(file.filePath, count);
+        }
+      }
+    }
     return {
       warnings,
       candidates: files.map((file) => {
         const resolved = resolveRootFile(roots, file.absolutePath);
+        const owned = inLibrary.has(filesystemPathKey(file.absolutePath));
         return {
           path: file.absolutePath,
           name: path.basename(file.relativePath),
@@ -180,7 +208,8 @@ export class ScanQueueService {
           lastModified: file.modifiedAt?.toISOString() ?? null,
           extension: path.extname(file.relativePath).replace(/^\./u, "").toLowerCase(),
           ref: { rootId: resolved.root.id, relativePath: resolved.relativePath },
-          inLibrary: inLibrary.has(filesystemPathKey(path.resolve(file.absolutePath))),
+          inLibrary: owned,
+          existingVersions: owned ? undefined : hints.get(file.absolutePath),
         };
       }),
     };

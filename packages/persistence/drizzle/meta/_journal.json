@@ -85,6 +85,13 @@
       "when": 1795910400000,
       "tag": "0011_library_version_links",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797120000000,
+      "tag": "0012_library_file_checks",
+      "breakpoints": true
     }
   ]
 }
