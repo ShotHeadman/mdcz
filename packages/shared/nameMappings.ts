@@ -102,7 +102,7 @@ export const createNameResolver = (mappings: readonly NameMapping[]): NameResolv
   for (const mapping of mappings) {
     for (const name of [mapping.name, ...mapping.aliases]) index.set(nameMappingKey(name), mapping);
   }
-  const resolve: NameResolver = (value) => index.get(nameMappingKey(value.trim()));
+  const resolve: NameResolver = (value) => index.get(nameMappingKey(value));
   resolvers.set(mappings, resolve);
   return resolve;
 };

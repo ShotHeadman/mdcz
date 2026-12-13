@@ -177,7 +177,7 @@ export interface ScrapeRunnerDependencies {
     error(message: string, error?: unknown): void;
     debug?(message: string): void;
   };
-  mediaInfoWasmPath?: string;
+  probeVideo?: ReturnType<typeof createVideoProbe>;
   postProcessAssets?: (input: {
     assets: DownloadedAssets;
     configuration: Configuration;
@@ -235,7 +235,7 @@ export class ScrapeRunner {
       error: (msg: string, error?: unknown) => rawLogger.error(msg, error),
     };
     deps.taskGate.track("scrape", () => this.coordinatorInstance?.busy ?? false);
-    this.probeVideo = createVideoProbe(deps.mediaInfoWasmPath);
+    this.probeVideo = deps.probeVideo ?? createVideoProbe();
     this.translateService = new TranslateService(deps.networkClient, {
       logger: this.logger,
       mappingStore: deps.mappingStore,

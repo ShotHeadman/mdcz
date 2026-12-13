@@ -18,17 +18,8 @@ export type ActorProfileMetadataField = (typeof ACTOR_PROFILE_METADATA_FIELDS)[n
 
 const cleanName = (value: string | undefined) => value?.trim().replace(/\s+/gu, " ") || undefined;
 
-export const hasActorProfileFieldValue = (value: unknown): boolean => {
-  if (typeof value === "number") {
-    return Number.isFinite(value);
-  }
-
-  if (typeof value === "string") {
-    return value.trim().length > 0;
-  }
-
-  return false;
-};
+export const hasActorProfileFieldValue = (value: unknown): boolean =>
+  (typeof value === "number" && Number.isFinite(value)) || (typeof value === "string" && value.trim().length > 0);
 
 export const mergeActorProfiles = (profiles: readonly ActorProfile[]): ActorProfile | null => {
   const valid = profiles.filter((profile) => profile.name.trim());
@@ -62,7 +53,7 @@ export const renameActors = (
   for (const profile of data.actor_profiles ?? []) {
     const name = rename(profile.name);
     if (!name) continue;
-    addProfile({ ...profile, name, aliases: toUniqueActorNames([...(profile.aliases ?? []), profile.name]) });
+    addProfile({ ...profile, name, aliases: [...(profile.aliases ?? []), profile.name] });
   }
   for (const original of data.actors) {
     const name = rename(original);

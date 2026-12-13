@@ -75,11 +75,12 @@ describe("shared output steps", () => {
     const crawlerData = createCrawlerData({ scene_images: ["https://old.example/scene.jpg"] });
     const downloadedAssets = {
       fallbackSources: { thumb_source_url: "https://fallback.example/thumb.jpg" },
+      derivedPosterSource: "https://fallback.example/thumb.jpg",
+      resolvedSceneImageUrls: ["https://new.example/scene-1.jpg", "https://new.example/scene-2.jpg"],
       downloaded: ["/output/scene-1.jpg"],
       sceneImages: ["/output/scene-1.jpg"],
     };
     const callerSceneProgress = vi.fn();
-    const callerResolvedScenes = vi.fn();
     const postProcessAssets = vi.fn(async (assets: DownloadedAssets, resolvedData: CrawlerData) => ({
       ...assets,
       poster: `/output/${resolvedData.scene_images.length}-poster.jpg`,
@@ -94,13 +95,11 @@ describe("shared output steps", () => {
         callbacks?: DownloadCallbacks,
       ) => {
         callbacks?.onSceneProgress?.(1, 2);
-        callbacks?.onResolvedSceneImageUrls?.(["https://new.example/scene-1.jpg", "https://new.example/scene-2.jpg"]);
         return downloadedAssets;
       },
     );
     const result = await downloadCrawlerAssets({
       callbacks: {
-        onResolvedSceneImageUrls: callerResolvedScenes,
         onSceneProgress: callerSceneProgress,
       },
       config,
@@ -117,13 +116,10 @@ describe("shared output steps", () => {
       "https://new.example/scene-2.jpg",
     ]);
     expect(result.crawlerData.thumb_source_url).toBe("https://fallback.example/thumb.jpg");
+    expect(result.crawlerData.poster_source_url).toBe("https://fallback.example/thumb.jpg");
     expect(result.assets.poster).toBe("/output/2-poster.jpg");
     expect(postProcessAssets).toHaveBeenCalledWith(downloadedAssets, result.crawlerData);
     expect(callerSceneProgress).toHaveBeenCalledWith(1, 2);
-    expect(callerResolvedScenes).toHaveBeenCalledWith([
-      "https://new.example/scene-1.jpg",
-      "https://new.example/scene-2.jpg",
-    ]);
   });
 
   it("writes prepared NFO with injected probe and tag builder", async () => {

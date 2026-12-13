@@ -63,7 +63,7 @@ export class ImageDownloadService {
       return undefined;
     }
 
-    const probedCandidates = await this.orderImageCandidatesByProbe(candidates, signal, true);
+    const probedCandidates = await this.orderImageCandidatesByProbe(candidates, signal);
     const failedUrls = probedCandidates
       .filter((candidate) => !this.shouldAttemptCandidateDownload(candidate))
       .map((candidate) => candidate.url);
@@ -91,7 +91,7 @@ export class ImageDownloadService {
 
   /** Reads an image's size through the ranged probe, without downloading it. */
   async probeImageSize(url: string, signal?: AbortSignal): Promise<ImageDimensions | undefined> {
-    const probed = await this.probeImageCandidate(url, 0, signal, true);
+    const probed = await this.probeImageCandidate(url, 0, signal);
     return probed.ok && this.hasProbeDimensions(probed) ? { width: probed.width, height: probed.height } : undefined;
   }
 
@@ -218,7 +218,15 @@ export class ImageDownloadService {
           continue;
         }
 
-        if (ranked) return { ...downloaded, url: candidate.url, failedUrls };
+        if (ranked) {
+          return {
+            path: downloaded.path,
+            width: downloaded.width,
+            height: downloaded.height,
+            url: candidate.url,
+            failedUrls,
+          };
+        }
         tempPaths.add(downloaded.path);
         const downloadedCandidate: DownloadedImageCandidate = {
           path: downloaded.path,
@@ -349,29 +357,23 @@ export class ImageDownloadService {
   private async orderImageCandidatesByProbe(
     candidates: string[],
     signal?: AbortSignal,
-    captureImageSize = false,
   ): Promise<ProbedImageCandidate[]> {
     throwIfAborted(signal);
     const probedCandidates = await Promise.all(
-      candidates.map((url, index) => this.probeImageCandidate(url, index, signal, captureImageSize)),
+      candidates.map((url, index) => this.probeImageCandidate(url, index, signal)),
     );
 
     return [...probedCandidates].sort((a, b) => this.compareProbedImageCandidates(a, b));
   }
 
-  private async probeImageCandidate(
-    url: string,
-    index: number,
-    signal?: AbortSignal,
-    captureImageSize = false,
-  ): Promise<ProbedImageCandidate> {
+  private async probeImageCandidate(url: string, index: number, signal?: AbortSignal): Promise<ProbedImageCandidate> {
     throwIfAborted(signal);
     if (this.hostCooldown.shouldSkipUrl(url)) {
       return createFailedProbeCandidate(url, index);
     }
 
     try {
-      const result = await this.networkClient.probe(url, { signal, captureImageSize });
+      const result = await this.networkClient.probe(url, { signal, captureImageSize: true });
       if (!result.ok) {
         this.hostCooldown.recordFailure(url, `HTTP ${result.status}`, result.status);
       }

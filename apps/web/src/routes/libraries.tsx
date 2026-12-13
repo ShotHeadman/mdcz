@@ -24,10 +24,9 @@ export function LibrariesPage() {
       queryFn: () => api.library.summary({ libraryId: library.id }),
     })),
   });
-  const checkKey = (id: string) => [...queryKeys.libraries.all, "fileCheck", id] as const;
   const checks = useQueries({
     queries: libraries.map(({ id }) => ({
-      queryKey: checkKey(id),
+      queryKey: queryKeys.libraries.fileCheck(id),
       queryFn: () => api.library.fileCheck({ id }),
       refetchInterval: (query: { state: { data?: LibraryFileCheck | null } }) =>
         query.state.data?.status === "running" ? 1000 : false,
@@ -53,7 +52,7 @@ export function LibrariesPage() {
       pendingCounts={pendingCounts}
       checks={Object.fromEntries(libraries.map(({ id }, i) => [id, checks[i]?.data]))}
       onCheckFiles={async (id, cancel) => {
-        const queryKey = checkKey(id);
+        const queryKey = queryKeys.libraries.fileCheck(id);
         const report = await (cancel ? api.library.cancelFileCheck({ id }) : api.library.checkFiles({ id }));
         await queryClient.cancelQueries({ queryKey });
         queryClient.setQueryData(queryKey, report);
@@ -61,7 +60,7 @@ export function LibrariesPage() {
       onViewFile={(resultId) => void navigate({ to: "/scrape/$resultId", params: { resultId } })}
       onRebuildLink={async (libraryId, fileId, linkId) => {
         await api.library.rebuildLink({ libraryId, fileId, linkId });
-        await queryClient.invalidateQueries({ queryKey: checkKey(libraryId) });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.libraries.fileCheck(libraryId) });
       }}
       cloudDriveEvents={integrationsQ.data?.cloudDrive.libraries}
       onImport={async (library) => {

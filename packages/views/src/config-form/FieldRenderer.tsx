@@ -99,7 +99,7 @@ function FieldItem({
 }: Omit<BaseFieldProps, "labelAddon" | "before" | "after"> & { hintClassName?: string }) {
   const t = useT();
   const form = useFormContext();
-  useAutoSaveField(name, { mode: commitMode });
+  useAutoSaveField(name, commitMode);
   const hint = description === undefined ? t.settingsFields.fields[name].description : description;
 
   return (

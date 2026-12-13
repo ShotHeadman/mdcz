@@ -383,6 +383,7 @@ export class LibraryRepository {
           asset.rootId && asset.relativePath
             ? [
                 {
+                  id: asset.id,
                   itemId: asset.itemId,
                   fileId: asset.fileId,
                   kind: asset.kind,
@@ -505,22 +506,10 @@ export class LibraryRepository {
     if (!file) throw new NotFoundError(`Library file not found: ${input.fileId}`);
     const root = this.database.db.select().from(mediaRoots).where(eq(mediaRoots.id, input.rootId)).get();
     if (!root) throw new Error(`Media root not found: ${input.rootId}`);
-    if (
-      [...new Set([root.hostPath, root.realPath].filter((value): value is string => Boolean(value)))].some((base) =>
-        this.findLibraryFilesAtAbsolutePath(path.resolve(base, input.rootRelativePath)).some(
-          (match) => match.file.id !== file.id,
-        ),
-      )
-    )
-      throw new Error("Target path already belongs to another file");
-    const occupied = this.database.db
-      .select({ id: libraryItemFiles.id })
-      .from(libraryItemFiles)
-      .where(
-        and(eq(libraryItemFiles.rootId, input.rootId), eq(libraryItemFiles.rootRelativePath, input.rootRelativePath)),
-      )
-      .get();
-    if (occupied && occupied.id !== file.id) {
+    const targetPaths = [root.hostPath, root.realPath]
+      .filter((value): value is string => Boolean(value))
+      .map((base) => path.resolve(base, input.rootRelativePath));
+    if (this.publicationSnapshot({ paths: targetPaths }).files.some((match) => match.fileId !== file.id)) {
       throw new Error(`Library path already belongs to another file: ${input.rootId}:${input.rootRelativePath}`);
     }
     const directory = path.posix.dirname(input.rootRelativePath);
@@ -652,7 +641,7 @@ export class LibraryRepository {
     );
   }
 
-  listFilesForCheck(pathPrefixes: readonly string[]) {
+  listFilesForCheck(library: { sourcePath: string; outputPath: string }) {
     return this.database.db
       .select({
         movieId: libraryItemFiles.itemId,
@@ -665,12 +654,13 @@ export class LibraryRepository {
         linkPath: libraryItemAssets.relativePath,
       })
       .from(libraryItemFiles)
-      .innerJoin(libraryItems, eq(libraryItems.id, libraryItemFiles.itemId))
       .leftJoin(
         libraryItemAssets,
         and(eq(libraryItemAssets.fileId, libraryItemFiles.id), eq(libraryItemAssets.kind, "link")),
       )
-      .where(buildLibraryListWhere({ pathPrefixes }))
+      .where(
+        pathPrefixCondition([library.sourcePath, library.outputPath].filter(Boolean), sql`${libraryItemFiles.itemId}`),
+      )
       .all();
   }
 
@@ -993,25 +983,6 @@ export class LibraryRepository {
         ),
       )
       .sort((left, right) => right.hostPath.length - left.hostPath.length || left.rootId.localeCompare(right.rootId));
-  }
-
-  private findLibraryFilesAtAbsolutePath(
-    absolutePath: string,
-  ): Array<{ candidate: RootPathCandidate; file: LibraryItemFileRow }> {
-    return this.pathCandidates(absolutePath).flatMap((candidate) => {
-      const file = this.database.db
-        .select()
-        .from(libraryItemFiles)
-        .where(
-          and(
-            eq(libraryItemFiles.rootId, candidate.rootId),
-            eq(libraryItemFiles.rootRelativePath, candidate.rootRelativePath),
-          ),
-        )
-        .limit(1)
-        .get();
-      return file ? [{ candidate, file }] : [];
-    });
   }
 
   private async getLibraryItem(id: string): Promise<LibraryItemRow> {

@@ -1,5 +1,5 @@
-import { lstat, readFile, readlink, stat, symlink, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { lstat, mkdir, readFile, readlink, stat, symlink, writeFile } from "node:fs/promises";
+import { basename, dirname, resolve } from "node:path";
 import {
   canonicalPath,
   filesystemPathKey,
@@ -10,7 +10,7 @@ import {
 import type { LibraryRepository } from "@mdcz/persistence";
 import type { RebuildLinkInput } from "@mdcz/shared/serverDtos";
 import { isVideoFileName } from "@mdcz/shared/videoClassification";
-import { acquireOutputDirectories } from "../publication/outputMutex";
+import { acquireOutputDirectories, resolveCanonicalOutputDirectory } from "../publication/outputMutex";
 import { classifyStrmTarget, isStrmFile, normalizeStrmContent } from "../scrape/utils/strm";
 import type { MediaLibrary } from "./mediaLibraryService";
 import { mediaPathOwnership } from "./mediaPathOwnership";
@@ -65,13 +65,16 @@ export async function rebuildLibraryLink(
   let unlock: (() => void) | undefined;
   try {
     unlock = await acquireOutputDirectories([path]);
-    const target = await resolveEntryPath(path);
+    const parent = dirname(path);
+    const target = resolve(await resolveCanonicalOutputDirectory(parent), basename(path));
     if (!isPathInside(await canonicalPath(library.outputPath), target) || !(await stat(source)).isFile())
       throw new Error("Source or output directory is unavailable");
     const { assets, files } = repository.publicationSnapshot({ paths: [path, target] });
     const owner = assets[0];
-    if (files.length || assets.length !== 1 || owner.fileId !== fileId || owner.kind !== "link" || !owner.published)
+    if (files.length || assets.length !== 1 || owner.id !== linkId || !owner.published)
       throw new Error(`Conflicting link ownership: ${path}`);
+    await mkdir(parent, { recursive: true });
+    if ((await resolveEntryPath(path)) !== target) throw new Error(`Output directory changed: ${parent}`);
     // A user may have restored a custom target since the check. Both operations must fail on an occupied name.
     if (library.placement === "strm") await writeFile(path, `${source}\n`, { flag: "wx" });
     else await symlink(source, path);

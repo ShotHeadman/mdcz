@@ -56,7 +56,31 @@ export class LibraryService {
   ) {}
 
   async list(input: LibraryListInput = {}): Promise<LibraryListResponse> {
-    return await this.listDtos(input);
+    const state = await this.persistence.getState();
+    const [rootMap, filter] = await Promise.all([
+      this.loadRootMap(),
+      toLibraryEntryFilter(input, this.libraries, await this.getConfiguration()),
+    ]);
+    const page = await state.repositories.library.listEntriesPage({
+      ...filter,
+      cursor: decodeLibraryPageCursor(input?.cursor),
+      limit: input?.limit ?? 100,
+      sortBy: input?.sortBy,
+      sortOrder: input?.sortOrder,
+    });
+
+    return {
+      entries: await Promise.all(
+        page.entries
+          .filter((entry) => entry.files.some((file) => file.id === entry.displayFileId && rootMap.has(file.rootId)))
+          .map((entry) => this.toDto(entry, rootMap, false)),
+      ),
+      hasMore: page.hasMore,
+      nextCursor: page.nextCursor ? encodeLibraryPageCursor(page.nextCursor) : null,
+      total: page.total,
+      fileCount: page.fileCount,
+      totalBytes: page.totalBytes,
+    };
   }
 
   async summary(input: LibrarySummaryInput): Promise<LibrarySummaryResponse> {
@@ -160,9 +184,13 @@ export class LibraryService {
         if (!pending) {
           pending = this.probeVideo(path);
           this.comparisons.set(key, pending);
-          const oldest = this.comparisons.keys().next().value;
-          if (this.comparisons.size > 256 && oldest) this.comparisons.delete(oldest);
-          pending.catch(() => this.comparisons.delete(key));
+          if (this.comparisons.size > 256) {
+            const oldest = this.comparisons.keys().next().value;
+            if (oldest) this.comparisons.delete(oldest);
+          }
+          pending.catch(() => {
+            if (this.comparisons.get(key) === pending) this.comparisons.delete(key);
+          });
         }
         results.push({ fileId, size: stats.size, video: await pending });
       } catch (error) {
@@ -180,6 +208,10 @@ export class LibraryService {
     if (!json) return check ?? null;
     const report = JSON.parse(json) as LibraryFileCheck;
     return check ? { ...report, status: check.status, error: check.error } : report;
+  }
+
+  close() {
+    for (const id of this.checks.keys()) this.clearFileCheck(id);
   }
 
   clearFileCheck(id: string) {
@@ -200,7 +232,7 @@ export class LibraryService {
     const library = await this.libraries.get(id);
     const active = this.checks.get(id);
     if (active?.status === "running") return active;
-    const files = repositories.library.listFilesForCheck([library.sourcePath, library.outputPath].filter(Boolean));
+    const files = repositories.library.listFilesForCheck(library);
     const check: LibraryFileCheck = { status: "running", current: 0, total: files.length, problems: [] };
     this.checks.set(id, check);
     void checkLibraryFiles(files, roots, library, check)
@@ -210,6 +242,7 @@ export class LibraryService {
         this.checks.delete(id);
       })
       .catch((error) => {
+        if (this.checks.get(id) !== check || check.status === "cancelled") return;
         check.status = "failed";
         check.error = toErrorMessage(error);
         check.problems = [];
@@ -285,34 +318,6 @@ export class LibraryService {
     return {
       output: { fileCount: summary.fileCount, totalBytes: summary.totalBytes },
       recentAcquisitions,
-    };
-  }
-
-  private async listDtos(input: LibraryListInput = {}): Promise<LibraryListResponse> {
-    const state = await this.persistence.getState();
-    const [rootMap, filter] = await Promise.all([
-      this.loadRootMap(),
-      toLibraryEntryFilter(input, this.libraries, await this.getConfiguration()),
-    ]);
-    const page = await state.repositories.library.listEntriesPage({
-      ...filter,
-      cursor: decodeLibraryPageCursor(input?.cursor),
-      limit: input?.limit ?? 100,
-      sortBy: input?.sortBy,
-      sortOrder: input?.sortOrder,
-    });
-
-    return {
-      entries: await Promise.all(
-        page.entries
-          .filter((entry) => entry.files.some((file) => file.id === entry.displayFileId && rootMap.has(file.rootId)))
-          .map((entry) => this.toDto(entry, rootMap, false)),
-      ),
-      hasMore: page.hasMore,
-      nextCursor: page.nextCursor ? encodeLibraryPageCursor(page.nextCursor) : null,
-      total: page.total,
-      fileCount: page.fileCount,
-      totalBytes: page.totalBytes,
     };
   }
 

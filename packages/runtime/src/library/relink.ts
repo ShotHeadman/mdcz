@@ -56,8 +56,8 @@ export async function relinkLibraryFile(
     unlock = await acquireOutputDirectories(paths);
     const file = await stat(destination);
     if (!file.isFile()) throw new Error("Target path is not a file");
-    const entryIdentity = filesystemPathKey(await resolveEntryPath(destination));
-    const targets = library.publicationSnapshot({ paths: [destination, entryIdentity] });
+    const resolved = await resolveEntryPath(destination);
+    const targets = library.publicationSnapshot({ paths: [destination, resolved] });
     if (targets.assets.length || targets.files.some((other) => other.fileId !== fileId))
       throw new Error("Target path already belongs to another file or asset");
     if (isStrmFile(destination) && outputs.some(({ asset }) => asset.kind === "link"))
@@ -115,23 +115,16 @@ export async function relinkLibraryFile(
         if (current.size !== file.size || current.mtimeMs !== file.mtimeMs)
           throw new Error(`Video changed: ${destination}`);
         for (const { asset, targetPath, unchanged } of artifacts) {
-          const owners = library.publicationSnapshot({ paths: [targetPath] });
+          const owners = library.publicationSnapshot({ paths: [targetPath, await resolveEntryPath(targetPath)] });
           const owner = owners.assets[0];
-          if (
-            owners.files.length ||
-            owners.assets.length !== 1 ||
-            owner.itemId !== entry.id ||
-            owner.fileId !== asset.fileId ||
-            owner.kind !== asset.kind ||
-            !(await unchanged())
-          )
+          if (owners.files.length || owners.assets.length !== 1 || owner.id !== asset.id || !(await unchanged()))
             throw new Error(`Output changed or has conflicting owners: ${targetPath}`);
         }
       },
       commit: () =>
         library.relinkFile({
           fileId,
-          entryIdentity,
+          entryIdentity: filesystemPathKey(resolved),
           rootId,
           rootRelativePath: relativePath,
           size: file.size,

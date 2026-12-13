@@ -110,7 +110,7 @@ export function SitePriorityEditorField({ options }: SitePriorityEditorFieldProp
       | [string | undefined, Website[] | undefined]
       | undefined) ?? [];
   const proxyOn = proxyType !== undefined && proxyType !== "none";
-  useAutoSaveField(DIRECT_SITES_FIELD_NAME, { mode: "immediate" });
+  useAutoSaveField(DIRECT_SITES_FIELD_NAME);
   const services = useSettingsServices();
   const [siteHealth, setSiteHealth] = useState<Partial<Record<Website, SiteHealth>>>({});
   const refreshSiteHealth = useCallback(async () => {
@@ -130,7 +130,7 @@ export function SitePriorityEditorField({ options }: SitePriorityEditorFieldProp
     () => buildGroupedSitePrioritySummary(t, normalizedValue, availableOptions),
     [availableOptions, normalizedValue, t],
   );
-  useAutoSaveField(R18_LANGUAGE_FIELD_NAME, { mode: "immediate" });
+  useAutoSaveField(R18_LANGUAGE_FIELD_NAME);
   const [open, setOpen] = useState(false);
   const [draftValue, setDraftValue] = useState<string[]>(normalizedValue);
   const draftSummary = useMemo(

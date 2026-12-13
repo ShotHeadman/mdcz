@@ -15,6 +15,27 @@ const candidate = (name: string, overrides: Partial<VersionCandidate> = {}): Ver
 });
 
 describe("assignVersionSuffixes", () => {
+  it("normalizes separators and excludes words already in the placed name", () => {
+    for (const [file, expected, number = "ABC-123", base = number] of [
+      ["ABC-123_4k.strm", " - 4k"],
+      ["ABC-123 [FHD] (LTX).strm", " - FHD LTX"],
+      ["ABC-123 -4K.mp4", " - 4K"],
+      ["2024-01-123 [site] ABC-123-4K.mp4", "-4K"],
+      ["2024.01.01_010124_001-4K.mp4", "-4K", "010124_001"],
+      ["FC2-PPV-123456-4K.mp4", "-4K", "FC2-123456"],
+      ["ABC-123-C-LTX.mp4", "-LTX", "ABC-123", "ABC-123-C"],
+      ["ABC-123-C - 800p.mp4", " - 800p", "ABC-123", "ABC-123-C"],
+      ["ABC-123-4K-C-LTX.mp4", "-4K-LTX", "ABC-123", "ABC-123-C"],
+    ]) {
+      const playedPath = join(target, `${base}.mp4`);
+      const versions = [
+        candidate(`${base}.mp4`, { number, playedPath, inPlace: true }),
+        candidate(file, { number, playedPath }),
+      ];
+      expect(assignVersionSuffixes(versions), file).toEqual([undefined, expected]);
+    }
+  });
+
   it.each([
     {
       name: "keeps what each name adds after the number as written, and the plain name plain",
@@ -25,24 +46,6 @@ describe("assignVersionSuffixes", () => {
         candidate("ABC-123-4K-修复版.strm", { filenameResolution: "4K" }),
       ],
       expected: [undefined, "-4K", " - LTX-restored", "-4K-修复版"],
-    },
-    {
-      name: "replaces separators media servers don't group by and brackets",
-      candidates: [
-        candidate("ABC-123.strm"),
-        candidate("ABC-123_4k.strm", { filenameResolution: "4K" }),
-        candidate("ABC-123 [FHD] (LTX).strm"),
-      ],
-      expected: [undefined, " - 4k", " - FHD LTX"],
-    },
-    {
-      name: "reads a suffix back without the words of the name it is placed under",
-      candidates: [
-        candidate("ABC-123-C.mp4", { inPlace: true, playedPath: join(target, "ABC-123-C.mp4") }),
-        candidate("ABC-123-C-LTX.mp4", { playedPath: join(target, "ABC-123-C.mp4") }),
-        candidate("ABC-123-C - 800p.mp4", { height: 800, playedPath: join(target, "ABC-123-C.mp4") }),
-      ],
-      expected: [undefined, "-LTX", " - 800p"],
     },
     {
       name: "suffixes probed resolution where names add nothing, keeping the highest plain",

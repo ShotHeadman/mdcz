@@ -7,6 +7,12 @@ import { libraryFileChecks, libraryWatchSnapshots, type MediaLibraryRow, mediaLi
 export type MediaLibraryRecord = MediaLibraryRow;
 export type MediaLibraryValues = Omit<MediaLibraryRow, "id" | "createdAt" | "updatedAt">;
 
+type FileCheckScope = Pick<MediaLibraryValues, "sourcePath" | "outputPath" | "placement">;
+export const fileCheckScopeChanged = (before: FileCheckScope, after: FileCheckScope) =>
+  before.sourcePath !== after.sourcePath ||
+  before.outputPath !== after.outputPath ||
+  before.placement !== after.placement;
+
 export class MediaLibraryRepository {
   constructor(private readonly database: PersistenceDatabase) {}
 
@@ -34,11 +40,7 @@ export class MediaLibraryRepository {
       // A different source directory makes the old snapshot meaningless; the next scan sets a new baseline.
       if (current.sourcePath !== values.sourcePath)
         this.database.db.delete(libraryWatchSnapshots).where(eq(libraryWatchSnapshots.libraryId, id)).run();
-      if (
-        current.sourcePath !== values.sourcePath ||
-        current.outputPath !== values.outputPath ||
-        current.placement !== values.placement
-      )
+      if (fileCheckScopeChanged(current, values))
         this.database.db.delete(libraryFileChecks).where(eq(libraryFileChecks.libraryId, id)).run();
     })();
     return row;
@@ -53,8 +55,11 @@ export class MediaLibraryRepository {
   }
 
   loadFileCheck(libraryId: string) {
-    return this.database.db.select().from(libraryFileChecks).where(eq(libraryFileChecks.libraryId, libraryId)).get()
-      ?.reportJson;
+    return this.database.db
+      .select({ reportJson: libraryFileChecks.reportJson })
+      .from(libraryFileChecks)
+      .where(eq(libraryFileChecks.libraryId, libraryId))
+      .get()?.reportJson;
   }
 
   saveFileCheck(libraryId: string, reportJson: string) {

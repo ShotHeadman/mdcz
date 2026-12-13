@@ -83,12 +83,12 @@ export function LibraryBrowsePanel({
     running === action ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />;
 
   return (
-    <div className="@container flex flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex flex-wrap items-center gap-2">
           {health && health !== "duplicate" && (
             <Button
-              className="h-7 rounded-full border-primary px-3 text-xs"
+              className="h-7 rounded-full border-primary px-3 text-xs font-semibold text-primary"
               size="sm"
               type="button"
               variant="outline"

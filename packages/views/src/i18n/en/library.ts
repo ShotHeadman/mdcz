@@ -76,7 +76,6 @@ export const library = {
     ignoreHint: "Ignored items leave this list. Restore them from Ignored.",
     restore: (count: number) => `Stop ignoring ${count}`,
     restoreHint: "Restored movies will reappear in any matching filters.",
-    fixStarted: (count: number) => `Previewing a refresh of ${count} movies`,
     mixedRoots: "Selected movies span multiple directories. Please filter to a single directory and try again.",
     clear: "Clear filters",
   },

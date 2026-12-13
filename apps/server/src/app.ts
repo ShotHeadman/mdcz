@@ -188,6 +188,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
       lock: personSyncLock,
       onChange: (job) => taskEvents.actorSync(job),
     });
+  const probeVideo = createVideoProbe(options.resources?.mediaInfoWasmPath);
   const scrape =
     options.services?.scrape ??
     new ScrapeService(persistence, mediaRoots, config, taskEvents, {
@@ -202,17 +203,10 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
       taskGate,
       aggregationService: options.resources?.aggregationService,
       prepareScrapeItem: options.resources?.prepareScrapeItem,
-      mediaInfoWasmPath: options.resources?.mediaInfoWasmPath,
+      probeVideo,
     });
   const library =
-    options.services?.library ??
-    new LibraryService(
-      persistence,
-      mediaRoots,
-      libraries,
-      () => config.get(),
-      createVideoProbe(options.resources?.mediaInfoWasmPath),
-    );
+    options.services?.library ?? new LibraryService(persistence, mediaRoots, libraries, () => config.get(), probeVideo);
   const maintenanceRuntime =
     options.resources?.maintenanceRuntime ??
     createServerMaintenanceRuntime({
@@ -375,6 +369,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
     publicationPolicy.reset(publicationPolicyHooks);
     services.automation.close();
     services.actorSync.close();
+    services.library.close();
     // An in-flight poll submits through library watch, so it ends first.
     const results = await Promise.allSettled([services.qbittorrent.close()]);
     results.push(...(await Promise.allSettled([services.libraryWatch.close()])));

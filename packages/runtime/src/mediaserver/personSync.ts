@@ -119,16 +119,14 @@ export const syncMediaServerPerson = async <TPerson extends MediaServerPerson>(
     const serverHasPhoto = hasMediaServerPrimaryImage(
       fetched ? { ImageTags: toStringRecord(fetched.ImageTags) } : person,
     );
-    const needsInfo =
-      scope.info &&
-      !(
-        scope.info === "missing" &&
-        fetched &&
+    const infoComplete = Boolean(
+      fetched &&
         toStringValue(fetched.Overview) &&
         toStringValue(fetched.PremiereDate) &&
         typeof fetched.ProductionYear === "number" &&
-        toStringArray(fetched.ProductionLocations).length
-      );
+        toStringArray(fetched.ProductionLocations).length,
+    );
+    const needsInfo = Boolean(scope.info && (scope.info === "all" || !infoComplete));
     const wantsPhoto = scope.photo === "all" || (scope.photo === "missing" && !serverHasPhoto);
     if (!needsInfo && !wantsPhoto) return "skipped";
 

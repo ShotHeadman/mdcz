@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatDateTime, useT } from "../i18n";
-import { ResourceRings } from "../library/ResourceRings";
+import { ResourceRings } from "./ResourceRings";
 
 export interface LibraryHealthPanelProps {
   summary: LibrarySummaryResponse | undefined;
@@ -56,13 +56,14 @@ export function LibraryHealthPanel({
     wasChecking.current = checking;
   }, [checking, result]);
   if (!summary) return null;
-  const problems = result?.problems ?? [];
+  const empty = summary.total === 0;
+  const problems = empty ? [] : (result?.problems ?? []);
   const affected = new Set(
     problems
       .filter(({ reason }) => reason !== "customTarget" && reason !== "inaccessible" && reason !== "unregistered")
       .map(({ movieId }) => movieId),
   ).size;
-  const healthy = !!result?.checkedAt && !problems.length;
+  const healthy = result?.status === "completed" && !!result.checkedAt && !error && !problems.length;
   const Status = healthy ? ShieldCheck : affected ? ShieldAlert : Activity;
   let status = result || error ? h.incomplete : h.unchecked;
   if (checking) status = `${h.checking} ${result.current} / ${result.total}`;
@@ -81,15 +82,36 @@ export function LibraryHealthPanel({
       setBusy(undefined);
     }
   };
-  const hasOrganize = summary.multiVersion > 0 || summary.issues.duplicate > 0 || pendingCount > 0;
+  const organizeItems = [
+    summary.multiVersion > 0 && {
+      key: "multiVersion",
+      icon: Layers,
+      label: t.library.multiVersion,
+      count: summary.multiVersion,
+      onClick: onViewVersions,
+    },
+    summary.issues.duplicate > 0 && {
+      key: "duplicate",
+      icon: Copy,
+      label: t.library.health.issues.duplicate,
+      count: summary.issues.duplicate,
+      onClick: () => onViewIssue("duplicate"),
+    },
+    pendingCount > 0 && {
+      key: "pending",
+      icon: Inbox,
+      label: h.pending(pendingCount),
+      onClick: onViewPending,
+    },
+  ].filter((item): item is Exclude<typeof item, false> => Boolean(item));
 
   return (
     <Collapsible
-      open={summary.total === 0 || open}
+      open={empty || open}
       onOpenChange={setOpen}
       className="@container mt-4 border-t border-border/60 pt-3.5"
     >
-      {summary.total === 0 ? (
+      {empty ? (
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-sm text-muted-foreground">{h.notImported}</span>
           <Button onClick={onImport} size="sm" type="button" variant="secondary">
@@ -155,10 +177,10 @@ export function LibraryHealthPanel({
         </div>
       )}
       <CollapsibleContent className="space-y-4 [&:not(:empty)]:pt-3.5">
-        {error && (
+        {!empty && error && (
           <p
             role="alert"
-            className="rounded-quiet-md border border-destructive/20 bg-destructive/[0.04] px-3 py-2 break-words text-xs text-destructive"
+            className="rounded-quiet-md border border-destructive/20 bg-destructive/[0.04] px-3 py-2 wrap-anywhere text-xs text-destructive"
           >
             {error}
           </p>
@@ -174,7 +196,7 @@ export function LibraryHealthPanel({
                   <span className="inline-flex shrink-0 items-center rounded-md bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive dark:bg-destructive/15">
                     {h.reasons[reason]}
                   </span>
-                  <span className="min-w-0 break-all font-mono text-[11.5px] text-muted-foreground">{path}</span>
+                  <span className="min-w-0 wrap-anywhere font-mono text-[11.5px] text-muted-foreground">{path}</span>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => onViewFile(fileId)}>
@@ -198,49 +220,25 @@ export function LibraryHealthPanel({
           </ul>
         )}
         <ResourceRings summary={summary} onSelect={onViewIssue} />
-        {hasOrganize && (
+        {organizeItems.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 border-t border-dashed border-border/60 pt-3 text-xs">
             <span className="mr-1 text-[11px] font-semibold tracking-wide text-muted-foreground">
               {t.library.health.organize}
             </span>
-            {summary.multiVersion > 0 && (
+            {organizeItems.map(({ key, icon: Icon, label, count, onClick }) => (
               <Button
+                key={key}
                 className="h-7 gap-1.5 rounded-full px-3 text-xs"
                 variant="outline"
                 size="sm"
-                onClick={onViewVersions}
+                onClick={onClick}
               >
-                <Layers className="size-3.5 text-muted-foreground" />
-                {t.library.multiVersion}
-                <span className="font-numeric font-bold text-foreground">{summary.multiVersion}</span>
+                <Icon className="size-3.5 text-muted-foreground" />
+                {label}
+                {count !== undefined && <span className="font-numeric font-bold text-foreground">{count}</span>}
                 <ChevronRight className="size-3 text-muted-foreground" />
               </Button>
-            )}
-            {summary.issues.duplicate > 0 && (
-              <Button
-                className="h-7 gap-1.5 rounded-full px-3 text-xs"
-                variant="outline"
-                size="sm"
-                onClick={() => onViewIssue("duplicate")}
-              >
-                <Copy className="size-3.5 text-muted-foreground" />
-                {t.library.health.issues.duplicate}
-                <span className="font-numeric font-bold text-foreground">{summary.issues.duplicate}</span>
-                <ChevronRight className="size-3 text-muted-foreground" />
-              </Button>
-            )}
-            {pendingCount > 0 && (
-              <Button
-                className="h-7 gap-1.5 rounded-full px-3 text-xs"
-                variant="outline"
-                size="sm"
-                onClick={onViewPending}
-              >
-                <Inbox className="size-3.5 text-muted-foreground" />
-                {h.pending(pendingCount)}
-                <ChevronRight className="size-3 text-muted-foreground" />
-              </Button>
-            )}
+            ))}
           </div>
         )}
       </CollapsibleContent>

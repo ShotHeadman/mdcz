@@ -183,12 +183,7 @@ export function LibrariesView({
                 </div>
               </div>
               <LibraryHealthPanel
-                key={JSON.stringify([
-                  library.sourcePath,
-                  library.outputPath,
-                  library.placement,
-                  summaries[library.id]?.total,
-                ])}
+                key={JSON.stringify([library.sourcePath, library.outputPath, library.placement])}
                 result={checks[library.id]}
                 onCheckFiles={(cancel) => onCheckFiles(library.id, cancel)}
                 onViewFile={onViewFile}

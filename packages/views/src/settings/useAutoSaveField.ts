@@ -27,25 +27,10 @@ import {
 import { useSettingsServices } from "./SettingsServices";
 import { unflattenConfig } from "./settingsRegistry";
 
-export {
-  buildAutoSaveFlatPayload,
-  mergeConfigWithFlatPayload,
-  runLatestRevisionTask,
-  valuesEqual,
-} from "./autoSaveUtils";
-
-export interface UseAutoSaveFieldOptions {
-  mode?: "debounce" | "immediate";
-  debounceMs?: number;
-}
-
-interface RegisteredAutoSaveField {
-  mode: "debounce" | "immediate";
-  debounceMs: number;
-}
+export type AutoSaveCommitMode = "debounce" | "immediate";
 
 interface SettingsEditorAutosaveContextValue {
-  registerField: (path: string, options: UseAutoSaveFieldOptions) => () => void;
+  registerField: (path: string, mode: AutoSaveCommitMode) => () => void;
   resetToDefault: (paths: readonly string[], label: string) => void;
 }
 
@@ -68,7 +53,7 @@ export function SettingsEditorAutosaveProvider({
 }: SettingsEditorAutosaveProviderProps) {
   const form = useFormContext<FieldValues>();
   const services = useSettingsServices();
-  const [registeredFields, setRegisteredFields] = useState<Record<string, RegisteredAutoSaveField>>({});
+  const [registeredFields, setRegisteredFields] = useState<Record<string, AutoSaveCommitMode>>({});
   const watchedPaths = useMemo(() => Object.keys(registeredFields), [registeredFields]);
   const watchedValues = useWatch({
     control: form.control,
@@ -287,23 +272,8 @@ export function SettingsEditorAutosaveProvider({
   );
 
   const registerField = useCallback(
-    (path: string, options: UseAutoSaveFieldOptions) => {
-      setRegisteredFields((previous) => {
-        const nextField: RegisteredAutoSaveField = {
-          mode: options.mode ?? "immediate",
-          debounceMs: options.debounceMs ?? DEFAULT_DEBOUNCE_MS,
-        };
-
-        const current = previous[path];
-        if (current?.mode === nextField.mode && current?.debounceMs === nextField.debounceMs) {
-          return previous;
-        }
-
-        return {
-          ...previous,
-          [path]: nextField,
-        };
-      });
+    (path: string, mode: AutoSaveCommitMode) => {
+      setRegisteredFields((previous) => (previous[path] === mode ? previous : { ...previous, [path]: mode }));
 
       if (!committedValuesRef.current.has(path)) {
         committedValuesRef.current.set(path, formRef.current.getValues(path));
@@ -379,15 +349,15 @@ export function SettingsEditorAutosaveProvider({
         continue;
       }
 
-      const field = registeredFieldsRef.current[path];
-      if (!field) {
+      const mode = registeredFieldsRef.current[path];
+      if (!mode) {
         continue;
       }
 
       clearFieldTimers(path);
       const revision = nextRevision(saveRevisionsRef.current, path);
 
-      if (field.mode === "immediate") {
+      if (mode === "immediate") {
         enqueueSave(path, value, revision);
         continue;
       }
@@ -395,7 +365,7 @@ export function SettingsEditorAutosaveProvider({
       pendingSaveValuesRef.current.set(path, value);
       const flush = () => enqueueSave(path, value, revision);
       pendingFlushesRef.current.set(path, flush);
-      debounceTimersRef.current.set(path, window.setTimeout(flush, field.debounceMs));
+      debounceTimersRef.current.set(path, window.setTimeout(flush, DEFAULT_DEBOUNCE_MS));
     }
   }, [clearFieldTimers, enqueueSave, watchedPaths, watchedValues]);
 
@@ -431,16 +401,7 @@ function useSettingsAutosave(): SettingsEditorAutosaveContextValue {
 /** Puts several settings back at once, with one undo for all of them. */
 export const useResetToDefault = () => useSettingsAutosave().resetToDefault;
 
-export function useAutoSaveField(path: string, options: UseAutoSaveFieldOptions = {}): void {
+export function useAutoSaveField(path: string, mode: AutoSaveCommitMode = "immediate"): void {
   const { registerField } = useSettingsAutosave();
-
-  const registrationOptions = useMemo(
-    () => ({
-      mode: options.mode,
-      debounceMs: options.debounceMs,
-    }),
-    [options.debounceMs, options.mode],
-  );
-
-  useEffect(() => registerField(path, registrationOptions), [path, registerField, registrationOptions]);
+  useEffect(() => registerField(path, mode), [mode, path, registerField]);
 }

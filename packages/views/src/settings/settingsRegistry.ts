@@ -12,7 +12,6 @@ export {
   flattenConfig,
   getNestedValue,
   isFieldAnchor,
-  isRecord,
   SECTION_ORDER,
   setNestedValue,
   unflattenConfig,

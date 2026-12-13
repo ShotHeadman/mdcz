@@ -227,8 +227,9 @@ export function NameMappingsDetail({
   };
 
   const startQuickMap = (name: string) => {
-    clearSelection();
     setSelected(new Set([name]));
+    setTarget("");
+    setCustomTargetMode(false);
     requestAnimationFrame(() => targetInputRef.current?.focus());
   };
 

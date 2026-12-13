@@ -30,7 +30,6 @@ interface ChipArrayFieldProps extends ControlProps {
   separators?: RegExp;
   name?: string;
   showBulkActions?: boolean;
-  defaultOpen?: boolean;
 }
 
 export function appendChipValues(values: string[], raw: string, separators: RegExp): string[] {
@@ -50,12 +49,11 @@ export function ChipArrayField({
   separators = /[,，\s]+/u,
   name,
   showBulkActions = false,
-  defaultOpen = false,
   ...control
 }: ChipArrayFieldProps) {
   const t = useT();
   const [inputValue, setInputValue] = useState("");
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(false);
   const resolvedOptions = Array.isArray(options)
     ? options.map((option) => (typeof option === "string" ? { value: option, label: option } : option))
     : [];
@@ -150,7 +148,7 @@ export function ChipArrayField({
               <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-40 ml-1" />
             </button>
           </PopoverTrigger>
-          <PopoverContent className="w-[320px] p-0" align="end" disablePortal={defaultOpen}>
+          <PopoverContent className="w-[320px] p-0" align="end">
             <Command>
               <CommandInput placeholder={t.configForm.chipArray.searchPlaceholder} className="h-8 text-xs" />
               {showBulkActions && hasOptions && (

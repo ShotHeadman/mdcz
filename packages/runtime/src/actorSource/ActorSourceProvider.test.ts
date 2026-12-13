@@ -1,5 +1,7 @@
 import { noopRuntimeLogger } from "@mdcz/runtime/shared";
-import { describe, expect, it } from "vitest";
+import { type Configuration, defaultConfiguration } from "@mdcz/shared/config";
+import type { ActorProfile } from "@mdcz/shared/types";
+import { describe, expect, it, vi } from "vitest";
 import { ActorSourceProvider } from "./ActorSourceProvider";
 import { ActorSourceRegistry } from "./registry";
 import type { ActorSourceResult, BaseActorSource } from "./types";
@@ -26,45 +28,53 @@ describe("ActorSourceProvider media-server ports", () => {
     }
   });
 
-  it("stops calling later sources once the required field is satisfied", async () => {
+  it("stops when the requested photo or overview is complete and retains collected aliases", async () => {
     const calls: string[] = [];
-    const loggedWarnings: string[] = [];
-    const createSource = (name: "local" | "gfriends", photoUrl?: string, warnings: string[] = []): BaseActorSource => ({
+    const warn = vi.fn();
+    const source = (
+      name: BaseActorSource["name"],
+      profile: Omit<ActorProfile, "name">,
+      warnings: string[] = [],
+    ): BaseActorSource => ({
       name,
-      lookup: async (): Promise<ActorSourceResult> => {
+      lookup: async () => {
         calls.push(name);
-        return { source: name, success: true, profile: { name: "Actor A", photo_url: photoUrl }, warnings };
+        return { source: name, success: true, profile: { name: "Actor A", ...profile }, warnings };
       },
     });
     const provider = new ActorSourceProvider({
-      logger: {
-        ...noopRuntimeLogger,
-        warn: (msg) => {
-          loggedWarnings.push(msg);
-        },
-      },
+      logger: { ...noopRuntimeLogger, warn },
       registry: new ActorSourceRegistry([
-        createSource("local", "/photos/actor-a.jpg", ["local source note"]),
-        createSource("gfriends", "https://example.com/actor-a.jpg"),
+        source("local", { photo_url: "/photos/actor-a.jpg" }, ["local source note"]),
+        source("gfriends", { photo_url: "https://example.com/actor-a.jpg" }),
+        source("avbase", { aliases: ["Primary"], description: "Bio", birth_date: "2000-01-01", birth_place: "Tokyo" }),
+        source("official", { aliases: ["Other"] }),
+        source("avjoho", {}),
       ]),
     });
-
-    const result = await provider.lookup(
-      {
-        paths: { actorPhotoFolder: "", mediaPath: "" },
-        nameMappings: { actors: [] },
-        personSync: {
-          personImageSources: ["local", "gfriends"],
-          personOverviewSources: [],
-        },
-      } as never,
-      { name: "Actor A", requiredField: "photo_url" },
-    );
-
+    const config: Configuration = {
+      ...defaultConfiguration,
+      personSync: { ...defaultConfiguration.personSync, personImageSources: ["local", "gfriends"] },
+    };
+    const photo = await provider.lookup(config, { name: "Actor A", requiredField: "photo_url" });
     expect(calls).toEqual(["local"]);
-    expect(result.profile.photo_url).toBe("/photos/actor-a.jpg");
-    expect(result.profileSources.photo_url).toBe("local");
-    expect(loggedWarnings).toEqual(["local source note"]);
+    expect(photo.profile.photo_url).toBe("/photos/actor-a.jpg");
+    expect(photo.profileSources.photo_url).toBe("local");
+    expect(warn).toHaveBeenCalledExactlyOnceWith("local source note");
+
+    const overview = await provider.lookup(
+      {
+        ...config,
+        personSync: {
+          ...config.personSync,
+          personImageSources: [],
+          personOverviewSources: ["avbase", "official", "avjoho"],
+        },
+      },
+      "Actor A",
+    );
+    expect(calls).toEqual(["local", "avbase", "official"]);
+    expect(overview.profile.aliases).toEqual(["Primary", "Other"]);
   });
 
   it("lists the stage names of the first source whose performer used the name, and fails when one that failed might have known them", async () => {

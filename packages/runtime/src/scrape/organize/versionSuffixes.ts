@@ -19,13 +19,11 @@ const FILENAME_K_HEIGHTS: Readonly<Record<string, number>> = { "8K": 4320, "4K":
 const NAME_WORD = /[^-_.\s[\](){}【】（）]+/gu;
 const TRAILING_DELIMITERS = /[-_.\s[\](){}【】（）]*$/u;
 const BRACKETED_DELIMITERS = /[-_.\s]*[[\](){}【】（）][-_.\s[\](){}【】（）]*/gu;
-const HYPHEN_SEPARATOR = /^\s*-\s*$/u;
 
 export const versionKey = (videoPath: string): string =>
   filesystemPathKey(join(dirname(videoPath), parse(videoPath).name));
 
-// Only heights that parseFileInfo reads back as a `<height>p` token may become suffixes, or the next organize
-// run could not tell the suffixed file apart from its siblings.
+// Only 3-4 digit heights become fallback `<height>p` suffixes.
 export const versionHeight = (
   candidate: Pick<VersionCandidate, "height" | "filenameResolution">,
 ): number | undefined => {
@@ -42,23 +40,32 @@ export const versionHeight = (
  * separator becomes ` - `, and brackets inside the suffix become spaces.
  */
 const nameSuffix = (candidate: Pick<VersionCandidate, "sourcePath" | "playedPath" | "number">): string | undefined => {
-  const digits = candidate.number
-    .match(/\d+/gu)
-    ?.at(-1)
-    ?.replace(/^0+(?=\d)/u, "");
+  const parts = candidate.number.match(/[a-z]+|\d+/giu);
+  if (!parts?.length) return undefined;
   const stem = parse(candidate.sourcePath).name.normalize("NFC");
-  const number = digits ? new RegExp(`(?<!\\d)0*${digits}(?!\\d)`, "u").exec(stem) : null;
+  const pattern = parts.map((part) => part.replace(/^0*(?=\d)/u, "0*")).join("[-_.\\s]*");
+  let number = new RegExp(`(?<!\\d)${pattern}(?!\\d)`, "iu").exec(stem);
+  if (!number) {
+    // Studio normalization can remove part of the original label, e.g. FC2-PPV.
+    const digits = candidate.number.match(/\d+/gu)?.at(-1);
+    if (!digits) return undefined;
+    number = [...stem.matchAll(new RegExp(`(?<!\\d)0*${digits}(?!\\d)`, "gu"))].at(-1) ?? null;
+  }
   if (!number) return undefined;
   const rest = stem.slice(number.index + number[0].length);
   const placedWords = new Set(parse(candidate.playedPath).name.normalize("NFC").toUpperCase().match(NAME_WORD));
-  const words = [...rest.matchAll(NAME_WORD)].filter(
-    ([word]) => [...word].length > 1 && !placedWords.has(word.toUpperCase()),
-  );
-  const [first, last] = [words.at(0), words.at(-1)];
+  const words = [...rest.matchAll(NAME_WORD)].filter(([word]) => !placedWords.has(word.toUpperCase()));
+  const first = words.find(([word]) => [...word].length > 1);
+  const last = words.findLast(([word]) => [...word].length > 1);
   if (!first || !last) return undefined;
-  const separator = rest.slice(0, first.index).match(TRAILING_DELIMITERS)?.[0] ?? "";
-  const text = rest.slice(first.index, last.index + last[0].length).replace(BRACKETED_DELIMITERS, " ");
-  return `${HYPHEN_SEPARATOR.test(separator) ? separator : " - "}${text}`;
+  let suffix = "";
+  for (const word of words) {
+    if (word.index < first.index || word.index > last.index) continue;
+    const separator = rest.slice(0, word.index).match(TRAILING_DELIMITERS)?.[0] ?? "";
+    suffix +=
+      (word === first ? (separator === "-" ? "-" : " - ") : separator.replace(BRACKETED_DELIMITERS, " ")) + word[0];
+  }
+  return suffix;
 };
 
 /**

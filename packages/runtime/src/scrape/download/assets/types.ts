@@ -14,9 +14,6 @@ export type AssetDecision = MaintenanceAssetDecisions[keyof MaintenanceAssetDeci
 export interface DownloadCallbacks {
   /** Called after each scene image completes (success or fail). */
   onSceneProgress?: (downloaded: number, total: number) => void;
-  /** Reports the exact remote URLs that produced the finalized local scene image set for this scrape. */
-  onResolvedSceneImageUrls?: (urls: string[] | undefined) => void;
-  onDerivedPosterSource?: (url: string) => void;
   /** Force a primary image to refresh even when its keep flag is enabled. */
   forceReplace?: Partial<Record<RefreshableAssetKey, boolean>>;
   /** Preserve or replace selected maintenance-managed assets regardless of preset keep flags. */
@@ -45,6 +42,8 @@ export interface DownloadExecutionPlan {
 
 export interface DownloadResult extends DownloadedAssets {
   fallbackSources?: Pick<CrawlerData, "thumb_source_url" | "poster_source_url">;
+  derivedPosterSource?: string;
+  resolvedSceneImageUrls?: string[];
 }
 
 export interface DownloadExecutionContext {

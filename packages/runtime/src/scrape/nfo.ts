@@ -161,19 +161,22 @@ const buildVideoNode = (videoMeta: VideoMeta | undefined): Record<string, unknow
 };
 
 export function mergeVideoMetadataXml(existingXml: string, meta: VideoMeta, ignored: readonly NfoField[]): string {
-  const video = !ignored.includes("fileinfo") && buildVideoNode(meta);
-  const runtime = !ignored.includes("runtime") && meta.durationSeconds;
-  if (!video && !runtime) return existingXml;
+  if (ignored.includes("fileinfo") && ignored.includes("runtime")) return existingXml;
   const validation = XMLValidator.validate(existingXml);
   if (validation !== true) throw new Error(`Invalid NFO XML: ${validation.err.msg}`);
   const root = requireXmlRecord(parser.parse(existingXml), "Invalid NFO root");
   const movie = requireXmlRecord(root.movie, "Invalid NFO movie node");
-  if (runtime) movie.runtime = Math.round(runtime / 60);
-  if (video) {
+  if (!ignored.includes("runtime")) {
+    if (meta.durationSeconds) movie.runtime = Math.round(meta.durationSeconds / 60);
+    else delete movie.runtime;
+  }
+  if (!ignored.includes("fileinfo")) {
     const fileinfo = toRecordOrEmpty(movie.fileinfo);
     const streams = toRecordOrEmpty(fileinfo.streamdetails);
     const tracks = toArray(streams.video);
-    tracks[0] = { ...toRecordOrEmpty(tracks[0]), ...video };
+    const first = toRecordOrEmpty(tracks[0]);
+    for (const field of ["width", "height", "durationinseconds", "bitrate"]) delete first[field];
+    tracks[0] = { ...first, ...buildVideoNode(meta) };
     movie.fileinfo = { ...fileinfo, streamdetails: { ...streams, video: tracks } };
   }
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${builder.build(root)}`;

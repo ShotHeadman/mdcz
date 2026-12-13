@@ -8,7 +8,6 @@ import type {
   AmazonPosterLookupResult,
   AmazonPosterScanItem,
 } from "@mdcz/shared/toolTypes";
-import type { LocalScanEntry } from "@mdcz/shared/types";
 import { resolveFileNaming } from "../library/mediaLibraryService";
 import type { LocalScanService } from "../maintenance/LocalScanService";
 import { DirectoryInventory } from "../scrape/DirectoryInventory";
@@ -21,10 +20,7 @@ import {
   type AmazonJpPosterEnhanceResult,
 } from "./AmazonJpImageService";
 
-type AmazonPosterLocalScanService = {
-  scan(dirPath: string, sceneImagesFolder: string): Promise<LocalScanEntry[]>;
-  scanVideo: LocalScanService["scanVideo"];
-};
+type AmazonPosterLocalScanService = Pick<LocalScanService, "scan" | "scanVideo">;
 
 export interface AmazonPosterDependencies {
   enhanceAmazonPoster?: (title: string) => Promise<AmazonJpPosterEnhanceResult>;
@@ -102,8 +98,8 @@ export const applyAmazonPosters = async (
 ): Promise<AmazonPosterApplyResultItem[]> => {
   const logger = dependencies.logger ?? runtimeLoggerService.getLogger("AmazonPoster");
   const results: AmazonPosterApplyResultItem[] = [];
-  const inventory = new DirectoryInventory();
   for (const item of items) {
+    const inventory = new DirectoryInventory();
     const videoDirectory = dirname(item.filePath);
     try {
       const entry = await dependencies.localScanService.scanVideo(

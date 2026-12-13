@@ -71,8 +71,6 @@ export const downloadCrawlerAssets = async (input: {
     input.imageAlternatives,
     input.sources,
   );
-  let resolvedSceneImageUrls: string[] | undefined;
-  let derivedPosterSource: string | undefined;
   const assets = await input.downloadManager.downloadAll(
     input.outputDir,
     input.crawlerData,
@@ -81,14 +79,6 @@ export const downloadCrawlerAssets = async (input: {
     preparedImageAlternatives,
     {
       ...input.callbacks,
-      onDerivedPosterSource: (url) => {
-        derivedPosterSource = url;
-        input.callbacks?.onDerivedPosterSource?.(url);
-      },
-      onResolvedSceneImageUrls: (urls) => {
-        resolvedSceneImageUrls = urls;
-        input.callbacks?.onResolvedSceneImageUrls?.(urls);
-      },
       onSceneProgress: (downloaded, total) => {
         input.onLog?.(`[${input.fileInfo.number}] Scene images: ${downloaded}/${total}`);
         input.callbacks?.onSceneProgress?.(downloaded, total);
@@ -104,8 +94,8 @@ export const downloadCrawlerAssets = async (input: {
   const crawlerData = {
     ...input.crawlerData,
     ...assets.fallbackSources,
-    ...(resolvedSceneImageUrls === undefined ? {} : { scene_images: [...resolvedSceneImageUrls] }),
-    ...(derivedPosterSource === undefined ? {} : { poster_source_url: derivedPosterSource }),
+    ...(assets.resolvedSceneImageUrls === undefined ? {} : { scene_images: [...assets.resolvedSceneImageUrls] }),
+    ...(assets.derivedPosterSource === undefined ? {} : { poster_source_url: assets.derivedPosterSource }),
   };
   const processedAssets = input.postProcessAssets ? await input.postProcessAssets(assets, crawlerData) : assets;
 

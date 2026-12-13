@@ -1,3 +1,4 @@
+import { fileCheckScopeChanged } from "@mdcz/persistence";
 import { MediaDirectoryUnavailableError, MediaLibrarySettingsError, toMediaLibraryDto } from "@mdcz/runtime/library";
 import { containsStrmFiles } from "@mdcz/runtime/scrape/utils/strm";
 import { briefCheckInputSchema, briefPlanInputSchema } from "@mdcz/shared/briefCatalog";
@@ -234,7 +235,7 @@ export const appRouter = t.router({
       .query(async ({ ctx, input }) => await ctx.services.library.availability(input)),
     checkFiles: protectedProcedure
       .input(mediaLibraryIdInputSchema)
-      .mutation(async ({ ctx, input }) => await ctx.services.library.checkFiles(input.id)),
+      .mutation(({ ctx, input }) => ctx.services.library.checkFiles(input.id)),
     fileCheck: protectedProcedure
       .input(mediaLibraryIdInputSchema)
       .query(({ ctx, input }) => ctx.services.library.fileCheck(input.id)),
@@ -316,10 +317,11 @@ export const appRouter = t.router({
       return library;
     }),
     update: protectedProcedure.input(mediaLibraryUpdateInputSchema).mutation(async ({ ctx, input }) => {
+      const previous = await ctx.services.libraries.get(input.id);
       const library = toMediaLibraryDto(
         await ctx.services.libraries.update(input.id, input.settings).catch(rejectInvalidLibrary),
       );
-      ctx.services.library.clearFileCheck(input.id);
+      if (fileCheckScopeChanged(previous, library)) ctx.services.library.clearFileCheck(input.id);
       await ctx.services.libraryWatch.refresh();
       ctx.services.qbittorrent.refresh();
       return library;

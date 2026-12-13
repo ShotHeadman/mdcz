@@ -201,9 +201,9 @@ export interface ServerApiContract {
     };
     removeFile(input: import("./serverDtos").LibraryFileRemoveInput): Promise<{ success: true }>;
     availability(input: LibraryAvailabilityInput): Promise<LibraryAvailabilityResponse>;
-    checkFiles(input: { id: string }): Promise<LibraryFileCheck>;
-    fileCheck(input: { id: string }): Promise<LibraryFileCheck | null>;
-    cancelFileCheck(input: { id: string }): Promise<LibraryFileCheck | null>;
+    checkFiles(input: MediaLibraryIdInput): Promise<LibraryFileCheck>;
+    fileCheck(input: MediaLibraryIdInput): Promise<LibraryFileCheck | null>;
+    cancelFileCheck(input: MediaLibraryIdInput): Promise<LibraryFileCheck | null>;
     compare(input: LibraryDetailInput): Promise<LibraryFileDetails[]>;
     rebuildLink(input: RebuildLinkInput): Promise<{ success: true }>;
     list(input?: LibraryListInput): Promise<LibraryListResponse>;

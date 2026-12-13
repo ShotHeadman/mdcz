@@ -177,7 +177,7 @@ export class PrimaryImageAssetDownloader implements AssetDownloader {
       const thumbSourceUrl =
         assets.fallbackSources?.thumb_source_url ?? plan.data.thumb_source_url ?? plan.data.thumb_url;
       if (thumbSourceUrl) {
-        plan.callbacks?.onDerivedPosterSource?.(thumbSourceUrl);
+        assets.derivedPosterSource = thumbSourceUrl;
       }
     }
   }

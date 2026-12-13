@@ -7,7 +7,7 @@ import { XMLParser } from "fast-xml-parser";
 import { describe, expect, it } from "vitest";
 import { buildMovieTags } from "../maintenance/movieTags";
 import { parseNfoSnapshot } from "../maintenance/nfoSnapshot";
-import { NfoGenerator } from "./nfo";
+import { mergeVideoMetadataXml, NfoGenerator } from "./nfo";
 
 describe("NFO editor merge", () => {
   it("merges only edited fields while preserving each NFO's remaining values and node metadata", () => {
@@ -22,7 +22,8 @@ describe("NFO editor merge", () => {
       <thumb aspect="poster" custom="keep">poster.jpg</thumb><thumb aspect="poster">poster-2.jpg</thumb>
       <thumb aspect="landscape" custom="keep">thumb.jpg</thumb><thumb aspect="thumb">thumb-2.jpg</thumb>
       <fanart custom="keep"><thumb custom="keep">fanart.jpg</thumb><thumb>fanart-2.jpg</thumb></fanart>
-      <fileinfo><streamdetails><video><width>1920</width><durationinseconds>3600</durationinseconds></video><audio><codec>AAC</codec></audio></streamdetails></fileinfo>
+      <runtime>60</runtime>
+      <fileinfo><streamdetails><video><width>1920</width><bitrate>999</bitrate><durationinseconds>3600</durationinseconds></video><audio><codec>AAC</codec></audio></streamdetails></fileinfo>
       <dateadded>2025-01-01</dateadded><lockedfields>Name|Genres</lockedfields>
       <tag>Custom tag</tag><tag>中文字幕</tag><tag>mdcz:content_type:VR</tag>
       <providerid source="local">007</providerid>
@@ -34,6 +35,11 @@ describe("NFO editor merge", () => {
     const generator = new NfoGenerator();
     const parser = new XMLParser({ ignoreAttributes: false, parseTagValue: false, ignoreDeclaration: true });
     const original = parser.parse(existingXml).movie;
+    const unchanged = (record: Record<string, unknown>, edited: string[]) =>
+      Object.fromEntries(Object.entries(record).filter(([key]) => !edited.includes(key)));
+    const refreshed = parser.parse(mergeVideoMetadataXml(existingXml, { height: 1080 }, [])).movie;
+    expect(refreshed.fileinfo.streamdetails).toEqual({ video: { height: "1080" }, audio: { codec: "AAC" } });
+    expect(refreshed.runtime).toBeUndefined();
     const snapshot = parseNfoSnapshot(existingXml);
     const cases: { changes: Partial<CrawlerData>; movieFields: string[]; mdczFields?: string[] }[] = [
       {
@@ -79,19 +85,10 @@ describe("NFO editor merge", () => {
         enabledFields: NFO_FIELD_OPTIONS.filter((field) => field !== "director"),
       });
       const movie = parser.parse(merged).movie;
-      const { mdcz, ...remaining } = movie;
-      const { mdcz: baselineMdcz, ...originalRemaining } = original;
-      const originalMdcz = { ...baselineMdcz };
-      for (const field of movieFields) {
-        delete remaining[field];
-        delete originalRemaining[field];
-      }
-      expect(remaining, fields.join(",")).toEqual(originalRemaining);
-      for (const field of [...mdczFields, "published"]) {
-        delete mdcz[field];
-        delete originalMdcz[field];
-      }
-      expect(mdcz).toEqual(originalMdcz);
+      const editedNodes = [...movieFields, "mdcz"];
+      const editedMetadata = [...mdczFields, "published"];
+      expect(unchanged(movie, editedNodes), fields.join(",")).toEqual(unchanged(original, editedNodes));
+      expect(unchanged(movie.mdcz, editedMetadata)).toEqual(unchanged(original.mdcz, editedMetadata));
       expect(merged.match(/<\?xml/gu)).toHaveLength(1);
       if (changes.series) expect(movie.set).toEqual({ ...original.set, name: changes.series });
       if (changes.number)
@@ -127,7 +124,7 @@ describe("NFO editor merge", () => {
         });
       if (fields.includes("content_type"))
         expect(movie.tag).toEqual(["Custom tag", "中文字幕", "mdcz:content_type:New type"]);
-      if (fields.includes("thumb_source_url")) expect(parser.parse(merged).movie.mdcz.thumb_source_url).toBeUndefined();
+      if (fields.includes("thumb_source_url")) expect(movie.mdcz.thumb_source_url).toBeUndefined();
     }
     const durationOnly = parser.parse(
       generator.mergeEditableXml(existingXml, { ...snapshot.crawlerData, durationSeconds: 240 }, ["durationSeconds"], {
@@ -162,19 +159,15 @@ describe("NFO editor merge", () => {
         edit,
       );
       const movie = parser.parse(merged).movie;
-      expect(parseNfoSnapshot(merged).crawlerData[edit.field]).toEqual(data[edit.field] ?? undefined);
+      const { crawlerData, localState } = parseNfoSnapshot(merged);
+      expect(crawlerData[edit.field]).toEqual(data[edit.field] ?? undefined);
       const editedElement = { actors: "actor", genres: "genre", studio: "studio" }[
         edit.field as "actors" | "genres" | "studio"
       ];
-      const remainder = { ...movie };
-      const baseline = { ...original };
-      for (const field of [editedElement, "mdcz"]) {
-        delete remainder[field];
-        delete baseline[field];
-      }
-      expect(remainder).toEqual(baseline);
+      const editedNodes = [editedElement, "mdcz"];
+      expect(unchanged(movie, editedNodes)).toEqual(unchanged(original, editedNodes));
       // A mapping publishes what a scrape would write now; every other batch edit is someone's edit.
-      expect(Boolean(parseNfoSnapshot(merged).localState?.edits?.[editedElement as "actor" | "genre" | "studio"])).toBe(
+      expect(Boolean(localState?.edits?.[editedElement as "actor" | "genre" | "studio"])).toBe(
         edit.operation !== "map",
       );
       if (edit.field !== "actors") continue;

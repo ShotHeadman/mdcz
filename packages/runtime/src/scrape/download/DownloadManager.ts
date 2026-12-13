@@ -103,7 +103,13 @@ export class DownloadManager {
             join(outputDir, ".mdcz-cover.jpg"),
             plan.signal,
           )
-          .then((saved) => saved?.path);
+          .then((saved) => {
+            const scraped = data.thumb_url?.trim();
+            if (saved && (!scraped || saved.failedUrls.includes(scraped))) {
+              assets.fallbackSources = { ...assets.fallbackSources, thumb_source_url: saved.url };
+            }
+            return saved?.path;
+          });
         return await cover;
       },
       logger: this.logger,

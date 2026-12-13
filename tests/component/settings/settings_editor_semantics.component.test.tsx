@@ -1,4 +1,5 @@
 import { type Configuration, defaultConfiguration, NOTIFICATION_CHANNELS } from "@mdcz/shared/config";
+import { ProxyType } from "@mdcz/shared/enums";
 import { FIELD_REGISTRY } from "@mdcz/shared/settingsRegistry";
 import { Toaster } from "@mdcz/ui";
 import { OrderedSiteFieldEditor, ServerPathField } from "@mdcz/views/config-form";
@@ -7,16 +8,13 @@ import {
   DownloadSection,
   flattenConfig,
   LlmSection,
-  NamingTopLevelSection,
-  NetworkTopLevelSection,
   ProfileCapsule,
   ScrapeSection,
-  SectionAnchor,
   SettingsEditor,
   SettingsEditorAutosaveProvider,
   type SettingsServices,
   SettingsServicesProvider,
-  TranslateTopLevelSection,
+  TranslateSection,
 } from "@mdcz/views/settings";
 import { type ComponentProps, type ReactNode, useMemo } from "react";
 import { type FieldValues, FormProvider, useForm } from "react-hook-form";
@@ -78,6 +76,7 @@ function SettingsSurfaceHarness({
   baiduService = "general",
   isServer = false,
   tagBadges = true,
+  data,
   defaultConfig,
   services = baseSettingsServices,
 }: {
@@ -85,28 +84,34 @@ function SettingsSurfaceHarness({
   baiduService?: "general" | "llm";
   isServer?: boolean;
   tagBadges?: boolean;
+  data?: Configuration;
   defaultConfig?: Configuration;
   services?: SettingsServices;
 }) {
   const configuration = useMemo(
-    () => ({
-      ...defaultConfiguration,
-      translate: { ...defaultConfiguration.translate, enableTranslation: true, engine, baiduService },
-      download: {
-        ...defaultConfiguration.download,
-        downloadPoster: true,
-        generateNfo: true,
-        tagBadges,
+    () =>
+      data ?? {
+        ...defaultConfiguration,
+        translate: { ...defaultConfiguration.translate, enableTranslation: true, engine, baiduService },
+        download: {
+          ...defaultConfiguration.download,
+          downloadPoster: true,
+          generateNfo: true,
+          tagBadges,
+        },
+        network: { ...defaultConfiguration.network, proxyType: "http" },
+        notifications: {
+          ...defaultConfiguration.notifications,
+          channels: [...NOTIFICATION_CHANNELS],
+          dailyDigest: true,
+        },
+        titleRepair: {
+          ...defaultConfiguration.titleRepair,
+          enabled: true,
+        },
+        llm: { ...defaultConfiguration.llm, brief: true },
       },
-      network: { ...defaultConfiguration.network, proxyType: "http" },
-      notifications: { ...defaultConfiguration.notifications, channels: [...NOTIFICATION_CHANNELS], dailyDigest: true },
-      titleRepair: {
-        ...defaultConfiguration.titleRepair,
-        enabled: true,
-      },
-      llm: { ...defaultConfiguration.llm, brief: true },
-    }),
-    [engine, baiduService, tagBadges],
+    [data, engine, baiduService, tagBadges],
   );
 
   return (
@@ -274,16 +279,6 @@ test("profile capsule is inert while loading or while an auto-save is in flight"
   await expect.element(page.getByRole("button", { name: "alt" })).toBeDisabled();
 });
 
-test("section anchors render section content and header", async () => {
-  const rendered = await render(
-    <SectionAnchor id="custom" label="Custom" title="Custom Title">
-      <div>Section content</div>
-    </SectionAnchor>,
-  );
-  await expect.element(rendered.getByText("Custom Title")).toBeVisible();
-  await expect.element(rendered.getByText("Section content")).toBeVisible();
-});
-
 test("advanced settings footer hides while search filters are active", async () => {
   const filtered = await render(
     <AdvancedSettingsFooterContent hasActiveFilters isAdvancedVisible={false} onToggleShowAdvanced={noop} />,
@@ -353,7 +348,7 @@ test.each(["deepl", "baidu"] as const)("translation verification sends edited %s
       }}
       services={createSettingsServices({ testTranslation })}
     >
-      <TranslateTopLevelSection />
+      <TranslateSection />
     </FormHarness>,
   );
   const credentials =
@@ -375,36 +370,29 @@ test.each(["deepl", "baidu"] as const)("translation verification sends edited %s
 });
 
 test("settings sections expose public labels and the library template notice", async () => {
-  const network = await render(
-    <FormHarness values={{ ...defaultConfiguration, network: { ...defaultConfiguration.network, proxyType: "none" } }}>
-      <NetworkTopLevelSection />
-    </FormHarness>,
-  );
-  await expect.element(network.getByText("网络连接")).toBeVisible();
-  await expect.element(network.getByRole("group", { name: "代理" })).toBeVisible();
-  await expect.element(network.getByRole("textbox", { name: "代理地址" })).not.toBeInTheDocument();
-  await expect.element(network.getByRole("group", { name: "JavDB" })).toBeVisible();
+  const configuration: Configuration = {
+    ...defaultConfiguration,
+    network: { ...defaultConfiguration.network, proxyType: ProxyType.NONE },
+    translate: { ...defaultConfiguration.translate, enableTranslation: false },
+    naming: { ...defaultConfiguration.naming, nfoTitleTemplate: "{title}" },
+  };
+  const screen = await render(<SettingsSurfaceHarness data={configuration} />);
 
-  const translate = await render(
-    <FormHarness values={defaultConfiguration}>
-      <TranslateTopLevelSection />
-    </FormHarness>,
-  );
-  await expect.element(translate.getByText("翻译服务")).toBeVisible();
-  await expect.element(translate.getByRole("switch", { name: "启用内容翻译" })).toBeVisible();
-  await expect.element(translate.getByRole("group", { name: "翻译引擎" })).not.toBeInTheDocument();
-  await translate.getByRole("switch", { name: "启用内容翻译" }).click();
-  await expect.element(translate.getByRole("group", { name: "翻译引擎" })).toBeVisible();
-  await expect.element(translate.getByRole("button", { name: "验证元数据翻译" })).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "网络连接" })).toBeVisible();
+  await expect.element(screen.getByRole("group", { name: "代理" })).toBeVisible();
+  await expect.element(screen.getByRole("textbox", { name: "代理地址" })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("group", { name: "JavDB" })).toBeVisible();
 
-  const naming = await render(
-    <FormHarness values={{ naming: { nfoTitleTemplate: "{title}" } }}>
-      <NamingTopLevelSection />
-    </FormHarness>,
-  );
+  await expect.element(screen.getByRole("heading", { name: "翻译服务" })).toBeVisible();
+  await expect.element(screen.getByRole("switch", { name: "启用内容翻译" })).toBeVisible();
+  await expect.element(screen.getByRole("group", { name: "翻译引擎" })).not.toBeInTheDocument();
+  await screen.getByRole("switch", { name: "启用内容翻译" }).click();
+  await expect.element(screen.getByRole("group", { name: "翻译引擎" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "验证元数据翻译" })).toBeVisible();
+
   // Templates and file naming are per library now, so the naming section points there instead.
-  await expect.element(naming.getByText("文件夹与文件名的模板在「库配置」中按库设置", { exact: false })).toBeVisible();
-  await expect.element(naming.getByText("附属文件命名")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("文件夹与文件名的模板在「库配置」中按库设置", { exact: false })).toBeVisible();
+  await expect.element(screen.getByText("附属文件命名")).not.toBeInTheDocument();
 });
 
 test("NFO settings render the configured enum list only while NFO generation is enabled", async () => {

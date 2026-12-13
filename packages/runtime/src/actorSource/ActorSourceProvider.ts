@@ -26,23 +26,6 @@ const mergeAliases = (name: string, aliases: string[]): string[] => {
   return toUniqueActorNames(aliases).filter((alias) => normalizeActorName(alias) !== normalizeActorName(name));
 };
 
-const buildExecutionOrder = (
-  { personImageSources, personOverviewSources }: Configuration["personSync"],
-  avjohoLast: boolean,
-  requiredField?: string,
-): ActorSourceName[] => {
-  if (requiredField === "photo_url") return [...new Set(personImageSources)];
-  const selected = new Set<ActorSourceName>([...personOverviewSources, ...personImageSources]);
-  const ordered: ActorSourceName[] = [];
-  if (selected.delete("local")) ordered.push("local");
-  const official = selected.delete("official");
-  if (avjohoLast) selected.delete("avjoho");
-  ordered.push(...selected);
-  if (official) ordered.push("official");
-  if (avjohoLast) ordered.push("avjoho");
-  return ordered;
-};
-
 const mergeLookupQuery = (query: ActorLookupQuery, result: ActorSourceResult): ActorLookupQuery => {
   return {
     ...query,
@@ -53,10 +36,6 @@ const mergeLookupQuery = (query: ActorLookupQuery, result: ActorSourceResult): A
     ]),
     sourceHints: mergeActorSourceHints(query.sourceHints, result.sourceHints),
   };
-};
-
-const normalizeHintsForCache = (hints: ActorLookupQuery["sourceHints"]): string[] => {
-  return mergeActorSourceHints(hints).map((hint) => JSON.stringify(hint));
 };
 
 const applyConfiguredAliases = (configuration: Configuration, query: ActorLookupQuery): ActorLookupQuery => {
@@ -109,14 +88,29 @@ export class ActorSourceProvider {
     }
 
     return this.lookupResolver.resolve(this.buildCacheKey(configuration, configuredQuery), async () => {
-      const avjohoLast = configuration.personSync.personOverviewSources.at(-1) === "avjoho";
-      const executionOrder = buildExecutionOrder(configuration.personSync, avjohoLast, configuredQuery.requiredField);
+      const { personImageSources, personOverviewSources } = configuration.personSync;
+      const avjohoLast = personOverviewSources.at(-1) === "avjoho";
+      let executionOrder: ActorSourceName[];
+      if (configuredQuery.requiredField === "photo_url") {
+        executionOrder = [...new Set(personImageSources)];
+      } else {
+        const selected = new Set<ActorSourceName>([...personOverviewSources, ...personImageSources]);
+        const local = selected.delete("local");
+        const official = selected.delete("official");
+        if (avjohoLast) selected.delete("avjoho");
+        executionOrder = [
+          ...(local ? (["local"] as const) : []),
+          ...selected,
+          ...(official ? (["official"] as const) : []),
+          ...(avjohoLast ? (["avjoho"] as const) : []),
+        ];
+      }
       const results: ActorSourceResult[] = [];
       let enrichedQuery = configuredQuery;
 
       for (const sourceName of executionOrder) {
         if (sourceName === "avjoho" && avjohoLast) {
-          const current = this.aggregator.aggregate(configuration, configuredQuery, results);
+          const current = this.aggregator.aggregate(configuration, enrichedQuery, results);
           const { description, birth_date, birth_place } = current.profile;
           if (description && birth_date && birth_place) return current;
         }
@@ -194,7 +188,7 @@ export class ActorSourceProvider {
     return JSON.stringify({
       name: query.name,
       aliases: query.aliases ?? [],
-      sourceHints: normalizeHintsForCache(query.sourceHints),
+      sourceHints: query.sourceHints ?? [],
       requiredField: query.requiredField,
       actorPhotoFolder: (configuration.paths.actorPhotoFolder ?? "").trim(),
       personOverviewSources: configuration.personSync.personOverviewSources,

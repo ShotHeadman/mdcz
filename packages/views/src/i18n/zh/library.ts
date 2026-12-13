@@ -76,7 +76,6 @@ export const library: Messages["library"] = {
     ignoreHint: "忽略后不再列入待处理项，可在“已忽略”中恢复。",
     restore: (count: number) => `取消忽略 ${count} 部`,
     restoreHint: "恢复后，仍缺少资源或番号重复的影片将重新列出。",
-    fixStarted: (count: number) => `正在预览 ${count} 部影片的刷新`,
     mixedRoots: "所选影片位于不同媒体目录，批量刷新仅支持同一目录。请筛选后重试。",
     clear: "清除筛选",
   },

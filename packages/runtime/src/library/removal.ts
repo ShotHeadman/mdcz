@@ -1,5 +1,6 @@
 import { rm } from "node:fs/promises";
 import { filesystemPathKey, resolveRootRelativePath } from "@mdcz/media-store";
+import { acquireOutputDirectories } from "../publication/outputMutex";
 import { allowMissing, readLibraryLink } from "./link";
 import { mediaPathOwnership } from "./mediaPathOwnership";
 
@@ -27,13 +28,16 @@ export const removeLibraryFile = async (input: {
     ),
   );
   const release = mediaPathOwnership.acquireAll([source, ...links].map(filesystemPathKey));
+  let unlock: (() => void) | undefined;
   try {
+    unlock = await acquireOutputDirectories(links);
     for (const link of links) {
       const target = (await readLibraryLink(link).catch(allowMissing))?.resolvedPath;
       if (target && filesystemPathKey(target) === filesystemPathKey(source)) await rm(link);
     }
     input.remove(file.id);
   } finally {
+    unlock?.();
     release();
   }
 };

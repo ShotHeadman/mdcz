@@ -28,6 +28,10 @@ const DEADLINE_MS = 5 * 60_000;
 // Jellyfin looks a new person up on TMDb after its scan. A lookup already running when MDCz claims the person still
 // saves its photo afterwards, about 15s later in practice. Lookups that start after the claim find no provider ID.
 const CLAIM_VERIFY_DELAY_MS = 60_000;
+// Leave a connection for person details while searches are in flight.
+const SEARCH_CONCURRENCY = MEDIA_SERVER_CONCURRENCY - 1;
+const OUTAGE_REASONS = new Set(["network_error", "timeout", "rate_limited"]);
+const OUTAGE_STATUSES = new Set([401, 403, 408, 429]);
 const CLAIM: PersonSyncScope = { info: "all", photo: "all", claim: true };
 
 const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
@@ -107,8 +111,7 @@ export class ActorSyncFollowUp {
                 server === "jellyfin"
                   ? createJellyfinPersonTarget(this.#serviceDeps, configuration)
                   : createEmbyPersonTarget(this.#serviceDeps, configuration),
-              // Leave a connection for person details while searches are in flight.
-              searches: new PQueue({ concurrency: MEDIA_SERVER_CONCURRENCY - 1 }),
+              searches: new PQueue({ concurrency: SEARCH_CONCURRENCY }),
               initial: new Map(),
             },
           ]),
@@ -182,7 +185,7 @@ export class ActorSyncFollowUp {
     let syncing = 0;
 
     // Syncs one server's actors and returns its check of the claimed people, which runs after the job completes.
-    const syncServer = async (server: MediaServerKey, { target, searches, initial }: PublishedServer) => {
+    const syncServer = async (server: MediaServerKey, { target, initial }: PublishedServer) => {
       const pending = new Set(names);
       const created = new Set<string>();
       const claims: Array<{
@@ -287,7 +290,7 @@ export class ActorSyncFollowUp {
       const enqueue = (name: string, person: MediaServerPerson) => {
         pending.delete(name);
         job.found++;
-        if (job.found === 1)
+        if (pending.size === names.length - 1)
           logger.info(`First actor found on ${target.serviceName} after ${Date.now() - startedAt}ms for ${runId}`);
         ready.push([name, person]);
         if (ready.length === 1) writes = writes.then(() => syncFound(ready.splice(0)));
@@ -311,7 +314,7 @@ export class ActorSyncFollowUp {
             `No ${target.serviceName} library holds the published folders, so it may see them under other paths; waiting for its own scan`,
           );
       } catch (error) {
-        if (!signal.aborted)
+        if (!searching.aborted)
           logger.warn(
             `Could not ask ${target.serviceName} to scan the published folders now; waiting for its own scan: ${formatPersonSyncError(error)}`,
           );
@@ -325,7 +328,7 @@ export class ActorSyncFollowUp {
         const failures = new Set<string>();
         let retryDelay = RECHECK_INTERVAL_MS;
         await Promise.all(
-          Array.from({ length: searches.concurrency }, async () => {
+          Array.from({ length: SEARCH_CONCURRENCY }, async () => {
             while (!failures.size && !searching.aborted) {
               const next = remaining.next();
               if (next.done) return;
@@ -335,18 +338,13 @@ export class ActorSyncFollowUp {
                 errors.delete(name);
                 if (person) enqueue(name, person);
               } catch (error) {
+                if (searching.aborted) return;
                 errors.set(name, error);
                 const fault = findSiteError(error);
                 const status = getHttpStatus(error);
                 if (
-                  fault?.reason === "network_error" ||
-                  fault?.reason === "timeout" ||
-                  fault?.reason === "rate_limited" ||
-                  status === 401 ||
-                  status === 403 ||
-                  status === 408 ||
-                  status === 429 ||
-                  (status !== undefined && status >= 500)
+                  (fault && OUTAGE_REASONS.has(fault.reason)) ||
+                  (status !== undefined && (OUTAGE_STATUSES.has(status) || status >= 500))
                 ) {
                   failures.add(name);
                   retryDelay = Math.max(retryDelay, fault?.options.retryAfterMs ?? 0);
@@ -356,11 +354,7 @@ export class ActorSyncFollowUp {
           }),
         );
         if (pending.size) await sleep(Math.min(retryDelay, DEADLINE_MS), searching);
-        if (searching.aborted) {
-          const skipped = new Error("Search deadline reached before this name could be rechecked");
-          for (const name of remaining) if (!errors.has(name)) errors.set(name, skipped);
-          break;
-        }
+        if (searching.aborted) break;
         // A name that consistently triggers a server error must not starve later searches.
         for (const name of failures) {
           pending.delete(name);

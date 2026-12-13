@@ -268,7 +268,7 @@ export class NetworkClient implements SiteRequestConfigRegistrar {
   async download(url: string, outputPath: string, init: DownloadOptions = {}): Promise<string> {
     const { expectedBytes, totalTimeoutMs, readTimeoutMs: idleTimeout, ...requestInit } = init;
     const timeout = requestInit.timeout ?? this.resolveTimeoutMs();
-    // A full cover can take several request timeouts to transfer even when chunks keep arriving.
+    // Large assets can take longer than a single request timeout even while chunks keep arriving.
     const largeDownload = (expectedBytes ?? 0) > IMAGE_METADATA_PROBE_RETRY_BYTES;
     const readTimeoutMs = idleTimeout ?? (largeDownload ? timeout : undefined);
     const totalTimeoutSignal = totalTimeoutMs ? AbortSignal.timeout(totalTimeoutMs) : undefined;
@@ -354,6 +354,7 @@ export class NetworkClient implements SiteRequestConfigRegistrar {
         method: "GET",
       });
       const result = this.toProbeResult(url, response);
+      if (result.reason === "not_found") return result;
       const reason =
         this.classifyBlockedPage(result.resolvedUrl, await response.text()) ??
         (response.ok ? undefined : failureReasonForStatus(response.status));
@@ -422,11 +423,22 @@ export class NetworkClient implements SiteRequestConfigRegistrar {
   }
 
   private toProbeResult(url: string, response: RawNetworkResponse): ProbeResult {
+    const resolvedUrl = response.url || url;
+    if (isDmmPlaceholder(resolvedUrl)) {
+      response.abort();
+      return {
+        status: response.status,
+        ok: false,
+        contentLength: this.parseResponseContentLength(response),
+        resolvedUrl,
+        reason: "not_found",
+      };
+    }
     return {
       status: response.status,
       ok: response.ok,
       contentLength: this.parseResponseContentLength(response),
-      resolvedUrl: response.url || url,
+      resolvedUrl,
     };
   }
 
@@ -712,10 +724,7 @@ export class NetworkClient implements SiteRequestConfigRegistrar {
 
   private async toProbeResultWithImageSize(url: string, response: RawNetworkResponse): Promise<ProbeResult> {
     const result = this.toProbeResult(url, response);
-    if (isDmmPlaceholder(result.resolvedUrl)) {
-      response.abort();
-      return { ...result, ok: false, reason: "not_found" };
-    }
+    if (!result.ok) return result;
     const contentType = response.headers.get("content-type")?.toLowerCase() ?? null;
     if (contentType && !contentType.startsWith("image/")) {
       return result;

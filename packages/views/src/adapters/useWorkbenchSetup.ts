@@ -91,7 +91,8 @@ export function useWorkbenchSetup(
   } = state;
   const [draftDir, setDraftDir] = useState(scanDir);
   const [directoryError, setDirectoryError] = useState("");
-  const previewLibraryId = mode === "scrape" && libraryId ? libraryId : undefined;
+  const library = libraries?.find((candidate) => candidate.id === libraryId);
+  const previewLibraryId = mode === "scrape" ? library?.id : undefined;
   useEffect(() => setDraftDir(scanDir), [scanDir]);
   const scanPlan = useMemo(
     () => resolveMediaCandidateScanPlan(mode, scanDir, recursive, config, previewLibraryId),
@@ -113,7 +114,6 @@ export function useWorkbenchSetup(
     [selectedCandidates],
   );
   const needsLibrary = mode === "scrape" || MOVING_PRESETS.has(presetId);
-  const library = libraries?.find((candidate) => candidate.id === libraryId);
   const draftDirty =
     Boolean(draftDir.trim()) !== Boolean(scanDir.trim()) ||
     normalizeComparableHostPath(draftDir) !== normalizeComparableHostPath(scanDir);

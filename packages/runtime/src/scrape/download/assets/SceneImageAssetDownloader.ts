@@ -59,9 +59,7 @@ export class SceneImageAssetDownloader implements AssetDownloader {
 
     if (sceneImageSets.length === 0) {
       if (!forceReplaceSceneImages) assets.sceneImages.push(...existingSceneImages);
-      plan.callbacks?.onResolvedSceneImageUrls?.(
-        existingSceneImages.length && !forceReplaceSceneImages ? undefined : [],
-      );
+      assets.resolvedSceneImageUrls = existingSceneImages.length && !forceReplaceSceneImages ? undefined : [];
       return;
     }
 
@@ -109,34 +107,10 @@ export class SceneImageAssetDownloader implements AssetDownloader {
       assets.sceneImages.push(...existingSceneImages.slice(0, targetSceneCount));
     }
 
-    this.reportResolvedSceneImageUrls(
-      plan,
-      successfulSceneImages,
-      finalizedSceneCount,
-      existingSceneImages,
-      forceReplaceSceneImages,
-    );
-  }
-
-  private reportResolvedSceneImageUrls(
-    plan: DownloadExecutionPlan,
-    successfulSceneImages: Array<{ path: string; url: string }>,
-    finalizedSceneCount: number,
-    existingSceneImages: string[],
-    forceReplaceSceneImages: boolean,
-  ): void {
     if (finalizedSceneCount > 0) {
-      plan.callbacks?.onResolvedSceneImageUrls?.(
-        successfulSceneImages.slice(0, finalizedSceneCount).map((item) => item.url),
-      );
-      return;
+      assets.resolvedSceneImageUrls = successfulSceneImages.slice(0, finalizedSceneCount).map((item) => item.url);
+    } else if (forceReplaceSceneImages || existingSceneImages.length === 0) {
+      assets.resolvedSceneImageUrls = [];
     }
-
-    if (!forceReplaceSceneImages && existingSceneImages.length > 0) {
-      plan.callbacks?.onResolvedSceneImageUrls?.(undefined);
-      return;
-    }
-
-    plan.callbacks?.onResolvedSceneImageUrls?.([]);
   }
 }

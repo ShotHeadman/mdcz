@@ -672,13 +672,12 @@ function LibraryEntryRow({
   const detailClass = "font-bold text-foreground/60 transition-colors hover:text-foreground";
   const canOpenFolder = Boolean(onOpenFolder && entry.available !== "unavailable" && displayFile);
   const isMultiFile = entry.fileRefs.length > 1;
-  const parts = new Set(entry.fileRefs.map((file) => file.partNumber));
-  const group =
-    !parts.has(null) && parts.size === entry.fileRefs.length
-      ? "parts"
-      : parts.has(null) && parts.size === 1
-        ? "versions"
-        : "files";
+  let group: "parts" | "versions" | "files" = "files";
+  if (isMultiFile) {
+    const parts = new Set(entry.fileRefs.map((file) => file.partNumber));
+    if (!parts.has(null) && parts.size === entry.fileRefs.length) group = "parts";
+    else if (parts.has(null) && parts.size === 1) group = "versions";
+  }
   const missingFileCount = entry.fileRefs.filter((file) => file.available === false).length;
   const fileActionProps = { entry, onOpenFolder, onRemoveFile, onRelinkFile };
 
@@ -931,7 +930,7 @@ function LibraryFileRow(props: LibraryFileActionProps) {
         {file.availabilityError && <span className="text-destructive">{file.availabilityError}</span>}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-0.5 font-numeric sm:flex-row sm:gap-4">
-        <span className="text-muted-foreground">{file.resolution}</span>
+        {file.resolution && <span className="text-muted-foreground">{file.resolution}</span>}
         <span className="font-bold text-foreground/80 sm:min-w-16 sm:text-right">{formatBytes(file.size)}</span>
       </div>
       <div className="flex items-center gap-2">

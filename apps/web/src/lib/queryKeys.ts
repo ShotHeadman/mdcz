@@ -28,6 +28,7 @@ export const queryKeys = {
   },
   libraries: {
     all: ["libraries"] as const,
+    fileCheck: (id: string) => ["libraries", "fileCheck", id] as const,
   },
   integrations: {
     status: ["integrations", "status"] as const,

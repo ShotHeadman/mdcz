@@ -43,7 +43,6 @@ export {
 export * from "./settingsRegistry";
 export * from "./sitePriorityOptions";
 export * from "./TocContext";
-export * from "./TopLevelSections";
 export * from "./useAutoSaveField";
 export * from "./useCrossFieldErrors";
 export * from "./useScrollSpy";

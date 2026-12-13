@@ -167,40 +167,40 @@ export class ScanQueueService {
       ...createMediaWalkFilters(configuration, supported.size ? supported : undefined),
     });
     const { repositories } = await this.persistence.getState();
-    const inLibrary = repositories.library.knownMediaIdentities(
-      files.map((file) => filesystemPathKey(path.resolve(file.absolutePath))),
-    );
+    const fileKeys = files.map((file) => filesystemPathKey(file.absolutePath));
+    const inLibrary = repositories.library.knownMediaIdentities(fileKeys);
     const hints = new Map<string, number>();
     if (input.libraryId) {
-      const library = repositories.mediaLibraries.get(input.libraryId);
-      const parsed = files.map((file) => parseFileInfo(file.absolutePath, configuration.scrape));
-      const versions = repositories.library.existingVersionCounts(
-        library,
-        parsed.map((file) => file.number),
-      );
-      const groups = new Map<string, typeof parsed>();
-      for (const file of parsed) {
-        const number = file.number.trim().toUpperCase();
-        if (!versions.has(number)) continue;
-        const key = `${path.dirname(file.filePath)}\0${number}`;
-        const group = groups.get(key) ?? [];
-        group.push(file);
-        groups.set(key, group);
-      }
-      for (const group of groups.values()) {
-        const names = group.map((file) => file.fileName);
-        const count = versions.get(group[0].number.trim().toUpperCase());
-        if (!count) continue;
-        for (const file of group) {
-          if (!withPartFromRun(file, names, configuration.scrape).part) hints.set(file.filePath, count);
+      const unownedIndices = fileKeys.flatMap((key, index) => (inLibrary.has(key) ? [] : [index]));
+      if (unownedIndices.length > 0) {
+        const library = repositories.mediaLibraries.get(input.libraryId);
+        const parsed = files.map((file) => parseFileInfo(file.absolutePath, configuration.scrape));
+        const versions = repositories.library.existingVersionCounts(
+          library,
+          unownedIndices.map((index) => parsed[index].number),
+        );
+        const groups = new Map<string, { count: number; files: typeof parsed }>();
+        for (const file of parsed) {
+          const count = versions.get(file.number.trim().toUpperCase());
+          if (!count) continue;
+          const key = `${path.dirname(file.filePath)}\0${file.number.trim().toUpperCase()}`;
+          const group = groups.get(key) ?? { count, files: [] };
+          group.files.push(file);
+          groups.set(key, group);
+        }
+        for (const { count, files: group } of groups.values()) {
+          const names = group.map((file) => file.fileName);
+          for (const file of group) {
+            if (!withPartFromRun(file, names, configuration.scrape).part) hints.set(file.filePath, count);
+          }
         }
       }
     }
     return {
       warnings,
-      candidates: files.map((file) => {
+      candidates: files.map((file, index) => {
         const resolved = resolveRootFile(roots, file.absolutePath);
-        const owned = inLibrary.has(filesystemPathKey(file.absolutePath));
+        const owned = inLibrary.has(fileKeys[index]);
         return {
           path: file.absolutePath,
           name: path.basename(file.relativePath),
