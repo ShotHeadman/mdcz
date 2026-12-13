@@ -1,7 +1,8 @@
 import { once } from "node:events";
-import { setTimeout } from "node:timers/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Configuration } from "@mdcz/shared/config";
 import type { ActorSyncJobDto } from "@mdcz/shared/serverDtos";
+import PQueue from "p-queue";
 import { runWithNetworkSignal } from "../network";
 import type { MediaServerKey } from "./client";
 import { toStringRecord } from "./common";
@@ -31,19 +32,24 @@ const SYNC_CONCURRENCY = 3;
 const CLAIM: PersonSyncScope = { info: "all", photo: "all", claim: true };
 
 const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
-  setTimeout(ms, undefined, { signal }).catch((error: unknown) => {
+  delay(ms, undefined, { signal }).catch((error: unknown) => {
     if (!signal.aborted) throw error;
   });
 
 const isTerminal = (job: ActorSyncJobDto): boolean => job.status === "completed" || job.status === "cancelled";
 
+interface PublishedServer {
+  target: MediaServerPersonTarget;
+  searches: PQueue;
+  initial: Map<string, Promise<MediaServerPerson | null | undefined>>;
+}
+
 interface PublishedRun {
   names: Set<string>;
   directories: Set<string>;
   configuration: Configuration;
-  targets: Map<MediaServerKey, MediaServerPersonTarget>;
-  /** Per server, whether each actor was missing when the run first published them, so this run creates them. */
-  createdByRun: Map<MediaServerKey, Map<string, Promise<boolean>>>;
+  targets: Map<MediaServerKey, PublishedServer>;
+  discovery: AbortController;
 }
 
 export interface ActorSyncFollowUpDependencies extends Omit<MediaServerActorServiceDependencies, "signalService"> {
@@ -89,19 +95,29 @@ export class ActorSyncFollowUp {
     if (servers.length === 0) return;
     let published = this.#published.get(runId);
     if (!published) {
+      // Leave a connection for person details while the server is still searching the published names.
+      for (const server of servers) {
+        const url = URL.parse(configuration[server].url);
+        if (url) this.deps.networkClient.setDomainLimit?.(url.host, 5, SYNC_CONCURRENCY);
+      }
       published = {
         names: new Set(),
         directories: new Set(),
         configuration,
+        discovery: new AbortController(),
         targets: new Map(
           servers.map((server) => [
             server,
-            server === "jellyfin"
-              ? createJellyfinPersonTarget(this.#serviceDeps, configuration)
-              : createEmbyPersonTarget(this.#serviceDeps, configuration),
+            {
+              target:
+                server === "jellyfin"
+                  ? createJellyfinPersonTarget(this.#serviceDeps, configuration)
+                  : createEmbyPersonTarget(this.#serviceDeps, configuration),
+              searches: new PQueue({ concurrency: SYNC_CONCURRENCY - 1 }),
+              initial: new Map(),
+            },
           ]),
         ),
-        createdByRun: new Map(servers.map((server) => [server, new Map()])),
       };
       this.#published.set(runId, published);
     }
@@ -109,19 +125,23 @@ export class ActorSyncFollowUp {
       const name = actor.trim();
       if (!name || published.names.has(name)) continue;
       published.names.add(name);
-      for (const [server, target] of published.targets) {
+      for (const { target, searches, initial } of published.targets.values()) {
         // Both servers scan a published folder 60-90s after hearing of it, so a person missing now is one this run
         // creates. Only MDCz's own observation decides this; the server's clock may differ from MDCz's.
-        const missing = target.findPerson(name).then(
-          (person) => person === null,
-          (error) => {
+        const { signal } = published.discovery;
+        const check = searches
+          .add(async () => {
+            if (signal.aborted) return undefined;
+            return runWithNetworkSignal(signal, () => target.findPerson(name));
+          })
+          .catch((error) => {
+            if (signal.aborted) return undefined;
             this.deps.logger.warn(
               `Could not check whether ${target.serviceName} already has actor ${name}; only filling in what it misses: ${formatPersonSyncError(error)}`,
             );
-            return false;
-          },
-        );
-        published.createdByRun.get(server)?.set(name, missing);
+            return undefined;
+          });
+        initial.set(name, check);
       }
     }
     for (const directory of movie.directories) published.directories.add(directory);
@@ -132,11 +152,12 @@ export class ActorSyncFollowUp {
     const published = this.#published.get(runId);
     this.#published.delete(runId);
     if (!published?.names.size || this.#closed) return;
-    const { configuration, targets, createdByRun } = published;
+    const { configuration, targets, discovery } = published;
     const servers = [...targets.keys()];
     const names = [...published.names];
     const controller = new AbortController();
     const { signal } = controller;
+    signal.addEventListener("abort", () => discovery.abort(), { once: true });
     const cancelled = once(signal, "abort");
     const { lock, logger } = this.deps;
     this.#controllers.set(runId, controller);
@@ -159,12 +180,16 @@ export class ActorSyncFollowUp {
       this.deps.onChange(snapshot);
     };
     publish();
-    const deadline = Date.now() + DEADLINE_MS;
+    const startedAt = Date.now();
+    const searching = discovery.signal;
+    const timer = setTimeout(() => discovery.abort(), DEADLINE_MS);
+    logger.info(`Actor sync after scrape ${runId} started for ${names.length} actors on ${servers.join(", ")}`);
     let syncing = 0;
 
     // Syncs one server's actors and returns its check of the claimed people, which runs after the job completes.
-    const syncServer = async (server: MediaServerKey, target: MediaServerPersonTarget) => {
+    const syncServer = async (server: MediaServerKey, { target, searches, initial }: PublishedServer) => {
       const pending = new Set(names);
+      const created = new Set<string>();
       const claims: Array<{
         name: string;
         person: MediaServerPerson;
@@ -184,9 +209,10 @@ export class ActorSyncFollowUp {
         syncing += 1;
         job.status = "syncing";
         publish();
+        const syncStarted = Date.now();
         let outcome: PersonSyncOutcome;
         try {
-          if (await createdByRun.get(server)?.get(name)) {
+          if (created.has(name)) {
             outcome = await syncMediaServerPerson(target, person, CLAIM);
             // Emby never looks a person up during a scan, only on a refresh, which MDCz never starts. Jellyfin's
             // lookup may still save what it found, whatever part of the claim failed.
@@ -207,6 +233,9 @@ export class ActorSyncFollowUp {
           logger.warn(`Failed to sync ${target.serviceName} actor ${name}: ${formatPersonSyncError(error)}`);
           outcome = "failed";
         }
+        const elapsed = Date.now() - syncStarted;
+        if (elapsed >= RECHECK_INTERVAL_MS)
+          logger.info(`${target.serviceName} actor ${name} ${outcome} in ${elapsed}ms for ${runId}`);
         syncing -= 1;
         if (outcome === "failed") job.failed += 1;
         else job.synced += 1;
@@ -216,6 +245,7 @@ export class ActorSyncFollowUp {
       // Writes share the lock with manual syncs; a job cancelled while it waits for the lock stops at once.
       const syncFound = async (found: Array<[string, MediaServerPerson]>) => {
         if (lock.busy && syncing === 0) {
+          logger.info(`Actor sync ${runId} waiting for another sync on ${target.serviceName}`);
           job.status = "queued";
           publish();
         }
@@ -257,9 +287,29 @@ export class ActorSyncFollowUp {
 
       // Cancelling ends the requests that wait on the server at once. A write already under way still finishes, so no
       // claim is left locked with the server's photo.
+      const ready: Array<[string, MediaServerPerson]> = [];
+      let writes = Promise.resolve();
+      const enqueue = (name: string, person: MediaServerPerson) => {
+        pending.delete(name);
+        job.found++;
+        if (job.found === 1)
+          logger.info(`First actor found on ${target.serviceName} after ${Date.now() - startedAt}ms for ${runId}`);
+        ready.push([name, person]);
+        if (ready.length === 1) writes = writes.then(() => syncFound(ready.splice(0)));
+      };
+      const checks = Promise.all(
+        names.map(async (name) => {
+          const person = await initial.get(name);
+          if (person) enqueue(name, person);
+          else if (person === null) created.add(name);
+        }),
+      );
       try {
-        const refreshed = await runWithNetworkSignal(signal, () =>
+        const refreshed = await runWithNetworkSignal(searching, () =>
           refreshPublishedFolders(this.deps.networkClient, configuration, server, [...published.directories]),
+        );
+        logger.info(
+          `${target.serviceName} refreshed ${refreshed} folders after ${Date.now() - startedAt}ms for ${runId}`,
         );
         if (refreshed === 0)
           logger.warn(
@@ -272,40 +322,40 @@ export class ActorSyncFollowUp {
           );
       }
 
-      let missingAtFirstCheck: number | undefined;
-      let searchError: unknown;
-      while (!signal.aborted) {
-        // Decided before the check, so actors that appeared while it waited for the lock are searched once more.
-        const lastCheck = Date.now() >= deadline;
-        const found: Array<[string, MediaServerPerson]> = [];
-        searchError = undefined;
-        for (const name of pending) {
-          try {
-            const person = await runWithNetworkSignal(signal, () => target.findPerson(name));
-            if (person) found.push([name, person]);
-          } catch (error) {
-            // Searches fail most while the server scans; the next check retries them.
-            searchError = error;
-            break;
-          }
-        }
-        for (const [name] of found) pending.delete(name);
-        job.found += found.length;
-        missingAtFirstCheck ??= pending.size;
-        if (found.length > 0) await syncFound(found);
-        if (pending.size === 0 || lastCheck) break;
-        await sleep(RECHECK_INTERVAL_MS, signal);
-      }
-      if (signal.aborted || pending.size === 0) return verifyClaims;
-      const missing = [...pending].join(", ");
-      if (searchError) {
-        job.failed += pending.size;
-        logger.error(
-          `Could not search ${target.serviceName} for these actors, so they were not synced: ${missing}: ${formatPersonSyncError(searchError)}`,
+      await checks;
+      const missingInitially = pending.size;
+      const errors = new Map<string, unknown>();
+      while (pending.size && !searching.aborted) {
+        await Promise.all(
+          Array.from(pending, (name) =>
+            searches.add(async () => {
+              if (searching.aborted) return;
+              try {
+                const person = await runWithNetworkSignal(searching, () => target.findPerson(name));
+                errors.delete(name);
+                if (person) enqueue(name, person);
+              } catch (error) {
+                errors.set(name, error);
+              }
+            }),
+          ),
         );
-      } else {
+        if (pending.size) await sleep(RECHECK_INTERVAL_MS, searching);
+      }
+      logger.info(
+        `${target.serviceName} found ${names.length - pending.size}/${names.length} actors after ${Date.now() - startedAt}ms for ${runId}`,
+      );
+      await writes;
+      if (signal.aborted || pending.size === 0) return verifyClaims;
+      for (const [name, error] of errors) {
+        pending.delete(name);
+        job.failed++;
+        logger.error(`Could not search ${target.serviceName} for ${name}: ${formatPersonSyncError(error)}`);
+      }
+      const missing = [...pending].join(", ");
+      if (pending.size) {
         job.notFound += pending.size;
-        if (pending.size === missingAtFirstCheck) job.scanMissed.push(server);
+        if (pending.size === missingInitially) job.scanMissed.push(server);
         logger.warn(`${target.serviceName} did not create these actors in time, so they were not synced: ${missing}`);
       }
       return verifyClaims;
@@ -320,6 +370,7 @@ export class ActorSyncFollowUp {
       );
       await Promise.all(verifications.map((verify) => verify()));
     } finally {
+      clearTimeout(timer);
       this.#controllers.delete(runId);
     }
   }
@@ -330,6 +381,7 @@ export class ActorSyncFollowUp {
 
   close(): void {
     this.#closed = true;
+    for (const run of this.#published.values()) run.discovery.abort();
     for (const controller of this.#controllers.values()) controller.abort();
   }
 }

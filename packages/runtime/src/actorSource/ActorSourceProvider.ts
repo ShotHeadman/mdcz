@@ -70,6 +70,10 @@ const buildExecutionOrder = (
     ordered.push("official");
   }
 
+  if (configuration.personSync.personOverviewSources.at(-1) === "avjoho" && ordered.includes("avjoho")) {
+    ordered.splice(ordered.indexOf("avjoho"), 1);
+    ordered.push("avjoho");
+  }
   return ordered;
 };
 
@@ -146,6 +150,11 @@ export class ActorSourceProvider {
       let enrichedQuery = configuredQuery;
 
       for (const sourceName of executionOrder) {
+        if (sourceName === "avjoho" && configuration.personSync.personOverviewSources.at(-1) === "avjoho") {
+          const current = this.aggregator.aggregate(configuration, configuredQuery, results);
+          const { description, birth_date, birth_place } = current.profile;
+          if (description && birth_date && birth_place) return current;
+        }
         const result = await this.lookupSource(sourceName, configuration, enrichedQuery);
         results.push(result);
         if (

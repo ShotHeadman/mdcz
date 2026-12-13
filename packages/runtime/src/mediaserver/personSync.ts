@@ -112,25 +112,37 @@ export const syncMediaServerPerson = async <TPerson extends MediaServerPerson>(
   scope: PersonSyncScope,
 ): Promise<PersonSyncOutcome> => {
   const name = person.Name.trim();
-  let serverHasPhoto = hasMediaServerPrimaryImage(person);
-  if (!name || (!scope.info && (!scope.photo || (scope.photo === "missing" && serverHasPhoto)))) return "skipped";
-
-  let stage = "look up actor source";
+  if (!name) return "skipped";
+  let stage = "read actor info";
   try {
+    const fetched = scope.info ? await target.fetchPersonDetail(person) : undefined;
+    const serverHasPhoto = hasMediaServerPrimaryImage(
+      fetched ? { ImageTags: toStringRecord(fetched.ImageTags) } : person,
+    );
+    const needsInfo =
+      scope.info &&
+      !(
+        scope.info === "missing" &&
+        fetched &&
+        toStringValue(fetched.Overview) &&
+        toStringValue(fetched.PremiereDate) &&
+        typeof fetched.ProductionYear === "number" &&
+        toStringArray(fetched.ProductionLocations).length
+      );
+    const wantsPhoto = scope.photo === "all" || (scope.photo === "missing" && !serverHasPhoto);
+    if (!needsInfo && !wantsPhoto) return "skipped";
+
+    stage = "look up actor source";
     const actorSource = await target.actorSourceProvider.lookup(
       target.configuration,
-      scope.info ? name : { name, requiredField: "photo_url" },
+      needsInfo ? name : { name, requiredField: "photo_url" },
     );
     for (const warning of actorSource.warnings ?? []) {
       target.logger.warn(`Actor source warning for ${name}: ${warning}`);
     }
 
     let changed = false;
-    if (scope.info) {
-      stage = "read actor info";
-      const fetched = await target.fetchPersonDetail(person);
-      // Right after the server creates a person, its search results can still miss a photo it already saved.
-      serverHasPhoto = hasMediaServerPrimaryImage({ ImageTags: toStringRecord(fetched.ImageTags) });
+    if (needsInfo && scope.info && fetched) {
       const detail = scope.claim
         ? {
             ...fetched,
@@ -169,11 +181,9 @@ export const syncMediaServerPerson = async <TPerson extends MediaServerPerson>(
       stage = "remove photo";
       await target.deletePrimaryImage(person.Id);
       target.signalService.showLogText(`Removed the photo ${target.serviceName} found for actor ${name}`);
-      serverHasPhoto = false;
       changed = true;
     }
     const source = actorSource.profile.photo_url?.trim();
-    const wantsPhoto = scope.photo !== undefined && !(scope.photo === "missing" && serverHasPhoto);
     if (wantsPhoto && !source) {
       target.signalService.showLogText(`No ${target.serviceName} actor photo source found for ${name}`, "warn");
       const imageSources: readonly ActorSourceName[] = target.configuration.personSync.personImageSources;

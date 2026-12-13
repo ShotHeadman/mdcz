@@ -222,7 +222,7 @@ export type ConfigIssueCode =
   | "jellyfinUserIdNotUuid";
 
 const personSyncSchema = z.object({
-  personOverviewSources: z.array(z.enum(ACTOR_OVERVIEW_SOURCE_OPTIONS)).default(["official", "avjoho", "avbase"]),
+  personOverviewSources: z.array(z.enum(ACTOR_OVERVIEW_SOURCE_OPTIONS)).default(["official", "avbase", "avjoho"]),
   personImageSources: z.array(z.enum(ACTOR_IMAGE_SOURCE_OPTIONS)).default(["local", "gfriends", "official", "avbase"]),
   downloadActorPhotos: z.boolean().default(true),
   /**
