@@ -98,9 +98,10 @@ export interface LibraryEntryFilter {
   /** Host directories; a movie matches when one of its files is inside one of them. */
   pathPrefixes?: readonly string[];
   health?: LibraryHealthIssue;
+  multiVersion?: boolean;
   /** Movies with an issue that still applies but was ignored; ignored issues never match `health`. */
   healthIgnored?: boolean;
-  includeBackdrop?: boolean;
+  disabledResources?: readonly Exclude<LibraryHealthIssue, "duplicate">[];
   actor?: string;
   studio?: string;
   tag?: string;
@@ -120,6 +121,9 @@ export interface LibraryFacetCount {
 
 export interface LibrarySummary {
   total: number;
+  resourceTotal: number;
+  multiVersion: number;
+  missing: Partial<Record<Exclude<LibraryHealthIssue, "duplicate">, number>>;
   issues: Record<LibraryHealthIssue, number>;
   ignored: number;
   facets: { actors: LibraryFacetCount[]; studios: LibraryFacetCount[]; tags: LibraryFacetCount[] };
@@ -379,6 +383,7 @@ export class LibraryRepository {
           asset.rootId && asset.relativePath
             ? [
                 {
+                  id: asset.id,
                   itemId: asset.itemId,
                   fileId: asset.fileId,
                   kind: asset.kind,
@@ -417,6 +422,25 @@ export class LibraryRepository {
         .all(values, values)
         .map((row) => row.identity),
     );
+  }
+
+  existingVersionCounts(library: { sourcePath: string; outputPath: string }, numbers: readonly string[]) {
+    const wanted = [...new Set(numbers.map((number) => number.trim().toUpperCase()).filter(Boolean))];
+    const counts = new Map<string, number>();
+    if (!wanted.length) return counts;
+    const scope = pathPrefixCondition(
+      [library.sourcePath, library.outputPath].filter(Boolean),
+      sql`${libraryItems.id}`,
+    );
+    const rows = this.database.db.all<{ number: string; versions: number }>(sql`
+      SELECT upper(trim(${libraryItems.number})) AS number, count(*) AS versions
+      FROM ${libraryItems} JOIN ${libraryItemFiles} ON ${libraryItemFiles.itemId} = ${libraryItems.id}
+      WHERE upper(trim(${libraryItems.number})) IN (SELECT value FROM json_each(${JSON.stringify(wanted)}))
+        AND ${scope}
+      GROUP BY ${libraryItems.id} HAVING count(${libraryItemFiles.partNumber}) = 0
+    `);
+    for (const row of rows) counts.set(row.number, (counts.get(row.number) ?? 0) + row.versions);
+    return counts;
   }
 
   /** Every file and asset of the movies owning any of `entryIdentities`, or of all movies without them. */
@@ -469,34 +493,23 @@ export class LibraryRepository {
     return await this.getEntryById(id);
   }
 
-  async relinkFile(input: {
+  relinkFile(input: {
     fileId: string;
     entryIdentity?: string;
     rootId: string;
     rootRelativePath: string;
     size?: number;
     modifiedAt?: Date | null;
-  }): Promise<LibraryEntryRecord> {
+    resolution: string | null;
+  }): void {
     const file = this.database.db.select().from(libraryItemFiles).where(eq(libraryItemFiles.id, input.fileId)).get();
     if (!file) throw new NotFoundError(`Library file not found: ${input.fileId}`);
     const root = this.database.db.select().from(mediaRoots).where(eq(mediaRoots.id, input.rootId)).get();
     if (!root) throw new Error(`Media root not found: ${input.rootId}`);
-    if (
-      [...new Set([root.hostPath, root.realPath].filter((value): value is string => Boolean(value)))].some((base) =>
-        this.findLibraryFilesAtAbsolutePath(path.resolve(base, input.rootRelativePath)).some(
-          (match) => match.file.id !== file.id,
-        ),
-      )
-    )
-      throw new Error("Target path already belongs to another file");
-    const occupied = this.database.db
-      .select({ id: libraryItemFiles.id })
-      .from(libraryItemFiles)
-      .where(
-        and(eq(libraryItemFiles.rootId, input.rootId), eq(libraryItemFiles.rootRelativePath, input.rootRelativePath)),
-      )
-      .get();
-    if (occupied && occupied.id !== file.id) {
+    const targetPaths = [root.hostPath, root.realPath]
+      .filter((value): value is string => Boolean(value))
+      .map((base) => path.resolve(base, input.rootRelativePath));
+    if (this.publicationSnapshot({ paths: targetPaths }).files.some((match) => match.fileId !== file.id)) {
       throw new Error(`Library path already belongs to another file: ${input.rootId}:${input.rootRelativePath}`);
     }
     const directory = path.posix.dirname(input.rootRelativePath);
@@ -513,12 +526,12 @@ export class LibraryRepository {
         directory: directory === "." ? "" : directory,
         size: input.size ?? 0,
         modifiedAt: input.modifiedAt ?? null,
+        resolution: input.resolution,
         lastKnownPath: input.rootRelativePath,
         updatedAt: now,
       })
       .where(eq(libraryItemFiles.id, file.id))
       .run();
-    return await this.getEntryById(file.itemId);
   }
 
   async getEntryByFileId(fileId: string): Promise<LibraryEntryRecord> {
@@ -626,6 +639,29 @@ export class LibraryRepository {
     return items.map((item) =>
       toLibraryEntryRecord(item, filesByItem.get(item.id) ?? [], assetsByItem.get(item.id) ?? []),
     );
+  }
+
+  listFilesForCheck(library: { sourcePath: string; outputPath: string }) {
+    return this.database.db
+      .select({
+        movieId: libraryItemFiles.itemId,
+        fileId: libraryItemFiles.id,
+        linkId: libraryItemAssets.id,
+        published: libraryItemAssets.published,
+        rootId: libraryItemFiles.rootId,
+        relativePath: libraryItemFiles.rootRelativePath,
+        linkRootId: libraryItemAssets.rootId,
+        linkPath: libraryItemAssets.relativePath,
+      })
+      .from(libraryItemFiles)
+      .leftJoin(
+        libraryItemAssets,
+        and(eq(libraryItemAssets.fileId, libraryItemFiles.id), eq(libraryItemAssets.kind, "link")),
+      )
+      .where(
+        pathPrefixCondition([library.sourcePath, library.outputPath].filter(Boolean), sql`${libraryItemFiles.itemId}`),
+      )
+      .all();
   }
 
   /** Every numbered video at the path a media server plays it through: its link where it has one, else the file. */
@@ -769,18 +805,28 @@ export class LibraryRepository {
   }
 
   /** Health counts and the most common actors, studios and tags among the movies a filter selects. */
-  summary(filter: Pick<LibraryEntryFilter, "pathPrefixes" | "includeBackdrop">, facetLimit = 30): LibrarySummary {
+  summary(filter: Pick<LibraryEntryFilter, "pathPrefixes" | "disabledResources">, facetLimit = 30): LibrarySummary {
     const scope = buildLibraryListWhere(filter) ?? sql`1`;
+    const resources = LIBRARY_HEALTH_ISSUES.filter(
+      (issue): issue is Exclude<LibraryHealthIssue, "duplicate"> =>
+        issue !== "duplicate" && !filter.disabledResources?.includes(issue),
+    );
     const issueColumns = sql.join(
-      LIBRARY_HEALTH_ISSUES.map(
-        (issue) =>
-          sql`coalesce(sum(CASE WHEN ${healthCondition(issue, filter)} THEN 1 ELSE 0 END), 0) AS ${sql.identifier(issue)}`,
-      ),
+      [
+        ...LIBRARY_HEALTH_ISSUES.map(
+          (issue) => sql`count(*) FILTER (WHERE ${healthCondition(issue, filter)}) AS ${sql.identifier(issue)}`,
+        ),
+        ...resources.map(
+          (issue) =>
+            sql`count(${libraryItems.crawlerDataJson}) FILTER (WHERE ${HEALTH_CONDITIONS[issue]}) AS ${sql.identifier(`raw_${issue}`)}`,
+        ),
+      ],
       sql`, `,
     );
-    const counts = this.database.db.get<Record<"total" | "ignored" | LibraryHealthIssue, number>>(
-      sql`SELECT count(*) AS total, ${issueColumns},
-        coalesce(sum(CASE WHEN ${healthIgnoredCondition(filter)} THEN 1 ELSE 0 END), 0) AS ignored
+    const counts = this.database.db.get<Record<string, number>>(
+      sql`SELECT count(*) AS total, count(${libraryItems.crawlerDataJson}) AS resourceTotal, ${issueColumns},
+        count(*) FILTER (WHERE ${MULTI_VERSION}) AS multiVersion,
+        count(*) FILTER (WHERE ${healthIgnoredCondition(filter)}) AS ignored
         FROM library_items WHERE ${scope}`,
     );
     const jsonFacet = (values: SQL): LibraryFacetCount[] =>
@@ -790,6 +836,9 @@ export class LibraryRepository {
       );
     return {
       total: counts.total,
+      multiVersion: counts.multiVersion,
+      resourceTotal: counts.resourceTotal,
+      missing: Object.fromEntries(resources.map((issue) => [issue, counts[`raw_${issue}`]])),
       issues: Object.fromEntries(
         LIBRARY_HEALTH_ISSUES.map((issue) => [issue, counts[issue]]),
       ) as LibrarySummary["issues"],
@@ -936,25 +985,6 @@ export class LibraryRepository {
       .sort((left, right) => right.hostPath.length - left.hostPath.length || left.rootId.localeCompare(right.rootId));
   }
 
-  private findLibraryFilesAtAbsolutePath(
-    absolutePath: string,
-  ): Array<{ candidate: RootPathCandidate; file: LibraryItemFileRow }> {
-    return this.pathCandidates(absolutePath).flatMap((candidate) => {
-      const file = this.database.db
-        .select()
-        .from(libraryItemFiles)
-        .where(
-          and(
-            eq(libraryItemFiles.rootId, candidate.rootId),
-            eq(libraryItemFiles.rootRelativePath, candidate.rootRelativePath),
-          ),
-        )
-        .limit(1)
-        .get();
-      return file ? [{ candidate, file }] : [];
-    });
-  }
-
   private async getLibraryItem(id: string): Promise<LibraryItemRow> {
     const row = this.database.db.select().from(libraryItems).where(eq(libraryItems.id, id)).limit(1).get();
     if (!row) {
@@ -1028,9 +1058,9 @@ const pathPrefixCondition = (prefixes: readonly string[], itemId: SQL): SQL => {
 
 const unresolvedCondition = (
   issue: LibraryHealthIssue,
-  filter: Pick<LibraryEntryFilter, "includeBackdrop" | "pathPrefixes">,
+  filter: Pick<LibraryEntryFilter, "disabledResources" | "pathPrefixes">,
 ): SQL => {
-  if (issue === "missingBackdrop" && filter.includeBackdrop === false) return sql`0`;
+  if (issue !== "duplicate" && filter.disabledResources?.includes(issue)) return sql`0`;
   // A video copied as-is has no metadata because no site has it, so nothing it lacks is a problem to fix.
   if (issue !== "duplicate") return sql`${libraryItems.crawlerDataJson} IS NOT NULL AND ${HEALTH_CONDITIONS[issue]}`;
   // The same number in another library is a different copy, not a duplicate.
@@ -1047,18 +1077,23 @@ const ignoredCondition = (issue: LibraryHealthIssue): SQL =>
 
 const healthCondition = (
   issue: LibraryHealthIssue,
-  filter: Pick<LibraryEntryFilter, "includeBackdrop" | "pathPrefixes">,
+  filter: Pick<LibraryEntryFilter, "disabledResources" | "pathPrefixes">,
 ): SQL => sql`((${unresolvedCondition(issue, filter)}) AND NOT ${ignoredCondition(issue)})`;
 
 // An ignore only shows while its issue still applies, so a movie fixed since then leaves the ignored view.
-const healthIgnoredCondition = (filter: Pick<LibraryEntryFilter, "includeBackdrop" | "pathPrefixes">): SQL =>
+const healthIgnoredCondition = (filter: Pick<LibraryEntryFilter, "disabledResources" | "pathPrefixes">): SQL =>
   sql`(${sql.join(
     LIBRARY_HEALTH_ISSUES.map((issue) => sql`(${ignoredCondition(issue)} AND (${unresolvedCondition(issue, filter)}))`),
     sql` OR `,
   )})`;
 
+const MULTI_VERSION = sql`${libraryItems.id} IN (
+  SELECT item_id FROM library_item_files GROUP BY item_id HAVING count(*) > 1 AND count(part_number) = 0
+)`;
+
 const buildLibraryListWhere = (input: LibraryEntryFilter): SQL | undefined => {
   const filters: SQL[] = [];
+  if (input.multiVersion) filters.push(MULTI_VERSION);
   if (input.pathPrefixes) filters.push(pathPrefixCondition(input.pathPrefixes, sql`${libraryItems.id}`));
   if (input.health) filters.push(healthCondition(input.health, input));
   if (input.healthIgnored) filters.push(healthIgnoredCondition(input));

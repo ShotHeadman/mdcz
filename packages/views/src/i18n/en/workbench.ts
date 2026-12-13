@@ -74,6 +74,7 @@ export const workbench = {
   refreshFiles: "Refresh files",
   previewStale: "Settings changed. Refresh the file list before starting.",
   alreadyInLibrary: "Already in library",
+  existingVersions: (count: number) => `${count} existing ${count === 1 ? "version" : "versions"} with this number`,
   selectedOfTotalFiles: (selected: number, total: number) => `${selected} / ${total} file(s) selected`,
   searchFilesAriaLabel: "Search files",
   searchFilesPlaceholder: "Search files…",

@@ -206,6 +206,9 @@ export function ResultTreeAdapter({
       resultGroups.map((group) => ({
         id: group.id,
         active: group.items.some((item) => item.fileId === selectedResultId),
+        notice: group.display.existingVersions
+          ? t.workbench.existingVersions(group.display.existingVersions)
+          : undefined,
         title:
           group.display.crawlerData?.number ??
           (group.display.fileName.replace(/\.[^.]+$/u, "") || t.scrape.unrecognizedNumber),

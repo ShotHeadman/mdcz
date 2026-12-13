@@ -137,6 +137,9 @@ test("a health filter offers to ignore its movies, and the ignored view only res
     libraries: [],
     summary: {
       total: 3,
+      resourceTotal: 3,
+      multiVersion: 1,
+      missing: { missingPoster: 1, missingSynopsis: 3, noNfo: 0 },
       issues: { missingPoster: 0, missingBackdrop: 0, missingSynopsis: 3, noNfo: 0, duplicate: 3 },
       ignored: 1,
       facets: { actors: [], studios: [], tags: [] },
@@ -147,6 +150,7 @@ test("a health filter offers to ignore its movies, and the ignored view only res
     sortOrder: "desc",
     onLibraryChange: vi.fn(),
     onHealthChange: vi.fn(),
+    onMultiVersionChange: vi.fn(),
     onIgnoredChange: vi.fn(),
     onFacetChange: vi.fn(),
     onClear: vi.fn(),
@@ -166,6 +170,10 @@ test("a health filter offers to ignore its movies, and the ignored view only res
   const restore = screen.getByRole("button", { name: "取消忽略 3 部", exact: true });
 
   await expect.element(refresh).toBeVisible();
+  const activeIssue = screen.getByRole("button", { name: "缺少简介" });
+  await expect.element(activeIssue).toBeVisible();
+  await activeIssue.click();
+  expect(browse.onHealthChange).toHaveBeenCalledWith(undefined);
   await screen.getByRole("button", { name: "降序" }).click();
   expect(browse.onSortOrderChange).toHaveBeenCalledWith("asc");
   await ignore.click();
@@ -174,6 +182,13 @@ test("a health filter offers to ignore its movies, and the ignored view only res
   await screen.rerender(view({ health: "duplicate" }));
   await expect.element(refresh).not.toBeInTheDocument();
   await expect.element(ignore).toBeVisible();
+  const versions = screen.getByRole("button", { name: /多版本\s*1/u });
+  await versions.click();
+  expect(browse.onMultiVersionChange).toHaveBeenCalledWith(true);
+  await screen.rerender(view({ multiVersion: true }));
+  await expect.element(versions).toHaveAttribute("aria-pressed", "true");
+  await expect.element(ignore).not.toBeInTheDocument();
+  await expect.element(refresh).not.toBeInTheDocument();
 
   await screen.rerender(view({ ignored: true }));
   await expect.element(screen.getByRole("button", { name: /^已忽略\s*1$/u })).toHaveAttribute("aria-pressed", "true");

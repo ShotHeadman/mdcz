@@ -3,6 +3,7 @@ import { toErrorMessage } from "@mdcz/shared/error";
 import { formatBytes } from "@mdcz/shared/format";
 import { LIBRARY_SORT_FIELDS, type LibrarySortField } from "@mdcz/shared/libraryPagination";
 import type { RootFileRef } from "@mdcz/shared/mediaRef";
+import type { ServerApiContract } from "@mdcz/shared/serverApi";
 import type { LibraryFileRemoveInput, LibraryRelinkInput } from "@mdcz/shared/serverDtos";
 import {
   Badge,
@@ -59,6 +60,7 @@ import { DisabledReason } from "../common";
 import { formatDateTime, useT } from "../i18n";
 import { type LibraryBrowseControls, LibraryBrowsePanel } from "./LibraryBrowsePanel";
 import { LibraryPosterWall } from "./LibraryPosterWall";
+import { VersionComparison } from "./VersionComparison";
 
 const ALL_LIBRARIES = "__all__";
 
@@ -87,6 +89,7 @@ export interface LibraryIndexViewProps {
   onEditAll?: () => Promise<void>;
   onDeleteEntries: (entries: LibraryEntryDto[]) => void;
   onOpenFolder?: (file: RootFileRef) => void;
+  onCompare?: ServerApiContract["library"]["compare"];
   onRemoveFile?: (input: LibraryFileRemoveInput) => Promise<void>;
   onRelinkFile?: (input: LibraryRelinkInput) => Promise<void>;
   /** Previews a site refresh of `entries`; nothing is written until it is applied in the workbench. */
@@ -126,6 +129,7 @@ export function LibraryIndexView({
   onDeleteEntries,
   onEditEntries,
   onEditAll,
+  onCompare,
   onOpenFolder,
   onRemoveFile,
   onRelinkFile,
@@ -544,6 +548,7 @@ export function LibraryIndexView({
                         selectable={selectionMode}
                         selected={selectedIds.has(entry.id)}
                         onDeleteEntries={onDeleteEntries}
+                        onCompare={onCompare}
                         onOpenFolder={onOpenFolder}
                         onRemoveFile={onRemoveFile}
                         onRelinkFile={onRelinkFile}
@@ -568,7 +573,7 @@ export function LibraryIndexView({
                   <p className="text-sm">
                     {availabilityFilter !== "all" && unknownCount > 0
                       ? t.library.noConfirmedEntries(unknownCount)
-                      : total === 0 && !query.trim() && !browse?.health && !browse?.facet
+                      : total === 0 && !query.trim() && !browse?.health && !browse?.facet && !browse?.multiVersion
                         ? t.library.nothingIndexed
                         : t.library.noMatchingEntries}
                   </p>
@@ -634,6 +639,7 @@ function LibraryEntryRow({
   selectable,
   selected,
   onDeleteEntries,
+  onCompare,
   onOpenFolder,
   onRemoveFile,
   onRelinkFile,
@@ -647,6 +653,7 @@ function LibraryEntryRow({
   selectable: boolean;
   selected: boolean;
   onDeleteEntries: LibraryIndexViewProps["onDeleteEntries"];
+  onCompare?: LibraryIndexViewProps["onCompare"];
   onOpenFolder?: LibraryIndexViewProps["onOpenFolder"];
   onRemoveFile?: LibraryIndexViewProps["onRemoveFile"];
   onRelinkFile?: LibraryIndexViewProps["onRelinkFile"];
@@ -665,6 +672,12 @@ function LibraryEntryRow({
   const detailClass = "font-bold text-foreground/60 transition-colors hover:text-foreground";
   const canOpenFolder = Boolean(onOpenFolder && entry.available !== "unavailable" && displayFile);
   const isMultiFile = entry.fileRefs.length > 1;
+  let group: "parts" | "versions" | "files" = "files";
+  if (isMultiFile) {
+    const parts = new Set(entry.fileRefs.map((file) => file.partNumber));
+    if (!parts.has(null) && parts.size === entry.fileRefs.length) group = "parts";
+    else if (parts.has(null) && parts.size === 1) group = "versions";
+  }
   const missingFileCount = entry.fileRefs.filter((file) => file.available === false).length;
   const fileActionProps = { entry, onOpenFolder, onRemoveFile, onRelinkFile };
 
@@ -738,9 +751,8 @@ function LibraryEntryRow({
                 type="button"
               >
                 <Layers className="h-3 w-3" />
-                {missingFileCount > 0
-                  ? t.library.partsMissing(missingFileCount, entry.fileRefs.length)
-                  : t.library.parts(entry.fileRefs.length)}
+                {t.library.fileGroup[group](entry.fileRefs.length)}
+                {missingFileCount > 0 && t.library.filesUnavailable(missingFileCount)}
                 <ChevronDown className={cn("h-3 w-3 transition-transform", filesOpen && "rotate-180")} />
               </button>
             )}
@@ -804,12 +816,13 @@ function LibraryEntryRow({
         <div
           className={cn(
             "mt-3 flex flex-col border-t border-border/40 pt-2",
-            selectable ? "ml-[106px] lg:ml-[114px]" : "ml-[68px] lg:ml-[72px]",
+            selectable ? "sm:ml-[106px] lg:ml-[114px]" : "sm:ml-[68px] lg:ml-[72px]",
           )}
         >
           {entry.fileRefs.map((file) => (
             <LibraryFileRow file={file} key={file.id} {...fileActionProps} />
           ))}
+          {group === "versions" && onCompare && <VersionComparison entry={entry} compare={onCompare} />}
         </div>
       )}
     </div>
@@ -903,11 +916,11 @@ function LibraryFileRow(props: LibraryFileActionProps) {
         : t.library.fileStatus.unavailable;
 
   return (
-    <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto_auto_auto] items-center gap-x-4 rounded-[var(--radius-quiet-sm)] px-2 py-1.5 text-xs transition-colors hover:bg-surface-low">
-      <span className="font-mono text-[11px] font-bold text-foreground/50">
-        {file.partNumber ? `CD${file.partNumber}` : ""}
-      </span>
-      <div className="flex min-w-0 flex-col gap-0.5">
+    <div className="flex items-center gap-2 rounded-[var(--radius-quiet-sm)] px-1 py-1.5 text-xs transition-colors hover:bg-surface-low sm:gap-4 sm:px-2">
+      {file.partNumber && (
+        <span className="font-mono text-[11px] font-bold text-foreground/50">CD{file.partNumber}</span>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate font-semibold text-foreground/90" title={file.fileName}>
           {file.fileName}
         </span>
@@ -916,8 +929,10 @@ function LibraryFileRow(props: LibraryFileActionProps) {
         </span>
         {file.availabilityError && <span className="text-destructive">{file.availabilityError}</span>}
       </div>
-      <span className="font-numeric text-muted-foreground">{file.resolution ?? ""}</span>
-      <span className="font-numeric font-bold text-foreground/80">{formatBytes(file.size)}</span>
+      <div className="flex shrink-0 flex-col items-end gap-0.5 font-numeric sm:flex-row sm:gap-4">
+        {file.resolution && <span className="text-muted-foreground">{file.resolution}</span>}
+        <span className="font-bold text-foreground/80 sm:min-w-16 sm:text-right">{formatBytes(file.size)}</span>
+      </div>
       <div className="flex items-center gap-2">
         <Tooltip>
           <TooltipTrigger asChild>
@@ -1067,7 +1082,7 @@ function LibraryActionsMenu({
             <DialogHeader>
               <DialogTitle>{action === "remove" ? t.library.removeFile : t.library.relinkFileTitle}</DialogTitle>
             </DialogHeader>
-            <p className="break-all font-mono text-xs text-muted-foreground">{path}</p>
+            <p className="wrap-anywhere font-mono text-xs text-muted-foreground">{path}</p>
             {action === "remove" ? (
               <p>{t.library.removeFileDescription}</p>
             ) : (
@@ -1079,6 +1094,7 @@ function LibraryActionsMenu({
                   value={relativePath}
                   onChange={(event) => setRelativePath(event.target.value)}
                 />
+                <span className="text-xs text-muted-foreground">{t.library.relinkHint}</span>
               </label>
             )}
             {error && <p className="text-sm text-destructive">{error}</p>}

@@ -1,6 +1,7 @@
 import { isUnrecoverableNetworkError } from "@mdcz/runtime/network";
-import { mergeActorProfiles, toErrorMessage } from "@mdcz/runtime/shared";
+import { mergeActorProfiles } from "@mdcz/shared/actorProfile";
 import type { Configuration } from "@mdcz/shared/config";
+import { toErrorMessage } from "@mdcz/shared/error";
 import { mergeActorSourceHints } from "../../sourceHints";
 import type { ActorLookupQuery, ActorSourceResult, BaseActorSource } from "../../types";
 import { createOfficialAgencyAdapters } from "./agency";

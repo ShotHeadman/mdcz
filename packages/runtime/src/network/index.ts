@@ -17,6 +17,7 @@ export interface RuntimeProbeRequestInit extends RuntimeRequestInit {
 }
 
 export interface RuntimeDownloadRequestInit extends RuntimeRequestInit {
+  expectedBytes?: number;
   readTimeoutMs?: number;
   totalTimeoutMs?: number;
 }

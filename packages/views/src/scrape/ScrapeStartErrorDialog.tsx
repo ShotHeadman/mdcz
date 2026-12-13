@@ -16,7 +16,7 @@ export function ScrapeStartErrorDialog({ error, onClose }: { error: unknown; onC
           <DialogTitle>{t.scrape.incompleteTitle}</DialogTitle>
           <DialogDescription>{t.scrape.incompleteDesc}</DialogDescription>
         </DialogHeader>
-        <div role="alert" className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap break-all font-mono text-xs">
+        <div role="alert" className="max-h-[60vh] overflow-y-auto whitespace-pre-wrap wrap-anywhere font-mono text-xs">
           {message}
         </div>
         <DialogFooter>

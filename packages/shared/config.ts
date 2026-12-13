@@ -42,7 +42,7 @@ const DEFAULT_SITES: Website[] = [
   Website.JAVMANIA,
 ];
 
-const PART_STYLE_OPTIONS = ["RAW", "CD", "PART", "DISC"] as const;
+export const PART_STYLE_OPTIONS = ["RAW", "CD", "PART", "DISC"] as const;
 export const NFO_FIELD_OPTIONS = [
   "num",
   "plot",
@@ -95,7 +95,7 @@ const scrapeSchema = z.object({
   filenameBlacklistTokens: z.array(z.string()).default([]),
   /** File-name words, beside the built-in ones, that mark a Chinese-subtitled, cracked, leaked or uncensored file. */
   filenameSubtitleTokens: z.array(z.string()).default([]),
-  filenameUmrTokens: z.array(z.string()).default(["LTX"]),
+  filenameUmrTokens: z.array(z.string()).default([]),
   filenameLeakTokens: z.array(z.string()).default([]),
   filenameUncensoredTokens: z.array(z.string()).default([]),
   minVideoSizeMb: z.number().int().min(0).max(10240).default(0),
@@ -222,7 +222,7 @@ export type ConfigIssueCode =
   | "jellyfinUserIdNotUuid";
 
 const personSyncSchema = z.object({
-  personOverviewSources: z.array(z.enum(ACTOR_OVERVIEW_SOURCE_OPTIONS)).default(["official", "avjoho", "avbase"]),
+  personOverviewSources: z.array(z.enum(ACTOR_OVERVIEW_SOURCE_OPTIONS)).default(["official", "avbase", "avjoho"]),
   personImageSources: z.array(z.enum(ACTOR_IMAGE_SOURCE_OPTIONS)).default(["local", "gfriends", "official", "avbase"]),
   downloadActorPhotos: z.boolean().default(true),
   /**

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { createMediaRoot, deterministicMediaRootId, type MediaRoot } from "@mdcz/media-store";
+import { createMediaRoot, deterministicMediaRootId } from "@mdcz/media-store";
 import type { Configuration } from "@mdcz/shared/config";
 import { missingLlmSetting } from "@mdcz/shared/llm";
 import type {
@@ -13,6 +13,7 @@ import type { LocalScanEntry } from "@mdcz/shared/types";
 import { z } from "zod";
 import { type MovieLibrary, resolveRegisteredNfoPaths, writePublishedMovie } from "../library/registeredMedia";
 import { type LlmApiClient, toLlmTextRequest } from "../llm";
+import type { LocalScanService } from "../maintenance/LocalScanService";
 import { acquireOutputDirectories } from "../publication/outputMutex";
 import { toRootFileRef } from "../publication/outputRefs";
 import type { PublicationOutputPort } from "../publication/types";
@@ -31,7 +32,7 @@ import { detectLanguage, toErrorMessage } from "../shared";
 
 type BatchTranslateLocalScanService = {
   scan(dirPath: string, sceneImagesFolder: string): Promise<LocalScanEntry[]>;
-  scanVideo(root: MediaRoot, videoPath: string, sceneImagesFolder: string): Promise<LocalScanEntry>;
+  scanVideo: LocalScanService["scanVideo"];
 };
 
 type BatchTranslationAction =
@@ -283,6 +284,7 @@ export const applyBatchNfoTranslations = async (
   const logger = dependencies.logger ?? noopLogger;
   const nfoGenerator = dependencies.nfoGenerator ?? new NfoGenerator();
   const target = toTarget(config.translate.targetLanguage);
+  const inventory = new DirectoryInventory();
   const plans: BatchTranslationPlanItem[] = [];
   const nfoPaths = new Set<string>();
   const pendingByKey = new Map<string, PendingTranslation>();
@@ -293,7 +295,12 @@ export const applyBatchNfoTranslations = async (
       displayName: dirname(item.filePath),
       hostPath: dirname(item.filePath),
     });
-    const entry = await dependencies.localScanService.scanVideo(root, item.filePath, config.paths.sceneImagesFolder);
+    const entry = await dependencies.localScanService.scanVideo(
+      root,
+      item.filePath,
+      config.paths.sceneImagesFolder,
+      inventory,
+    );
     if (!entry.nfoPath || !entry.crawlerData) {
       plans.push({ entry });
       continue;
@@ -390,7 +397,6 @@ export const applyBatchNfoTranslations = async (
         : undefined;
       // Metadata is read from one NFO, but every copy a media server may read must carry the translation.
       const targetPaths = registered?.paths ?? entry.nfoPaths;
-      const inventory = new DirectoryInventory();
       const release = await acquireOutputDirectories(targetPaths, (directory) =>
         inventory.canonicalDirectory(directory),
       );

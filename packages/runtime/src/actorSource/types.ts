@@ -1,4 +1,4 @@
-import type { ActorProfileMetadataField } from "@mdcz/runtime/shared";
+import type { ActorProfileMetadataField } from "@mdcz/shared/actorProfile";
 import {
   ACTOR_IMAGE_SOURCE_OPTIONS,
   ACTOR_OVERVIEW_SOURCE_OPTIONS,

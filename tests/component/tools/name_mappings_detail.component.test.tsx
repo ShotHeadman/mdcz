@@ -108,10 +108,16 @@ test("edits a custom rule inline and triggers library rewrite when rewritable sp
   });
 
   await screen.getByRole("button", { name: "编辑" }).click();
-  await screen.getByLabelText("别名").fill("浅野心");
+  const aliases = screen.getByLabelText("别名");
+  await aliases.fill("Kokoro Asano，暂用名");
+  await screen.getByRole("button", { name: "添加", exact: true }).click();
+  await screen.getByRole("button", { name: "移除 暂用名" }).click();
+  await aliases.fill("浅野心");
   await screen.getByRole("button", { name: "完成" }).click();
 
-  expect(onSave).toHaveBeenCalledWith("actors", [{ name: "浅野こころ", aliases: ["歌野こころ", "浅野心"] }]);
+  expect(onSave).toHaveBeenCalledWith("actors", [
+    { name: "浅野こころ", aliases: ["歌野こころ", "Kokoro Asano", "浅野心"] },
+  ]);
 });
 
 test("stage names tab selects main name and merges only in-library spellings", async () => {
@@ -150,11 +156,9 @@ test("rewrite banner stays scoped to its field and can be dismissed", async () =
 
   await expect.element(screen.getByText(/媒体库更新完成 · 浅野こころ/)).toBeVisible();
 
-  // Switching to genres hides the actors completion notice.
   await screen.getByRole("button", { name: /标签/ }).click();
   await expect.element(screen.getByText(/媒体库更新完成 · 浅野こころ/)).not.toBeInTheDocument();
 
-  // Switching back to actors shows it until explicitly dismissed.
   await screen.getByRole("button", { name: /演员/ }).click();
   await expect.element(screen.getByText(/媒体库更新完成 · 浅野こころ/)).toBeVisible();
   await screen.getByRole("button", { name: "关闭" }).click();

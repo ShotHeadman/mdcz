@@ -27,33 +27,10 @@ import {
 import { useSettingsServices } from "./SettingsServices";
 import { unflattenConfig } from "./settingsRegistry";
 
-export {
-  buildAutoSaveFlatPayload,
-  mergeConfigWithFlatPayload,
-  runLatestRevisionTask,
-  valuesEqual,
-} from "./autoSaveUtils";
-
-export type AutoSaveStatus = "idle" | "saving" | "saved" | "error";
-
-export interface UseAutoSaveFieldOptions {
-  mode?: "debounce" | "immediate";
-  debounceMs?: number;
-}
-
-export interface UseAutoSaveFieldResult {
-  status: AutoSaveStatus;
-  resetToDefault: () => void;
-}
-
-interface RegisteredAutoSaveField {
-  mode: "debounce" | "immediate";
-  debounceMs: number;
-}
+export type AutoSaveCommitMode = "debounce" | "immediate";
 
 interface SettingsEditorAutosaveContextValue {
-  registerField: (path: string, options: UseAutoSaveFieldOptions) => () => void;
-  getFieldStatus: (path: string) => AutoSaveStatus;
+  registerField: (path: string, mode: AutoSaveCommitMode) => () => void;
   resetToDefault: (paths: readonly string[], label: string) => void;
 }
 
@@ -65,7 +42,6 @@ interface SettingsEditorAutosaveProviderProps {
 }
 
 const DEFAULT_DEBOUNCE_MS = 500;
-const SAVED_FADE_MS = 1500;
 
 const SettingsEditorAutosaveContext = createContext<SettingsEditorAutosaveContextValue | null>(null);
 
@@ -77,8 +53,7 @@ export function SettingsEditorAutosaveProvider({
 }: SettingsEditorAutosaveProviderProps) {
   const form = useFormContext<FieldValues>();
   const services = useSettingsServices();
-  const [registeredFields, setRegisteredFields] = useState<Record<string, RegisteredAutoSaveField>>({});
-  const [fieldStatuses, setFieldStatuses] = useState<Record<string, AutoSaveStatus>>({});
+  const [registeredFields, setRegisteredFields] = useState<Record<string, AutoSaveCommitMode>>({});
   const watchedPaths = useMemo(() => Object.keys(registeredFields), [registeredFields]);
   const watchedValues = useWatch({
     control: form.control,
@@ -90,9 +65,6 @@ export function SettingsEditorAutosaveProvider({
 
   const servicesRef = useRef(services);
   servicesRef.current = services;
-
-  const fieldStatusesRef = useRef(fieldStatuses);
-  fieldStatusesRef.current = fieldStatuses;
 
   const registeredFieldsRef = useRef(registeredFields);
   registeredFieldsRef.current = registeredFields;
@@ -107,21 +79,7 @@ export function SettingsEditorAutosaveProvider({
   const saveRevisionsRef = useRef<Map<string, number>>(new Map());
   const debounceTimersRef = useRef<Map<string, number>>(new Map());
   const pendingFlushesRef = useRef<Map<string, () => void>>(new Map());
-  const fadeTimersRef = useRef<Map<string, number>>(new Map());
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
-
-  const setFieldStatus = useCallback((path: string, status: AutoSaveStatus) => {
-    setFieldStatuses((previous) => {
-      if (previous[path] === status) {
-        return previous;
-      }
-
-      return {
-        ...previous,
-        [path]: status,
-      };
-    });
-  }, []);
 
   const clearFieldTimers = useCallback((path: string) => {
     pendingFlushesRef.current.delete(path);
@@ -130,44 +88,13 @@ export function SettingsEditorAutosaveProvider({
       window.clearTimeout(debounceTimer);
       debounceTimersRef.current.delete(path);
     }
-
-    const fadeTimer = fadeTimersRef.current.get(path);
-    if (fadeTimer !== undefined) {
-      window.clearTimeout(fadeTimer);
-      fadeTimersRef.current.delete(path);
-    }
   }, []);
-
-  const markFieldSaved = useCallback(
-    (path: string) => {
-      clearFieldTimers(path);
-      setFieldStatus(path, "saved");
-
-      const fadeTimer = window.setTimeout(() => {
-        fadeTimersRef.current.delete(path);
-        setFieldStatuses((previous) => {
-          if (previous[path] !== "saved") {
-            return previous;
-          }
-
-          return {
-            ...previous,
-            [path]: "idle",
-          };
-        });
-      }, SAVED_FADE_MS);
-
-      fadeTimersRef.current.set(path, fadeTimer);
-    },
-    [clearFieldTimers, setFieldStatus],
-  );
 
   const enqueueSave = useCallback(
     (path: string, value: unknown, revision: number) => {
       servicesRef.current.incrementInFlightSaves();
       pendingSaveValuesRef.current.set(path, value);
       clearFieldTimers(path);
-      setFieldStatus(path, "saving");
 
       saveChainRef.current = saveChainRef.current
         .catch(() => {})
@@ -199,7 +126,6 @@ export function SettingsEditorAutosaveProvider({
 
                 formRef.current.clearErrors(payloadPaths);
                 servicesRef.current.updateCurrentConfigCache?.(flatPayload);
-                markFieldSaved(path);
               } catch (error) {
                 if (!isLatestRevision(saveRevisionsRef.current, path, revision)) {
                   return;
@@ -232,14 +158,12 @@ export function SettingsEditorAutosaveProvider({
                     id: `settings-field-${path}`,
                   });
                 }
-
-                setFieldStatus(path, "error");
               }
             },
           });
         });
     },
-    [clearFieldTimers, markFieldSaved, setFieldStatus],
+    [clearFieldTimers],
   );
 
   const programmaticSave = useCallback(
@@ -276,7 +200,6 @@ export function SettingsEditorAutosaveProvider({
             shouldTouch: true,
           });
           servicesRef.current.incrementInFlightSaves();
-          setFieldStatus(path, "saving");
           return { path, value, previousValue, revision };
         });
 
@@ -303,7 +226,6 @@ export function SettingsEditorAutosaveProvider({
                   pendingSaveValuesRef.current.delete(path);
                   formRef.current.clearErrors(path);
                   servicesRef.current.updateCurrentConfigCache?.({ [path]: value });
-                  markFieldSaved(path);
                   done.push(reset);
                 } catch (error) {
                   if (!isLatestRevision(saveRevisionsRef.current, path, revision)) {
@@ -320,7 +242,6 @@ export function SettingsEditorAutosaveProvider({
                     type: "server",
                     message: toConfigErrorMessage(error, getT().settings.autoSave.resetFailed),
                   });
-                  setFieldStatus(path, "error");
                   toast.error(
                     getT().settings.autoSave.fieldResetFailed(
                       formatFieldLabel(path),
@@ -347,27 +268,12 @@ export function SettingsEditorAutosaveProvider({
           });
         });
     },
-    [clearFieldTimers, defaultValuesReady, markFieldSaved, programmaticSave, setFieldStatus],
+    [clearFieldTimers, defaultValuesReady, programmaticSave],
   );
 
   const registerField = useCallback(
-    (path: string, options: UseAutoSaveFieldOptions) => {
-      setRegisteredFields((previous) => {
-        const nextField: RegisteredAutoSaveField = {
-          mode: options.mode ?? "immediate",
-          debounceMs: options.debounceMs ?? DEFAULT_DEBOUNCE_MS,
-        };
-
-        const current = previous[path];
-        if (current?.mode === nextField.mode && current?.debounceMs === nextField.debounceMs) {
-          return previous;
-        }
-
-        return {
-          ...previous,
-          [path]: nextField,
-        };
-      });
+    (path: string, mode: AutoSaveCommitMode) => {
+      setRegisteredFields((previous) => (previous[path] === mode ? previous : { ...previous, [path]: mode }));
 
       if (!committedValuesRef.current.has(path)) {
         committedValuesRef.current.set(path, formRef.current.getValues(path));
@@ -412,13 +318,11 @@ export function SettingsEditorAutosaveProvider({
     pendingSaveValuesRef.current.clear();
     saveRevisionsRef.current.clear();
 
-    const pendingPaths = new Set([...debounceTimersRef.current.keys(), ...fadeTimersRef.current.keys()]);
-    for (const path of pendingPaths) {
+    for (const path of [...debounceTimersRef.current.keys()]) {
       clearFieldTimers(path);
     }
 
     formRef.current.reset(savedValues);
-    setFieldStatuses({});
   }, [clearFieldTimers, savedValues]);
 
   useEffect(() => {
@@ -438,9 +342,6 @@ export function SettingsEditorAutosaveProvider({
       const committedValue = committedValuesRef.current.get(path);
       if (valuesEqual(value, committedValue)) {
         pendingSaveValuesRef.current.delete(path);
-        if (fieldStatusesRef.current[path] === "error" && !formRef.current.getFieldState(path).error) {
-          setFieldStatus(path, "idle");
-        }
         continue;
       }
 
@@ -448,15 +349,15 @@ export function SettingsEditorAutosaveProvider({
         continue;
       }
 
-      const field = registeredFieldsRef.current[path];
-      if (!field) {
+      const mode = registeredFieldsRef.current[path];
+      if (!mode) {
         continue;
       }
 
       clearFieldTimers(path);
       const revision = nextRevision(saveRevisionsRef.current, path);
 
-      if (field.mode === "immediate") {
+      if (mode === "immediate") {
         enqueueSave(path, value, revision);
         continue;
       }
@@ -464,9 +365,9 @@ export function SettingsEditorAutosaveProvider({
       pendingSaveValuesRef.current.set(path, value);
       const flush = () => enqueueSave(path, value, revision);
       pendingFlushesRef.current.set(path, flush);
-      debounceTimersRef.current.set(path, window.setTimeout(flush, field.debounceMs));
+      debounceTimersRef.current.set(path, window.setTimeout(flush, DEFAULT_DEBOUNCE_MS));
     }
-  }, [clearFieldTimers, enqueueSave, setFieldStatus, watchedPaths, watchedValues]);
+  }, [clearFieldTimers, enqueueSave, watchedPaths, watchedValues]);
 
   useEffect(() => {
     const flushPendingSaves = () => {
@@ -478,20 +379,12 @@ export function SettingsEditorAutosaveProvider({
       for (const timer of debounceTimersRef.current.values()) {
         window.clearTimeout(timer);
       }
-
-      for (const timer of fadeTimersRef.current.values()) {
-        window.clearTimeout(timer);
-      }
     };
   }, []);
 
   const contextValue = useMemo<SettingsEditorAutosaveContextValue>(
-    () => ({
-      registerField,
-      getFieldStatus: (path) => fieldStatuses[path] ?? "idle",
-      resetToDefault,
-    }),
-    [fieldStatuses, registerField, resetToDefault],
+    () => ({ registerField, resetToDefault }),
+    [registerField, resetToDefault],
   );
 
   return createElement(SettingsEditorAutosaveContext.Provider, { value: contextValue }, children);
@@ -508,21 +401,7 @@ function useSettingsAutosave(): SettingsEditorAutosaveContextValue {
 /** Puts several settings back at once, with one undo for all of them. */
 export const useResetToDefault = () => useSettingsAutosave().resetToDefault;
 
-export function useAutoSaveField(path: string, options: UseAutoSaveFieldOptions = {}): UseAutoSaveFieldResult {
-  const { getFieldStatus, registerField, resetToDefault } = useSettingsAutosave();
-
-  const registrationOptions = useMemo(
-    () => ({
-      mode: options.mode,
-      debounceMs: options.debounceMs,
-    }),
-    [options.debounceMs, options.mode],
-  );
-
-  useEffect(() => registerField(path, registrationOptions), [path, registerField, registrationOptions]);
-
-  return {
-    status: getFieldStatus(path),
-    resetToDefault: () => resetToDefault([path], formatFieldLabel(path)),
-  };
+export function useAutoSaveField(path: string, mode: AutoSaveCommitMode = "immediate"): void {
+  const { registerField } = useSettingsAutosave();
+  useEffect(() => registerField(path, mode), [mode, path, registerField]);
 }

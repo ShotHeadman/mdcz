@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { atomicWriteFile } from "@mdcz/media-store";
+import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorNames";
 import PQueue from "p-queue";
-import { normalizeActorName, toUniqueActorNames } from "./utils";
 
 interface ActorImageLogger {
   warn(message: string): void;

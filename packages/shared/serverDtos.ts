@@ -18,7 +18,7 @@ export { libraryEditStartInputSchema } from "./libraryEdit";
 import { assetRefSchema, type RootFileRef, rootFileRefSchema } from "./mediaRef";
 import { normalizedCropRegionSchema } from "./posterCrop";
 import { FAILURE_REASONS, siteHealthSchema } from "./siteResults";
-import type { MediaCandidate } from "./types";
+import type { MediaCandidate, VideoDetails } from "./types";
 
 export const maintenancePresetIdSchema = z.enum([
   "import_local",
@@ -253,6 +253,7 @@ export type ScanStartInput = z.infer<typeof scanStartInputSchema>;
 export const cancelCandidatesInputSchema = z.object({ scanId: z.string().min(1) });
 
 export const scanCandidatesInputSchema = z.object({
+  libraryId: z.string().trim().min(1).optional(),
   scanId: z.string().min(1).optional(),
   recursive: z.boolean(),
   excludeDirPaths: z.array(z.string().trim().min(1)).optional(),
@@ -405,6 +406,7 @@ export type ScrapeRunStage = z.infer<typeof scrapeRunStageSchema>;
 
 export const scrapeLiveItemSchema = z.object({
   id: z.string(),
+  existingVersions: z.number().int().positive().optional(),
   resultId: z.string().nullable(),
   rootId: z.string(),
   relativePath: z.string(),
@@ -708,6 +710,13 @@ export const libraryEntrySchema = z.object({
 
 export type LibraryEntryDto = z.infer<typeof libraryEntrySchema>;
 
+export interface LibraryFileDetails {
+  fileId: string;
+  size?: number;
+  video?: VideoDetails;
+  error?: string;
+}
+
 export const LIBRARY_HEALTH_ISSUES = [
   "missingPoster",
   "missingBackdrop",
@@ -718,9 +727,39 @@ export const LIBRARY_HEALTH_ISSUES = [
 export const libraryHealthIssueSchema = z.enum(LIBRARY_HEALTH_ISSUES);
 export type LibraryHealthIssue = z.infer<typeof libraryHealthIssueSchema>;
 
+export interface LibraryFileCheck {
+  status: "running" | "cancelled" | "completed" | "failed";
+  current: number;
+  total: number;
+  checkedAt?: number;
+  error?: string;
+  problems: {
+    movieId: string;
+    fileId: string;
+    repairableLinkId?: string;
+    path: string;
+    reason:
+      | "missingFile"
+      | "missingLink"
+      | "wrongTarget"
+      | "conflict"
+      | "unregistered"
+      | "inaccessible"
+      | "customTarget";
+  }[];
+}
+
+export const rebuildLinkInputSchema = z.object({
+  libraryId: z.string().trim().min(1),
+  fileId: z.string().trim().min(1),
+  linkId: z.string().trim().min(1),
+});
+export type RebuildLinkInput = z.infer<typeof rebuildLinkInputSchema>;
+
 /** Narrows a listing or a summary to one library, and within it to one issue or one actor, studio or tag. */
 const libraryScopeFields = {
   libraryId: z.string().trim().min(1).optional(),
+  multiVersion: z.boolean().optional(),
   health: libraryHealthIssueSchema.optional(),
   /** The movies whose ignored issues still apply, in place of one issue. */
   ignored: z.boolean().optional(),
@@ -753,6 +792,9 @@ const libraryFacetSchema = z.array(z.object({ name: z.string(), count: z.number(
 
 export const librarySummaryResponseSchema = z.object({
   total: z.number().int(),
+  multiVersion: z.number().int(),
+  resourceTotal: z.number().int(),
+  missing: z.partialRecord(libraryHealthIssueSchema.exclude(["duplicate"]), z.number().int()),
   issues: z.record(libraryHealthIssueSchema, z.number().int()),
   ignored: z.number().int(),
   facets: z.object({ actors: libraryFacetSchema, studios: libraryFacetSchema, tags: libraryFacetSchema }),

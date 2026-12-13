@@ -160,6 +160,28 @@ const buildVideoNode = (videoMeta: VideoMeta | undefined): Record<string, unknow
   return Object.keys(video).length > 0 ? video : undefined;
 };
 
+export function mergeVideoMetadataXml(existingXml: string, meta: VideoMeta, ignored: readonly NfoField[]): string {
+  if (ignored.includes("fileinfo") && ignored.includes("runtime")) return existingXml;
+  const validation = XMLValidator.validate(existingXml);
+  if (validation !== true) throw new Error(`Invalid NFO XML: ${validation.err.msg}`);
+  const root = requireXmlRecord(parser.parse(existingXml), "Invalid NFO root");
+  const movie = requireXmlRecord(root.movie, "Invalid NFO movie node");
+  if (!ignored.includes("runtime")) {
+    if (meta.durationSeconds) movie.runtime = Math.round(meta.durationSeconds / 60);
+    else delete movie.runtime;
+  }
+  if (!ignored.includes("fileinfo")) {
+    const fileinfo = toRecordOrEmpty(movie.fileinfo);
+    const streams = toRecordOrEmpty(fileinfo.streamdetails);
+    const tracks = toArray(streams.video);
+    const first = toRecordOrEmpty(tracks[0]);
+    for (const field of ["width", "height", "durationinseconds", "bitrate"]) delete first[field];
+    tracks[0] = { ...first, ...buildVideoNode(meta) };
+    movie.fileinfo = { ...fileinfo, streamdetails: { ...streams, video: tracks } };
+  }
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${builder.build(root)}`;
+}
+
 const buildFanartNode = (
   data: CrawlerData,
   assets: DownloadedAssets | undefined,
@@ -506,6 +528,7 @@ const mergeNfoDocuments = (existingXml: string, generatedXml: string, merge: Nfo
         merge.editorFields?.includes("actor_profiles") ?? false,
         !merge.libraryEdit && (merge.editorFields?.includes("actors") ?? false),
         merge.libraryEdit,
+        merge.editorData?.actor_profiles,
       );
       continue;
     }
@@ -599,25 +622,32 @@ const mergeActorNodes = (
   updateProfiles: boolean,
   updateOrder: boolean,
   edit?: LibraryEdit,
+  profiles?: CrawlerData["actor_profiles"],
 ): unknown => {
-  const existingActors = toArray(existing);
-  const generatedActors = toArray(generated);
-  const existingByName = new Map(existingActors.map((actor) => [normalizeActorName(actorNodeName(actor)), actor]));
-  return generatedActors.map((actor) => {
+  const existingByName = new Map(toArray(existing).map((actor) => [normalizeActorName(actorNodeName(actor)), actor]));
+  const rename =
+    edit?.field === "actors" && (edit.operation === "rename" || edit.operation === "map") ? edit : undefined;
+  const target = rename && normalizeActorName(rename.to);
+  const mappedPhoto =
+    rename?.operation === "map"
+      ? profiles?.find((profile) => normalizeActorName(profile.name) === target)?.photo_url
+      : undefined;
+  return toArray(generated).map((actor) => {
     const name = normalizeActorName(actorNodeName(actor));
     const previous =
       existingByName.get(name) ??
-      (edit?.field === "actors" &&
-      (edit.operation === "rename" || edit.operation === "map") &&
-      name === normalizeActorName(edit.to)
-        ? [edit.from]
+      (rename && name === target
+        ? [rename.from]
             .flat()
             .map((from) => existingByName.get(normalizeActorName(from)))
             .find(Boolean)
         : undefined);
-    if (!(previous && typeof previous === "object" && actor && typeof actor === "object")) return actor;
+    if (!actor || typeof actor !== "object") return actor;
     const next = actor as Record<string, unknown>;
-    const merged: Record<string, unknown> = { ...(previous as Record<string, unknown>), name: next.name };
+    const merged: Record<string, unknown> =
+      previous && typeof previous === "object" ? { ...previous, name: next.name } : { ...next };
+    // A library edit can keep a local thumb from the source NFO that a fresh scrape would omit.
+    if (name === target && mappedPhoto) merged.thumb = mappedPhoto;
     if (updateOrder) Object.assign(merged, { order: next.order, sortorder: next.sortorder });
     if (updateProfiles) {
       if ("thumb" in next) merged.thumb = next.thumb;

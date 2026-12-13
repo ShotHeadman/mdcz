@@ -56,7 +56,12 @@ export const library = {
     },
   },
   health: {
-    title: "Health",
+    resources: "Resource coverage",
+    organize: "Suggestions",
+    labels: { noNfo: "NFO", missingPoster: "Poster", missingBackdrop: "Backdrop", missingSynopsis: "Synopsis" },
+    remaining: (count: number) => `${count} missing`,
+    complete: "Complete",
+    coverage: (present: number, total: number) => `${present} of ${total} movies covered`,
     issues: {
       missingPoster: "Missing poster",
       missingBackdrop: "Missing backdrop",
@@ -68,10 +73,9 @@ export const library = {
     fixHint: "Opens a preview of the refreshed metadata. Nothing is written until you apply it.",
     ignored: "Ignored",
     ignore: (count: number) => `Ignore ${count}`,
-    ignoreHint: "Ignored movies no longer count toward health. Restore them from “Ignored”.",
+    ignoreHint: "Ignored items leave this list. Restore them from Ignored.",
     restore: (count: number) => `Stop ignoring ${count}`,
-    restoreHint: "Restoring these movies will include them in health checks again.",
-    fixStarted: (count: number) => `Previewing a refresh of ${count} movies`,
+    restoreHint: "Restored movies will reappear in any matching filters.",
     mixedRoots: "Selected movies span multiple directories. Please filter to a single directory and try again.",
     clear: "Clear filters",
   },
@@ -93,8 +97,25 @@ export const library = {
   loadMore: "Load more",
 
   // Entry card
-  parts: (count: number) => `${count} parts`,
-  partsMissing: (missing: number, total: number) => `${missing} of ${total} parts missing`,
+  multiVersion: "Multiple versions",
+  comparison: {
+    title: "Compare versions",
+    reading: "Reading video details one file at a time…",
+    unavailable: "Video details unavailable",
+    file: "File",
+    size: "Size",
+    codec: "Codec & bit depth",
+    frameRate: "Frame rate",
+    audio: "Audio",
+    subtitles: "Embedded subtitles",
+    none: "None",
+  },
+  fileGroup: {
+    parts: (count: number) => `${count} parts`,
+    versions: (count: number) => `${count} versions`,
+    files: (count: number) => `${count} files`,
+  },
+  filesUnavailable: (count: number) => ` · ${count} unavailable`,
   fileActions: "File actions",
   entryActions: "Movie actions",
   refreshFromSites: "Refresh from sites",
@@ -135,7 +156,12 @@ export const library = {
 
   // Relink / remove file dialog
   relinkFileTitle: "Relink File",
-  removeFileDescription: "This file record will be removed from the library; other disc parts will be kept.",
+  relinked: "File relinked",
+  relinkSkipped: "File relinked. These missing or redirected links were left unchanged.",
+  relinkHint:
+    "STRM files and symlinks that still point to the original video will be updated. The original video will be kept.",
+  removeFileDescription:
+    "This removes the file record and any STRM or symlink MDCz created that still points to it. The video and other files will be kept.",
   mediaFolderLabel: (name: string) => `Media root: ${name}`,
   newRelativePath: "New relative path",
   confirm: "Confirm",

@@ -126,7 +126,13 @@ test("submits directories without scanning and keeps explicit previews cancellab
   expect(scanCandidates).not.toHaveBeenCalled();
   await screen.getByRole("button", { name: "预览文件" }).click();
   await expect.poll(() => requests.length).toBe(1);
-  expect(scanCandidates).toHaveBeenLastCalledWith("/next", false, [], expect.any(String));
+  expect(scanCandidates).toHaveBeenLastCalledWith({
+    scanDir: "/next",
+    recursive: false,
+    excludeDirPaths: [],
+    scanId: expect.any(String),
+    libraryId: library.id,
+  });
   await expect.element(input).not.toBeInTheDocument();
   await screen.getByRole("button", { name: "01 配置目录" }).click();
   await expect.element(input).toBeVisible();
@@ -137,7 +143,9 @@ test("submits directories without scanning and keeps explicit previews cancellab
   expect(requests).toHaveLength(1);
   await screen.getByRole("button", { name: "预览文件" }).click();
   await expect.poll(() => requests.length).toBe(2);
-  expect(scanCandidates).toHaveBeenLastCalledWith("/changed", false, [], expect.any(String));
+  expect(scanCandidates).toHaveBeenLastCalledWith(
+    expect.objectContaining({ scanDir: "/changed", libraryId: library.id }),
+  );
   const candidate = (name: string): MediaCandidate => ({
     path: `/changed/${name}.mp4`,
     name: `${name}.mp4`,
@@ -147,7 +155,7 @@ test("submits directories without scanning and keeps explicit previews cancellab
     ref: { rootId: "changed", relativePath: `${name}.mp4` },
     inLibrary: false,
   });
-  const first = candidate("ONE-001");
+  const first = { ...candidate("ONE-001"), existingVersions: 2 };
   const second = candidate("TWO-002");
   const added = candidate("NEW-003");
   requests[1].resolve({
@@ -156,6 +164,7 @@ test("submits directories without scanning and keeps explicit previews cancellab
     warnings: { count: 30, paths: ["/restricted/private"] },
   });
   await expect.element(screen.getByText("已选 2 / 2 个文件")).toBeVisible();
+  await expect.element(screen.getByText("同番号已有 2 个版本")).toBeVisible();
   await expect.element(screen.getByText("/restricted/private")).not.toBeVisible();
   await screen.getByText("部分路径无法访问，已跳过 30 项").click();
   await expect.element(screen.getByText("/restricted/private")).toBeVisible();

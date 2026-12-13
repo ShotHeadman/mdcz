@@ -244,7 +244,9 @@ function PosterBadgeImageOverridesField() {
           <div className="space-y-4 text-sm">
             <div className="rounded-xl border border-border/50 bg-surface-low px-3 py-2">
               <div className="text-xs text-muted-foreground">{t.settings.badgeOverrides.directory}</div>
-              <div className="mt-1 break-all font-mono text-xs">{watermarkDirectoryPath || "userdata/watermark"}</div>
+              <div className="mt-1 wrap-anywhere font-mono text-xs">
+                {watermarkDirectoryPath || "userdata/watermark"}
+              </div>
             </div>
             <div className="overflow-hidden rounded-xl border border-border/50">
               <table className="w-full text-left text-xs">

@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { ActorSourceProvider } from "@mdcz/runtime/actorSource";
 import type { CrawlerProvider } from "@mdcz/runtime/crawler";
+import { removeLibraryFile } from "@mdcz/runtime/library";
 import { type ActorSyncFollowUp, notifyMediaServersOfPublish } from "@mdcz/runtime/mediaserver";
 import type { NetworkClient } from "@mdcz/runtime/network";
 import {
   type ActorImageService,
   type AggregationService,
   applyPosterTagBadgesIfNeeded,
+  type createVideoProbe,
   DownloadManager,
   type ImageHostCooldownStore,
   NfoGenerator,
@@ -58,7 +60,7 @@ export interface ScrapeServiceResources {
   taskGate: LibraryTaskGate;
   aggregationService?: Pick<AggregationService, "aggregate">;
   prepareScrapeItem?: PrepareScrapeItem;
-  mediaInfoWasmPath?: string;
+  probeVideo?: ReturnType<typeof createVideoProbe>;
 }
 
 export class ScrapeService {
@@ -77,7 +79,7 @@ export class ScrapeService {
   private readonly taskGate: LibraryTaskGate;
   private readonly aggregationService?: ScrapeServiceResources["aggregationService"];
   private readonly prepareScrapeItem?: PrepareScrapeItem;
-  private readonly mediaInfoWasmPath?: string;
+  private readonly probeVideo?: ReturnType<typeof createVideoProbe>;
   private posterWatermarkService: PosterWatermarkService | null = null;
   private runnerInstance: ScrapeRunner | null = null;
   private runnerInitPromise: Promise<ScrapeRunner> | null = null;
@@ -103,7 +105,7 @@ export class ScrapeService {
     this.taskGate = resources.taskGate;
     this.aggregationService = resources.aggregationService;
     this.prepareScrapeItem = resources.prepareScrapeItem;
-    this.mediaInfoWasmPath = resources.mediaInfoWasmPath;
+    this.probeVideo = resources.probeVideo;
     const nfoGenerator = new NfoGenerator();
     this.nfoAdapter = new ServerNfoAdapter(this.mediaRoots, this.config, nfoGenerator, this.persistence);
     this.posterCropAdapter = new ServerPosterCropAdapter(
@@ -166,7 +168,7 @@ export class ScrapeService {
         taskGate: this.taskGate,
         aggregationService: this.aggregationService,
         prepareScrapeItem: this.prepareScrapeItem,
-        mediaInfoWasmPath: this.mediaInfoWasmPath,
+        probeVideo: this.probeVideo,
         postProcessAssets: async ({
           assets,
           configuration,
@@ -348,7 +350,12 @@ export class ScrapeService {
       (candidate) => candidate.rootId === target.rootId && candidate.rootRelativePath === target.relativePath,
     );
     if (!file) throw new NotFoundError(`Library file not found: ${target.rootId}:${target.relativePath}`);
-    state.repositories.library.removeFile(file.id);
+    await removeLibraryFile({
+      fileId: file.id,
+      entry,
+      resolveRoot: (id) => this.mediaRoots.get(id),
+      remove: (fileId) => state.repositories.library.removeFile(fileId),
+    });
     this.taskEvents.invalidate("scrape-history");
     return { ok: true, ...target };
   }

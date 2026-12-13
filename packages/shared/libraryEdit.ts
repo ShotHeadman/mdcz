@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { normalizeActorName, toUniqueActorNames } from "./actorNames";
-import { createNameResolver, nameMappingKey } from "./nameMappings";
-import type { ActorProfile, CrawlerData } from "./types";
+import { renameActors } from "./actorProfile";
+import { createNameResolver } from "./nameMappings";
+import type { CrawlerData } from "./types";
 
 export const LIBRARY_EDIT_FIELDS = ["studio", "publisher", "director", "series", "genres", "actors"] as const;
 const scalarField = z.enum(["studio", "publisher", "director", "series"]);
@@ -85,21 +86,11 @@ const applyNameMap = (data: CrawlerData, edit: Extract<LibraryEdit, { operation:
     const current = data[edit.field];
     return current && rename(current) !== current ? { ...data, [edit.field]: edit.to } : null;
   }
-  const names = data[edit.field];
-  const next = toUniqueActorNames(names.map(rename));
-  if (next.length === names.length && next.every((name, index) => name === names[index])) return null;
-  if (edit.field === "genres" || !data.actor_profiles) return { ...data, [edit.field]: next };
-
-  // Profiles that now share a name become one; the spellings it replaced stay as aliases for photo lookups.
-  const profiles = new Map<string, ActorProfile>();
-  for (const profile of data.actor_profiles) {
-    const name = rename(profile.name);
-    const key = nameMappingKey(name);
-    const kept = profiles.get(key) ?? { ...profile, name };
-    const aliases = toUniqueActorNames([...(kept.aliases ?? []), ...(profile.aliases ?? []), profile.name]).filter(
-      (alias) => nameMappingKey(alias) !== key,
-    );
-    profiles.set(key, aliases.length ? { ...kept, aliases } : kept);
+  if (edit.field === "actors") {
+    if (!data.actors.some((name) => rename(name) !== name)) return null;
+    return { ...data, ...renameActors(data, (name) => rename(name).trim()) };
   }
-  return { ...data, actors: next, actor_profiles: [...profiles.values()] };
+  const genres = toUniqueActorNames(data.genres.map(rename));
+  if (genres.length === data.genres.length && genres.every((name, index) => name === data.genres[index])) return null;
+  return { ...data, genres };
 };

@@ -1,7 +1,7 @@
-import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorNames";
+import { toUniqueActorNames } from "@mdcz/shared/actorNames";
+import { renameActors } from "@mdcz/shared/actorProfile";
 import { BRAND_MAPPINGS, createNameResolver, NAME_MAPPING_FIELDS, type NameMappings } from "@mdcz/shared/nameMappings";
-import type { ActorProfile, CrawlerData } from "@mdcz/shared/types";
-import { mergeActorProfiles } from "./actorImage/utils";
+import type { CrawlerData } from "@mdcz/shared/types";
 
 const resolveBrand = createNameResolver(BRAND_MAPPINGS);
 
@@ -31,35 +31,4 @@ export const applyNameMappings = (
     else if (result[field]) result[field] = rename(result[field]);
   }
   return result;
-};
-
-const renameActors = (
-  data: CrawlerData,
-  rename: (name: string) => string,
-): Pick<CrawlerData, "actors" | "actor_profiles"> => {
-  const profilesByName = new Map<string, ActorProfile[]>();
-  const addProfile = (profile: ActorProfile) => {
-    const key = normalizeActorName(profile.name);
-    profilesByName.set(key, [...(profilesByName.get(key) ?? []), profile]);
-  };
-
-  for (const profile of data.actor_profiles ?? []) {
-    const name = rename(profile.name);
-    if (!name) continue;
-    addProfile({ ...profile, name, aliases: toUniqueActorNames([...(profile.aliases ?? []), profile.name]) });
-  }
-  for (const original of data.actors) {
-    const name = rename(original);
-    if (name && normalizeActorName(original) !== normalizeActorName(name))
-      addProfile({ name, aliases: [original.trim()] });
-  }
-
-  const actors = toUniqueActorNames(data.actors.map(rename));
-  const actor_profiles = Array.from(profilesByName.values())
-    .map((profiles) => mergeActorProfiles(profiles))
-    .filter((profile): profile is ActorProfile => Boolean(profile));
-  return {
-    actors: actors.length > 0 ? actors : data.actors,
-    actor_profiles: actor_profiles.length > 0 ? actor_profiles : data.actor_profiles,
-  };
 };

@@ -3,12 +3,14 @@ export * from "./desktopInputRoot";
 export * from "./desktopOutputRoot";
 export * from "./entryDto";
 export * from "./libraryScope";
+export { rebuildLibraryLink } from "./link";
 export * from "./mediaLibraryService";
 export * from "./mediaPathOwnership";
 export * from "./mediaRootService";
 export * from "./pendingService";
 export * from "./registeredMedia";
 export * from "./relink";
+export * from "./removal";
 
 export interface RuntimeRecentAcquisition {
   id?: string;

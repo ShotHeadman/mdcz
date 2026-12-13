@@ -28,6 +28,14 @@ export interface VideoMeta {
   bitrate?: number;
 }
 
+export interface VideoDetails extends VideoMeta {
+  codec?: string;
+  bitDepth?: number;
+  frameRate?: number;
+  audio: { codec?: string; language?: string; channels?: number }[];
+  subtitles: { codec?: string; language?: string }[];
+}
+
 export interface CrawlerData {
   title: string;
   /** Original crawler title retained when a configured title repair changes `title`. */
@@ -122,6 +130,7 @@ export interface PosterCut {
 }
 
 export interface ScrapeResult {
+  existingVersions?: number;
   size?: number;
   resultId?: string;
   artworkRevision?: string;
@@ -207,6 +216,7 @@ export interface MediaCandidate {
   ref: RootFileRef;
   /** Already in the library, or the source of a hardlinked or copied library file. */
   inLibrary: boolean;
+  existingVersions?: number;
 }
 
 // ── Maintenance Mode ──────────────────────────────────────────────

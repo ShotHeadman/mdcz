@@ -23,6 +23,7 @@ import type { LibraryBrowseControls } from "./LibraryBrowsePanel";
  */
 export interface LibraryBrowseSearch {
   libraryId?: string;
+  multiVersion?: true;
   health?: LibraryHealthIssue;
   /** The ignored movies, in place of one issue. */
   ignored?: true;
@@ -38,6 +39,7 @@ const text = (value: unknown): string | undefined => (typeof value === "string" 
 
 export const parseLibraryBrowseSearch = (search: Record<string, unknown>): LibraryBrowseSearch => ({
   libraryId: text(search.libraryId),
+  multiVersion: search.multiVersion === true ? true : undefined,
   health: search.ignored === true ? undefined : LIBRARY_HEALTH_ISSUES.find((issue) => issue === search.health),
   ignored: search.ignored === true ? true : undefined,
   actor: text(search.actor),
@@ -47,8 +49,17 @@ export const parseLibraryBrowseSearch = (search: Record<string, unknown>): Libra
   available: libraryEntrySchema.shape.available.options.find((value) => value === search.available),
 });
 
-export const toLibraryListScope = ({ libraryId, health, ignored, actor, studio, tag }: LibraryBrowseSearch) => ({
+export const toLibraryListScope = ({
   libraryId,
+  multiVersion,
+  health,
+  ignored,
+  actor,
+  studio,
+  tag,
+}: LibraryBrowseSearch) => ({
+  libraryId,
+  multiVersion,
   health,
   ignored,
   actor,
@@ -130,6 +141,7 @@ export const createLibraryBrowseControls = (input: {
   return {
     libraries: input.libraries,
     libraryId: search.libraryId,
+    multiVersion: search.multiVersion,
     summary: input.summary,
     health: search.health,
     ignored: search.ignored === true,
@@ -139,11 +151,13 @@ export const createLibraryBrowseControls = (input: {
     sortOrder: input.sortOrder,
     // Another library has other actors and issues, so its filters start over.
     onLibraryChange: (libraryId) => update({ libraryId }),
+    onMultiVersionChange: (active) => update({ ...search, multiVersion: active || undefined }),
     onHealthChange: (health) => update({ ...search, health, ignored: undefined }),
     onIgnoredChange: (ignored) => update({ ...search, health: undefined, ignored: ignored || undefined }),
     onFacetChange: (facet) =>
       update({
         libraryId: search.libraryId,
+        multiVersion: search.multiVersion,
         health: search.health,
         ignored: search.ignored,
         ...(facet ? { [facet.kind]: facet.name } : {}),

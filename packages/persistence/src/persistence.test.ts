@@ -183,7 +183,7 @@ describe("Persistence migrations", () => {
         { name: "scrape_runs" },
       ]);
       expect(database.sqlite.prepare("SELECT count(*) AS count FROM __drizzle_migrations").get()).toEqual({
-        count: 12,
+        count: 13,
       });
 
       expect(
@@ -253,7 +253,7 @@ describe("Persistence migrations", () => {
       runMigrations(database);
 
       expect(database.sqlite.prepare("SELECT count(*) AS count FROM __drizzle_migrations").get()).toEqual({
-        count: 12,
+        count: 13,
       });
       expect(database.sqlite.prepare("SELECT id, root_id, status FROM scan_tasks").all()).toEqual([
         { id: "scan-1", root_id: "root-1", status: "completed" },
@@ -314,7 +314,7 @@ describe("Persistence migrations", () => {
       runMigrations(database);
 
       expect(database.sqlite.prepare("SELECT count(*) AS count FROM __drizzle_migrations").get()).toEqual({
-        count: 10,
+        count: 11,
       });
       const fresh = createTestPersistenceDatabase();
       try {
@@ -690,7 +690,7 @@ describe("LibraryRepository", () => {
         crawlerDataJson: crawlerDataJson({ plot: "A plot", studio: "S1", genres: ["drama"] }),
         assets: ["poster", "fanart", "nfo"].map((kind) => asset("root-1", kind, `abc/${kind}`)),
       },
-      files: [{ rootId: "root-1", rootRelativePath: "abc/ABC-123.mp4" }],
+      files: ["ABC-123.mp4", "ABC-123-4K.mp4"].map((name) => ({ rootId: "root-1", rootRelativePath: `abc/${name}` })),
     });
     await repository.upsertEntry({
       movie: {
@@ -709,7 +709,11 @@ describe("LibraryRepository", () => {
         crawlerDataJson: crawlerDataJson({ plot_zh: "译文", studio: "S2", genres: [] }),
         assets: [asset("root-1", "nfo", "def/movie.nfo")],
       },
-      files: [{ rootId: "root-1", rootRelativePath: "def/DEF-456.mp4" }],
+      files: [1, 2].map((partNumber) => ({
+        rootId: "root-1",
+        rootRelativePath: `def/DEF-456-CD${partNumber}.mp4`,
+        partNumber,
+      })),
     });
     // Movies without a number never duplicate each other.
     await repository.upsertEntry({
@@ -719,7 +723,10 @@ describe("LibraryRepository", () => {
         crawlerDataJson: crawlerDataJson({ plot: "A plot" }),
         assets: ["poster", "fanart", "nfo"].map((kind) => asset("root-1", kind, `none/${kind}`)),
       },
-      files: [{ rootId: "root-1", rootRelativePath: "none/clip.mp4" }],
+      files: [
+        { rootId: "root-1", rootRelativePath: "none/clip.mp4" },
+        { rootId: "root-1", rootRelativePath: "none/clip-CD1.mp4", partNumber: 1 },
+      ],
     });
     // Copied as-is without metadata, so nothing counts as missing from it.
     await repository.upsertEntry({
@@ -730,6 +737,9 @@ describe("LibraryRepository", () => {
     const summary = repository.summary({});
     expect(summary).toEqual({
       total: 5,
+      multiVersion: 1,
+      resourceTotal: 4,
+      missing: { missingPoster: 2, missingBackdrop: 2, missingSynopsis: 1, noNfo: 1 },
       issues: { missingPoster: 2, missingBackdrop: 2, missingSynopsis: 1, noNfo: 1, duplicate: 2 },
       ignored: 0,
       facets: {
@@ -757,12 +767,16 @@ describe("LibraryRepository", () => {
     const ids = async (filter: object) =>
       (await repository.listEntriesPage({ limit: 10, ...filter })).entries.map((entry) => entry.id).sort();
     await expect(ids({ health: "noNfo" })).resolves.toEqual(["bare"]);
-    expect(repository.summary({ includeBackdrop: false })).toEqual({
-      ...repository.summary({}),
-      issues: { ...repository.summary({}).issues, missingBackdrop: 0 },
+    await expect(ids({ multiVersion: true })).resolves.toEqual(["healthy"]);
+    await expect(ids({ multiVersion: true, health: "noNfo" })).resolves.toEqual([]);
+    expect(repository.summary({ pathPrefixes: [resolve("/root-2")] }).multiVersion).toBe(0);
+    expect(repository.summary({ disabledResources: ["missingBackdrop"] })).toEqual({
+      ...summary,
+      missing: { missingPoster: 2, missingSynopsis: 1, noNfo: 1 },
+      issues: { ...summary.issues, missingBackdrop: 0 },
     });
-    await expect(ids({ health: "missingBackdrop", includeBackdrop: false })).resolves.toEqual([]);
-    await expect(ids({ health: "missingBackdrop", includeBackdrop: true })).resolves.toEqual(["bare", "translated"]);
+    await expect(ids({ health: "missingBackdrop", disabledResources: ["missingBackdrop"] })).resolves.toEqual([]);
+    await expect(ids({ health: "missingBackdrop" })).resolves.toEqual(["bare", "translated"]);
     // The other copy lives in a different library, so neither side counts it.
     await expect(ids({ health: "duplicate", pathPrefixes: [resolve("/root-1")] })).resolves.toEqual([]);
     await expect(ids({ health: "duplicate" })).resolves.toEqual(["bare", "healthy"]);
@@ -887,16 +901,17 @@ describe("LibraryRepository", () => {
       ],
     });
 
-    await repository.relinkFile({
+    repository.relinkFile({
       fileId: entry.files[0].id,
       rootId: "root-1",
       rootRelativePath: "new/ABC-123-流出.mp4",
+      resolution: "1080p",
       size: 11,
     });
 
     await expect(repository.getEntryById("entry-1")).resolves.toMatchObject({
       size: 11,
-      files: [expect.objectContaining({ rootRelativePath: "new/ABC-123-流出.mp4" })],
+      files: [expect.objectContaining({ rootRelativePath: "new/ABC-123-流出.mp4", resolution: "1080p" })],
     });
     await expect(repository.getEntry("root-1", "old/ABC-123.mp4")).rejects.toThrow("Library entry not found");
     database.sqlite.prepare("UPDATE media_roots SET real_path = ? WHERE id = ?").run("/mnt/disk/root-1", "root-1");

@@ -49,8 +49,6 @@ export const tools: Messages["tools"] = {
     name: "主名称",
     aliases: "别名",
     aliasesPlaceholder: "输入别名，按回车或逗号添加",
-    addAlias: "添加",
-    removeAlias: (alias: string) => `移除 ${alias}`,
     keepAsWritten: "保持原样",
     edit: "编辑",
     done: "完成",

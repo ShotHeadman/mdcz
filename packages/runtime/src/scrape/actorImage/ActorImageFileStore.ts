@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { atomicCopyFile } from "@mdcz/media-store";
+import { toUniqueActorNames } from "@mdcz/shared/actorNames";
 import type { Configuration } from "@mdcz/shared/config";
 import { isUnrecoverableNetworkError, type RuntimeNetworkClient } from "../../network";
 import { CachedAsyncResolver, toErrorMessage } from "../../shared";
@@ -11,7 +12,6 @@ import { detectImageFormat, getImageFileExtensionForFormat, validateImage } from
 import { sanitizePathSegment } from "../utils/path";
 import { type ActorImageIndexEntry, ActorImageIndexStore } from "./ActorImageIndexStore";
 import { resolveActorPhotoFolderPath, usesLocalActorImageSource } from "./actorPhotoPath";
-import { toUniqueActorNames } from "./utils";
 
 const INDEX_FILE_NAME = "index.json";
 const PHOTO_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"] as const;

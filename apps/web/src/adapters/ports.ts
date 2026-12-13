@@ -332,12 +332,9 @@ export const createWebSetupPort = (): WorkbenchSetupPort => ({
   cancelCandidates: async (scanId) => {
     await api.scans.cancelCandidates({ scanId });
   },
-  scanCandidates: async (scanDir, recursive, excludeDirPaths, scanId) => {
+  scanCandidates: async (input) => {
     const result = await api.scans.candidates({
-      scanId,
-      scanDir,
-      recursive,
-      excludeDirPaths: excludeDirPaths ? [...excludeDirPaths] : undefined,
+      ...input,
       supportedExtensions: [...SUPPORTED_MEDIA_EXTENSIONS],
     });
     return {

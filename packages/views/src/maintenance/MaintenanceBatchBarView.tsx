@@ -203,7 +203,7 @@ export function MaintenanceBatchBarView({
               {recentResults
                 .filter((item) => item.error)
                 .map((item) => (
-                  <div key={`${item.batchId ?? "batch"}:${item.fileId}`} className="break-all text-destructive">
+                  <div key={`${item.batchId ?? "batch"}:${item.fileId}`} className="wrap-anywhere text-destructive">
                     {item.fileId}: {item.error}
                   </div>
                 ))}
@@ -239,7 +239,7 @@ export function MaintenanceBatchBarView({
                     <div className="flex min-w-0 items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="font-medium">{group.title}</div>
-                        <div className="break-all text-xs text-muted-foreground">{group.subtitle}</div>
+                        <div className="wrap-anywhere text-xs text-muted-foreground">{group.subtitle}</div>
                       </div>
                       <div
                         className={
@@ -253,7 +253,7 @@ export function MaintenanceBatchBarView({
                     </div>
 
                     {!group.ready ? (
-                      <div className="mt-2 break-all text-xs text-destructive">
+                      <div className="mt-2 wrap-anywhere text-xs text-destructive">
                         {group.blockedError ?? t.maintenance.blockedDefaultReason}
                       </div>
                     ) : (
@@ -277,7 +277,7 @@ export function MaintenanceBatchBarView({
                                     <div className="mb-1 text-[11px] font-medium text-muted-foreground">
                                       {t.maintenance.currentPath}
                                     </div>
-                                    <div className="break-all font-mono text-[11px] leading-relaxed">
+                                    <div className="wrap-anywhere font-mono text-[11px] leading-relaxed">
                                       {pathDiff.currentVideoPath}
                                     </div>
                                   </div>
@@ -285,7 +285,7 @@ export function MaintenanceBatchBarView({
                                     <div className="mb-1 text-[11px] font-medium text-muted-foreground">
                                       {t.maintenance.targetPath}
                                     </div>
-                                    <div className="break-all font-mono text-[11px] leading-relaxed">
+                                    <div className="wrap-anywhere font-mono text-[11px] leading-relaxed">
                                       {pathDiff.targetVideoPath}
                                     </div>
                                   </div>

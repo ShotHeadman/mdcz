@@ -340,11 +340,12 @@ describe("buildServer scrape integration", () => {
   it.each([
     "move",
     "strm",
-  ] as const)("labels resolution versions of one movie, attaches later versions and keeps other movies out of its folder (%s)", async (placement) => {
+  ] as const)("keeps what version names add, suffixes the rest by resolution, attaches later versions and keeps other movies out of its folder (%s)", async (placement) => {
     const root = await createTempRoot("scrape-versions-root");
     for (const [name, content] of [
       ["ABC-123.mp4", "height=800"],
       ["ABC-123-4K.mp4", "height=2160"],
+      ["ABC-123-LTX.mp4", "height=800"],
       ["DEF-456.mp4", "copy"],
       ["DEF-456-2.mp4", "copy"],
       ["XYZ-999.mp4", "other"],
@@ -390,19 +391,26 @@ describe("buildServer scrape integration", () => {
     const ext = placement === "move" ? ".mp4" : ".strm";
     // The version each published name plays, and where a rescrape finds it.
     const published = [
-      { name: "ABC-123", source: "ABC-123-4K.mp4", content: "height=2160" },
-      { name: "ABC-123 - 800p", source: "ABC-123.mp4", content: "height=800" },
-      { name: "ABC-123 - 1080p", source: "ABC-123-1080P.mp4", content: "hd" },
+      { name: "ABC-123", source: "ABC-123.mp4", content: "height=800" },
+      { name: "ABC-123-4K", source: "ABC-123-4K.mp4", content: "height=2160" },
+      { name: "ABC-123 - 1080p", source: "extra/ABC-123.mp4", content: "height=1080" },
+      { name: "ABC-123-LTX", source: "ABC-123-LTX.mp4", content: "height=800" },
     ].map((version) => ({
       ...version,
       ref: placement === "move" ? relative(root, join(output, `${version.name}.mp4`)) : version.source,
     }));
     const { repositories } = await services.persistence.getState();
 
-    const first = await scrape(["ABC-123.mp4", "ABC-123-4K.mp4", "DEF-456.mp4", "DEF-456-2.mp4"], "failed");
-    await writeFile(join(root, "ABC-123-1080P.mp4"), "hd");
-    await scrape(["ABC-123-1080P.mp4"]);
-    await scrape([published[0].ref]);
+    const first = await scrape(
+      ["ABC-123.mp4", "ABC-123-4K.mp4", "ABC-123-LTX.mp4", "DEF-456.mp4", "DEF-456-2.mp4"],
+      "failed",
+    );
+    await mkdir(join(root, "extra"));
+    await writeFile(join(root, "extra/ABC-123.mp4"), "height=1080");
+    const preview = await services.scans.candidates({ scanDir: join(root, "extra"), recursive: false, libraryId });
+    expect(preview.candidates[0].existingVersions).toBe(3);
+    expect((await scrape(["extra/ABC-123.mp4"])).items[0].existingVersions).toBe(3);
+    expect((await scrape([published[0].ref])).items[0].existingVersions).toBeUndefined();
     await scrape([published[1].ref]);
     const other = await scrape(["XYZ-999.mp4"], "failed");
 
@@ -500,6 +508,61 @@ describe("buildServer scrape integration", () => {
         crawlerData: { number: "ABC-123" },
       });
     }
+    // Removing a version whose source is gone takes down the link MDCz made for it, never a video or a link
+    // someone pointed elsewhere.
+    const [, , hd, ltx] = published;
+    const checkFiles = async () => {
+      await services.library.checkFiles(libraryId);
+      await vi.waitFor(async () => expect((await services.library.fileCheck(libraryId))?.status).toBe("completed"));
+      return (await services.library.fileCheck(libraryId))?.problems ?? [];
+    };
+    expect(await checkFiles()).toEqual([]);
+    if (placement === "strm") {
+      const missing = join(output, `${hd.name}.strm`);
+      await rm(missing);
+      const [problem] = await checkFiles();
+      if (!problem.repairableLinkId) throw new Error("Expected a repairable STRM");
+      const repair = { libraryId, fileId: problem.fileId, linkId: problem.repairableLinkId };
+      await services.library.rebuildLink(repair);
+      expect((await services.library.fileCheck(libraryId))?.problems).toEqual([]);
+      expect(await readFile(missing, "utf8")).toBe(`${join(root, hd.source)}\n`);
+      await rm(join(root, ltx.source));
+      await writeFile(join(output, `${hd.name}.strm`), "https://example.com/hd.mp4\n");
+      await expect(services.library.rebuildLink(repair)).rejects.toMatchObject({ code: "EEXIST" });
+      expect(
+        (await services.library.compare(movie.id)).map((detail) => detail.video?.height ?? 0).sort((a, b) => a - b),
+      ).toEqual([0, 800, 1080, 2160]);
+      expect((await checkFiles()).map(({ reason }) => reason).sort()).toEqual(["customTarget", "missingFile"]);
+      const relativePath = "replacement.mp4";
+      await writeFile(join(root, relativePath), "height=2160");
+      const fileId = movie.files.find((file) => file.rootRelativePath === ltx.ref)?.id;
+      if (!fileId) throw new Error("Missing LTX version");
+      const { entry } = await services.library.relink({ fileId, rootId, relativePath });
+      expect(entry.fileRefs.find((file) => file.id === fileId)).toMatchObject({
+        relativePath,
+        resolution: "2160p",
+        available: true,
+      });
+      expect(await readFile(join(output, `${ltx.name}.strm`), "utf8")).toBe(`${join(root, relativePath)}\n`);
+      expect(await readFile(join(output, `${hd.name}.strm`), "utf8")).toBe("https://example.com/hd.mp4\n");
+    }
+    for (const version of [hd, ltx]) {
+      const removal = await fastify.inject({
+        method: "POST",
+        url: "/trpc/library.removeFile",
+        headers: { authorization: `Bearer ${token}` },
+        payload: { fileId: movie.files.find((file) => file.rootRelativePath === version.ref)?.id },
+      });
+      expect(removal.statusCode).toBe(200);
+    }
+    expect((await readdir(output)).sort()).toEqual(
+      [
+        ...published.filter((version) => placement === "move" || version !== ltx).map((version) => version.name + ext),
+        "ABC-123.nfo",
+        "movie.nfo",
+      ].sort(),
+    );
+    expect((await repositories.library.getEntryById(movie.id)).files).toHaveLength(2);
   });
 
   it("indexes scraped output and resolves its details and poster editing after restart", async () => {
@@ -871,7 +934,7 @@ describe("buildServer scrape integration", () => {
   it.each([
     "metadataOnly",
     "strm",
-  ] as const)("serves metadata beside an untouched source and retains registered outputs (%s)", async (placement) => {
+  ] as const)("serves metadata beside an untouched source and keeps its outputs but the link when removed (%s)", async (placement) => {
     const mediaRoot = await createTempRoot("separate-metadata-media");
     const metadataRoot = await createTempRoot("separate-metadata-local");
     const nextMetadataRoot = await createTempRoot("separate-metadata-local-next");
@@ -1057,7 +1120,9 @@ describe("buildServer scrape integration", () => {
     const localFiles = [
       { rootId: confirmed.files[0].rootId, relativePath: confirmed.files[0].rootRelativePath },
       ...confirmed.assets.flatMap((asset) =>
-        asset.rootId && asset.relativePath ? [{ rootId: asset.rootId, relativePath: asset.relativePath }] : [],
+        asset.rootId && asset.relativePath && asset.kind !== "link"
+          ? [{ rootId: asset.rootId, relativePath: asset.relativePath }]
+          : [],
       ),
     ];
     const retained = await Promise.all(
@@ -1075,6 +1140,7 @@ describe("buildServer scrape integration", () => {
     expect(removal.statusCode).toBe(200);
     await expect(state.repositories.library.getEntryById(entry.id)).rejects.toThrow("not found");
     for (const file of retained) expect(await readFile(file.path)).toEqual(file.bytes);
+    await expect(stat(join(metadataRoot, directory, "ABC-123_output.strm"))).rejects.toMatchObject({ code: "ENOENT" });
     expect(await readFile(join(mediaRoot, "poster.jpg"), "utf8")).toBe("source poster");
     expect(await readFile(join(mediaRoot, "ABC-123.mp4"), "utf8")).toBe("video");
     expect(await readFile(join(mediaRoot, "ABC-123.en.forced.srt"), "utf8")).toBe("subtitle");

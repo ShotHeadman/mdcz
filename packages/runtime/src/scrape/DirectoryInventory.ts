@@ -15,6 +15,8 @@ const movieIdentity = (fileInfo: FileInfo): string => {
   return number ? `number:${number}` : `path:${filesystemPathKey(fileInfo.filePath)}`;
 };
 
+type MoviesByDirectory = Map<string, Promise<ReadonlyMap<string, readonly string[]>>>;
+
 export class DirectoryInventory {
   readonly registeredNfos = new Map<string, readonly string[]>();
   private readonly directoryPaths = new Map<string, Promise<string>>();
@@ -22,7 +24,7 @@ export class DirectoryInventory {
   private readonly fileObservations = new Map<string, Promise<{ entryPath: string; stats: Stats }>>();
   private readonly nfos = new Map<string, Promise<ParsedNfoSnapshot | undefined>>();
   private readonly nfoContents = new Map<string, Promise<string | undefined>>();
-  private readonly movies = new Map<string, Promise<ReadonlyMap<string, readonly string[]>>>();
+  private readonly moviesByRules = new WeakMap<FilenameRules, MoviesByDirectory>();
 
   observeDirectory(path: string, canonicalPath: string, entries: readonly Dirent[]): void {
     this.directoryPaths.set(filesystemPathKey(path), Promise.resolve(canonicalPath));
@@ -204,14 +206,15 @@ export class DirectoryInventory {
     return entries.filter((entry) => entry !== undefined);
   }
 
-  /**
-   * The names of the videos of each movie in `directory`. Each folder is parsed once, because a folder of a thousand
-   * movies is checked once per movie. An inventory serves one run with one configuration, so `rules` cannot change
-   * under the cache.
-   */
+  // A batch may scan with default rules and name new assets with the configured rules.
   private movieFileNames(directory: string, rules: FilenameRules): Promise<ReadonlyMap<string, readonly string[]>> {
     const key = filesystemPathKey(directory);
-    let pending = this.movies.get(key);
+    let directories = this.moviesByRules.get(rules);
+    if (!directories) {
+      directories = new Map();
+      this.moviesByRules.set(rules, directories);
+    }
+    let pending = directories.get(key);
     if (!pending) {
       pending = this.mediaEntries(directory).then((entries) => {
         const movies = new Map<string, string[]>();
@@ -222,7 +225,7 @@ export class DirectoryInventory {
         }
         return movies;
       });
-      this.movies.set(key, pending);
+      directories.set(key, pending);
     }
     return pending;
   }

@@ -133,17 +133,16 @@ function MediaRow({
   selected,
   disabled,
   formatBytes,
-  inLibraryLabel,
   onToggle,
 }: {
   candidate: MediaCandidate;
   selected: boolean;
   disabled: boolean;
   formatBytes: FormatBytes;
-  inLibraryLabel: string;
   onToggle: () => void;
 }) {
   const checkboxId = useId();
+  const t = useT();
 
   return (
     <label
@@ -159,10 +158,16 @@ function MediaRow({
         onCheckedChange={onToggle}
       />
       <div className="min-w-0 space-y-0.5">
-        <div className="truncate text-sm font-bold leading-5 tracking-tight text-foreground">
-          {candidate.name}
+        <div className="flex flex-wrap items-center gap-x-2 text-sm font-bold leading-5 tracking-tight text-foreground">
+          <span className="truncate" title={candidate.name}>
+            {candidate.name}
+          </span>
           {candidate.inLibrary ? (
-            <span className="ml-2 text-[10px] font-normal text-muted-foreground">{inLibraryLabel}</span>
+            <span className="text-[10px] font-normal text-muted-foreground">{t.workbench.alreadyInLibrary}</span>
+          ) : candidate.existingVersions ? (
+            <span className="rounded-full bg-sky-500/10 px-2 text-[11px] font-medium text-sky-700 dark:text-sky-300">
+              {t.workbench.existingVersions(candidate.existingVersions)}
+            </span>
           ) : null}
         </div>
         {candidate.ref.relativePath.includes("/") ? (
@@ -324,7 +329,7 @@ export function CandidateList({
           <summary className="cursor-pointer font-medium">
             {t.workbench.inaccessiblePathsWarning(warnings.count)}
           </summary>
-          <ul className="mt-2 max-h-24 space-y-1 overflow-y-auto break-all font-mono text-xs text-muted-foreground">
+          <ul className="mt-2 max-h-24 space-y-1 overflow-y-auto wrap-anywhere font-mono text-xs text-muted-foreground">
             {warnings.paths.map((path) => (
               <li key={path}>{path}</li>
             ))}
@@ -452,7 +457,7 @@ export function CandidateList({
               <div className="text-sm font-medium">
                 {recursive ? t.workbench.noVideosFoundRecursive : t.workbench.noVideosFoundCurrent}
               </div>
-              <div className="max-w-xl break-all font-mono text-xs">{scanDir}</div>
+              <div className="max-w-xl wrap-anywhere font-mono text-xs">{scanDir}</div>
               {supportedExtensions.length > 0 ? (
                 <div className="text-xs">{t.workbench.supportedTypes(supportedExtensions.join(", "))}</div>
               ) : null}
@@ -466,7 +471,6 @@ export function CandidateList({
               selected={selectedPathSet.has(candidate.path)}
               disabled={disabled || scanning}
               formatBytes={formatBytes}
-              inLibraryLabel={t.workbench.alreadyInLibrary}
               onToggle={() => onToggle(candidate.path)}
             />
           ))}

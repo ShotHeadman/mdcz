@@ -1,6 +1,6 @@
 import { open } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import type { VideoMeta } from "@mdcz/shared/types";
+import type { VideoDetails } from "@mdcz/shared/types";
 import { isTrackType, type MediaInfo, type MediaInfoResult, mediaInfoFactory } from "mediainfo.js";
 import { isStrmFile } from "./strm";
 
@@ -11,7 +11,7 @@ const toPositiveNumber = (value: unknown): number | undefined => {
   return typeof parsed === "number" && Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 };
 
-const toVideoMetadata = (result: MediaInfoResult): VideoMeta | undefined => {
+const toVideoMetadata = (result: MediaInfoResult): VideoDetails | undefined => {
   const tracks = result.media?.track ?? [];
   const generalTrack = tracks.find((track) => isTrackType(track, "General"));
   const videoTrack = tracks.find((track) => isTrackType(track, "Video"));
@@ -20,7 +20,7 @@ const toVideoMetadata = (result: MediaInfoResult): VideoMeta | undefined => {
   const width = toPositiveNumber(videoTrack?.Width);
   const height = toPositiveNumber(videoTrack?.Height);
   const bitrate = toPositiveNumber(videoTrack?.BitRate) ?? toPositiveNumber(generalTrack?.OverallBitRate);
-  if (durationSeconds === undefined && width === undefined && height === undefined && bitrate === undefined) {
+  if (!videoTrack && durationSeconds === undefined && bitrate === undefined) {
     return undefined;
   }
 
@@ -29,6 +29,22 @@ const toVideoMetadata = (result: MediaInfoResult): VideoMeta | undefined => {
     width: width === undefined ? undefined : Math.round(width),
     height: height === undefined ? undefined : Math.round(height),
     bitrate,
+    codec: videoTrack?.Format,
+    bitDepth: toPositiveNumber(videoTrack?.BitDepth),
+    frameRate: toPositiveNumber(videoTrack?.FrameRate),
+    audio: tracks
+      .filter((track) => isTrackType(track, "Audio"))
+      .map((track) => ({
+        codec: track.Format,
+        language: track.Language,
+        channels: toPositiveNumber(track.Channels),
+      })),
+    subtitles: tracks
+      .filter((track) => isTrackType(track, "Text"))
+      .map((track) => ({
+        codec: track.Format,
+        language: track.Language,
+      })),
   };
 };
 
@@ -38,7 +54,7 @@ export const createVideoProbe = (wasmPath?: string) => {
   // The WASM instance reads one file at a time; concurrent analyzeData calls corrupt each other's reads.
   let queue: Promise<unknown> = Promise.resolve();
 
-  const analyze = async (filePath: string): Promise<VideoMeta | undefined> => {
+  const analyze = async (filePath: string): Promise<VideoDetails | undefined> => {
     if (!mediaInfo) {
       const pending = mediaInfoFactory({
         format: "object",
@@ -69,7 +85,7 @@ export const createVideoProbe = (wasmPath?: string) => {
     }
   };
 
-  return (filePath: string): Promise<VideoMeta | undefined> => {
+  return (filePath: string): Promise<VideoDetails | undefined> => {
     if (isStrmFile(filePath)) return Promise.resolve(undefined);
     const run = queue.then(() => analyze(filePath));
     queue = run.catch(() => undefined);

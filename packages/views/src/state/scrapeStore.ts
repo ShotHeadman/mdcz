@@ -89,6 +89,7 @@ const liveItemToScrapeResult = (item: ScrapeLiveItemDto, runId: string): ScrapeR
   ...(item.resultId ? { resultId: item.resultId } : {}),
   artworkRevision: runId,
   fileId: item.id,
+  existingVersions: item.existingVersions,
   rootId: item.rootId,
   relativePath: item.relativePath,
   fileName: item.fileName,

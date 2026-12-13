@@ -2,7 +2,7 @@ import { toErrorMessage } from "@mdcz/shared/error";
 import type { LibrarySortField, LibrarySortOrder } from "@mdcz/shared/libraryPagination";
 import type { LibraryHealthIssue, LibrarySummaryResponse } from "@mdcz/shared/serverDtos";
 import { Button, cn } from "@mdcz/ui";
-import { ChevronDown, EyeOff, LoaderCircle, Pencil, RotateCcw, Wrench, X } from "lucide-react";
+import { ChevronDown, EyeOff, Layers, LoaderCircle, Pencil, RotateCcw, Wrench, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DisabledReason } from "../common";
@@ -20,6 +20,8 @@ export interface LibraryBrowseControls {
   libraryId?: string;
   summary?: LibrarySummaryResponse;
   health?: LibraryHealthIssue;
+  multiVersion?: boolean;
+  onMultiVersionChange: (active: boolean) => void;
   /** Lists the ignored movies in place of one issue. */
   ignored: boolean;
   facet?: LibraryFacetSelection;
@@ -58,16 +60,15 @@ export function LibraryBrowsePanel({
   const t = useT();
   const [facetsOpen, setFacetsOpen] = useState(false);
   const [running, setRunning] = useState<"fix" | "ignore" | "restore" | "edit">();
-  const { summary, health, ignored, facet } = browse;
-  const shownIssues = summary
-    ? (Object.keys(t.library.health.issues) as LibraryHealthIssue[]).filter(
-        (issue) => (summary.issues[issue] ?? 0) > 0 || health === issue,
-      )
-    : [];
+  const { summary, health, ignored, facet, multiVersion = false } = browse;
+  const showVersions = multiVersion || (summary?.multiVersion ?? 0) > 0;
+  const duplicate = summary?.issues.duplicate ?? 0;
+  const showDuplicate = duplicate > 0 || health === "duplicate";
   const ignoredCount = summary?.ignored ?? 0;
   const showIgnored = ignoredCount > 0 || ignored;
   const fixable = health !== undefined && HEALTH_FIX_PRESETS[health] !== undefined;
-  const filtered = health !== undefined || ignored || facet !== undefined;
+  const filtered = health !== undefined || ignored || facet !== undefined || multiVersion;
+  const hasChips = showVersions || showDuplicate || showIgnored || facet || health !== undefined;
   const run = async (action: NonNullable<typeof running>, task: () => Promise<void>) => {
     setRunning(action);
     try {
@@ -82,32 +83,56 @@ export function LibraryBrowsePanel({
     running === action ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Icon className="h-4 w-4" />;
 
   return (
-    <section className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          {shownIssues.length > 0 || showIgnored ? (
-            <span className="text-xs font-bold tracking-wide text-muted-foreground uppercase">
-              {t.library.health.title}
-            </span>
-          ) : null}
-          {shownIssues.map((issue) => {
-            const count = summary?.issues[issue] ?? 0;
-            const active = health === issue;
-            return (
-              <Button
-                aria-pressed={active}
-                className={cn("h-7 rounded-full px-3 text-xs font-semibold", active && "border-primary text-primary")}
-                key={issue}
-                onClick={() => browse.onHealthChange(active ? undefined : issue)}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {t.library.health.issues[issue]}
-                <span className="font-numeric">{count}</span>
-              </Button>
-            );
-          })}
+          {health && health !== "duplicate" && (
+            <Button
+              className="h-7 rounded-full border-primary px-3 text-xs font-semibold text-primary"
+              size="sm"
+              type="button"
+              variant="outline"
+              onClick={() => browse.onHealthChange(undefined)}
+            >
+              {t.library.health.issues[health]} <X className="size-3" />
+            </Button>
+          )}
+          {(showVersions || showDuplicate) && (
+            <span className="text-xs font-semibold text-muted-foreground">{t.library.health.organize}</span>
+          )}
+          {showVersions && (
+            <Button
+              aria-pressed={multiVersion}
+              className={cn(
+                "h-7 rounded-full px-3 text-xs font-semibold",
+                multiVersion && "border-primary text-primary",
+              )}
+              onClick={() => browse.onMultiVersionChange(!multiVersion)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              <Layers className="size-3.5" />
+              {t.library.multiVersion}
+              <span className="font-numeric">{summary?.multiVersion ?? 0}</span>
+            </Button>
+          )}
+          {showDuplicate && (
+            <Button
+              aria-pressed={health === "duplicate"}
+              className={cn(
+                "h-7 rounded-full px-3 text-xs font-semibold",
+                health === "duplicate" && "border-primary text-primary",
+              )}
+              onClick={() => browse.onHealthChange(health === "duplicate" ? undefined : "duplicate")}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {t.library.health.issues.duplicate}
+              <span className="font-numeric">{duplicate}</span>
+            </Button>
+          )}
           {showIgnored ? (
             <Button
               aria-pressed={ignored}
@@ -144,7 +169,7 @@ export function LibraryBrowsePanel({
               {t.library.health.clear}
             </Button>
           ) : null}
-          {shownIssues.length === 0 && !showIgnored && !facet && summaryText ? (
+          {!hasChips && summaryText ? (
             <span className="font-numeric text-xs text-muted-foreground">{summaryText}</span>
           ) : null}
         </div>
@@ -161,7 +186,7 @@ export function LibraryBrowsePanel({
               {t.library.edit.all(matchCount)}
             </Button>
           )}
-          {(shownIssues.length > 0 || showIgnored || facet) && summaryText ? (
+          {hasChips && summaryText ? (
             <span className="hidden font-numeric text-xs text-muted-foreground sm:inline">{summaryText}</span>
           ) : null}
           <Button
@@ -265,6 +290,6 @@ export function LibraryBrowsePanel({
           )}
         </div>
       ) : null}
-    </section>
+    </div>
   );
 }

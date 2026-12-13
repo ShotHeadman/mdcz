@@ -256,17 +256,27 @@ describe("scrape execution policy", () => {
     expect(policy.restGate).not.toBeNull();
   });
 
-  it("applies and clears the JavDB delay for official aliases and the configured mirror", () => {
+  it("updates media server limits and JavDB delays with the active configuration", () => {
     const calls: string[] = [];
     const client = {
       setDomainInterval: (domain: string, intervalMs: number, intervalCap?: number, concurrency?: number) => {
         calls.push(`interval:${domain}:${intervalMs}:${intervalCap}:${concurrency}`);
       },
-      setDomainLimit: () => undefined,
+      setDomainLimit: (host: string, rate: number, concurrency?: number) =>
+        calls.push(`limit:${host}:${rate}:${concurrency}`),
       clearDomainLimit: (domain: string) => {
         calls.push(`clear:${domain}`);
       },
     };
+    const configured = applyScrapeNetworkPolicy(client, {
+      ...defaultConfiguration,
+      emby: { ...defaultConfiguration.emby, url: "https://media.test:8096/emby" },
+      jellyfin: { ...defaultConfiguration.jellyfin, url: "https://media.test:8920" },
+    });
+    expect(calls).toEqual(expect.arrayContaining(["limit:media.test:8096:5:3", "limit:media.test:8920:5:3"]));
+    calls.length = 0;
+    applyScrapeNetworkPolicy(client, defaultConfiguration, configured);
+    expect(calls).toEqual(expect.arrayContaining(["clear:media.test:8096", "clear:media.test:8920"]));
     for (const [javdbUrl, hosts] of [
       ["", ["javdb.com", "www.javdb.com"]],
       ["https://www.javdb.com/", ["javdb.com", "www.javdb.com"]],
@@ -279,7 +289,10 @@ describe("scrape execution policy", () => {
           network: { ...defaultConfiguration.network, javdbUrl },
           scrape: { ...defaultConfiguration.scrape, javdbDelaySeconds },
         });
-        expect(calls).toEqual(hosts.map((host) => (javdbDelaySeconds ? `interval:${host}:2000:1:1` : `clear:${host}`)));
+        expect(calls).toEqual([
+          "limit:127.0.0.1:8096:5:3",
+          ...hosts.map((host) => (javdbDelaySeconds ? `interval:${host}:2000:1:1` : `clear:${host}`)),
+        ]);
       }
     }
   });

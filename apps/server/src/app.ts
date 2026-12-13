@@ -14,7 +14,12 @@ import type { MaintenanceRuntime } from "@mdcz/runtime/maintenance";
 import { ActorSyncFollowUp, PersonSyncLock } from "@mdcz/runtime/mediaserver";
 import { type CookieResolver, NetworkClient } from "@mdcz/runtime/network";
 import { publicationPolicy } from "@mdcz/runtime/publication";
-import { ActorImageService, applyScrapeNetworkPolicy, type PrepareScrapeItem } from "@mdcz/runtime/scrape";
+import {
+  ActorImageService,
+  applyScrapeNetworkPolicy,
+  createVideoProbe,
+  type PrepareScrapeItem,
+} from "@mdcz/runtime/scrape";
 import { runtimeLoggerService } from "@mdcz/runtime/shared";
 import { LibraryTaskGate } from "@mdcz/runtime/tasks";
 import type { FileTranslationMappingStore } from "@mdcz/runtime/translate";
@@ -130,9 +135,11 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
       getTimeoutMs: () => config.getComputed().networkTimeoutMs,
       getRetryCount: () => config.getComputed().networkRetryCount,
     });
-  // Every site request shares this client, crawler-tester lookups included, so pacing starts with the first load
-  // rather than the first scrape.
-  config.onChange(({ configuration }) => applyScrapeNetworkPolicy(networkClient, configuration));
+  // Connection checks and manual syncs can run before the first scrape.
+  let mediaServerHosts = new Set<string>();
+  config.onChange(({ configuration }) => {
+    mediaServerHosts = applyScrapeNetworkPolicy(networkClient, configuration, mediaServerHosts);
+  });
   const fetchGateway = options.resources?.fetchGateway ?? new FetchGateway(networkClient);
   const crawlerProvider =
     options.resources?.crawlerProvider ??
@@ -181,6 +188,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
       lock: personSyncLock,
       onChange: (job) => taskEvents.actorSync(job),
     });
+  const probeVideo = createVideoProbe(options.resources?.mediaInfoWasmPath);
   const scrape =
     options.services?.scrape ??
     new ScrapeService(persistence, mediaRoots, config, taskEvents, {
@@ -195,10 +203,10 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
       taskGate,
       aggregationService: options.resources?.aggregationService,
       prepareScrapeItem: options.resources?.prepareScrapeItem,
-      mediaInfoWasmPath: options.resources?.mediaInfoWasmPath,
+      probeVideo,
     });
   const library =
-    options.services?.library ?? new LibraryService(persistence, mediaRoots, libraries, () => config.get());
+    options.services?.library ?? new LibraryService(persistence, mediaRoots, libraries, () => config.get(), probeVideo);
   const maintenanceRuntime =
     options.resources?.maintenanceRuntime ??
     createServerMaintenanceRuntime({
@@ -361,6 +369,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
     publicationPolicy.reset(publicationPolicyHooks);
     services.automation.close();
     services.actorSync.close();
+    services.library.close();
     // An in-flight poll submits through library watch, so it ends first.
     const results = await Promise.allSettled([services.qbittorrent.close()]);
     results.push(...(await Promise.allSettled([services.libraryWatch.close()])));

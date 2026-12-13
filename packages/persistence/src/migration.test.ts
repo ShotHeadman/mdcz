@@ -47,6 +47,7 @@ describe("Persistence migration baseline", () => {
       expect.objectContaining({ idx: 9, when: 1_794_182_400_000, tag: "0009_library_health_ignores" }),
       expect.objectContaining({ idx: 10, when: 1_794_873_600_000, tag: "0010_library_direct_write" }),
       expect.objectContaining({ idx: 11, when: 1_795_910_400_000, tag: "0011_library_version_links" }),
+      expect.objectContaining({ idx: 12, when: 1_797_120_000_000, tag: "0012_library_file_checks" }),
     ]);
     expect(files).toEqual(journal.entries.map((entry) => `${entry.tag}.sql`));
   });

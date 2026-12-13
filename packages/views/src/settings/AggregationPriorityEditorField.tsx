@@ -1,6 +1,5 @@
 import {
   Button,
-  cn,
   Dialog,
   DialogClose,
   DialogContent,
@@ -15,6 +14,7 @@ import { useFormContext, useWatch } from "react-hook-form";
 import { BaseField } from "../config-form/FieldRenderer";
 import { OrderedSiteFieldEditor } from "../config-form/OrderedSiteField";
 import { useT } from "../i18n";
+import { valuesEqual } from "./autoSaveUtils";
 import { normalizeEnabledSites } from "./orderedSite";
 import { buildOrderedSiteSummary } from "./orderedSiteSummary";
 import type { AggregationPriorityKey } from "./settingsRegistry";
@@ -23,10 +23,6 @@ interface AggregationPriorityEditorFieldProps {
   options: string[];
   name: AggregationPriorityKey;
   caption: string;
-}
-
-function valuesEqual(a: string[], b: string[]): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 const EDITOR_DIALOG_CLASS_NAME =
@@ -117,7 +113,7 @@ export function AggregationPriorityEditorField({ options, name, caption }: Aggre
               </Button>
             </DialogClose>
             <Button
-              className={cn("rounded-[var(--radius-quiet-capsule)] px-5")}
+              className="rounded-[var(--radius-quiet-capsule)] px-5"
               onClick={hasChanges ? applyDraft : () => setOpen(false)}
             >
               {hasChanges ? t.settings.editorDialog.applyOrder : t.settings.editorDialog.done}

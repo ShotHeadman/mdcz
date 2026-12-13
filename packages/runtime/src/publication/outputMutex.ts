@@ -5,7 +5,7 @@ type Waiter = { promise: Promise<void>; release: () => void };
 const tails = new Map<string, Waiter>();
 let registration = Promise.resolve();
 
-const resolveCanonicalOutputDirectory = async (directory: string): Promise<string> => {
+export const resolveCanonicalOutputDirectory = async (directory: string): Promise<string> => {
   try {
     return await canonicalPath(directory);
   } catch (error) {

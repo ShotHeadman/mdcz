@@ -2,6 +2,7 @@ import type { Configuration } from "@mdcz/shared/config";
 import type { RuntimeNetworkClient, RuntimeRequestInit } from "../network";
 import { getHttpStatus, type MediaServerErrorMapping, type MediaServerServiceError } from "./errors";
 
+export const MEDIA_SERVER_CONCURRENCY = 3;
 export type MediaServerKey = "jellyfin" | "emby";
 export type MediaServerMode = "all" | "missing";
 export type MediaServerHeadersInit = Headers | Record<string, string> | Array<[string, string]>;

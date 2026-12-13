@@ -90,13 +90,21 @@ export const nameMappingsSchema = z.object({
   series: nameMappingListSchema,
 });
 
-/** Finds the mapping that lists a name, as its name or an alias. */
-export const createNameResolver = (mappings: readonly NameMapping[]): ((value: string) => NameMapping | undefined) => {
+type NameResolver = (value: string) => NameMapping | undefined;
+
+// Rule edits replace the list, so its identity also identifies the index.
+const resolvers = new WeakMap<readonly NameMapping[], NameResolver>();
+
+export const createNameResolver = (mappings: readonly NameMapping[]): NameResolver => {
+  const cached = resolvers.get(mappings);
+  if (cached) return cached;
   const index = new Map<string, NameMapping>();
   for (const mapping of mappings) {
     for (const name of [mapping.name, ...mapping.aliases]) index.set(nameMappingKey(name), mapping);
   }
-  return (value) => index.get(nameMappingKey(value.trim()));
+  const resolve: NameResolver = (value) => index.get(nameMappingKey(value));
+  resolvers.set(mappings, resolve);
+  return resolve;
 };
 
 /**

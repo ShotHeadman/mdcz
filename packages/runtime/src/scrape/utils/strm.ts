@@ -70,7 +70,7 @@ const findTargetLineIndex = (lines: string[]): number | undefined => {
   return undefined;
 };
 
-const normalizeStrmContent = (content: string): string | undefined => {
+export const normalizeStrmContent = (content: string): string | undefined => {
   const { lines } = parseStrmContent(content);
   const targetLineIndex = findTargetLineIndex(lines);
   if (targetLineIndex === undefined) {

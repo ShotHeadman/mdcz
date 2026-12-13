@@ -56,8 +56,6 @@ export const tools = {
     name: "Main name",
     aliases: "Aliases",
     aliasesPlaceholder: "Type an alias and press Enter or comma",
-    addAlias: "Add",
-    removeAlias: (alias: string) => `Remove ${alias}`,
     keepAsWritten: "Kept as written",
     edit: "Edit",
     done: "Done",

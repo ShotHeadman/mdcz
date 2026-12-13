@@ -11,6 +11,7 @@ export interface MediaBrowserItem {
   active: boolean;
   title: string;
   subtitle?: string;
+  notice?: string;
   errorText?: string;
   status?: MediaBrowserItemStatus;
   selectionControl?: ReactNode;
@@ -86,6 +87,9 @@ function MediaBrowserListItem({ item }: { item: MediaBrowserItem }) {
           >
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold tracking-tight text-foreground">{item.title}</div>
+              {item.notice && (
+                <div className="mt-1 text-xs font-medium text-sky-700 dark:text-sky-300">{item.notice}</div>
+              )}
               {item.subtitle ? (
                 <div className="mt-1 truncate text-[13px] text-muted-foreground">{item.subtitle}</div>
               ) : null}

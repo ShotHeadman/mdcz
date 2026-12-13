@@ -131,7 +131,7 @@ export function MaintenanceWorkbenchAdapter({ ports }: { ports: SharedWorkbenchP
                 {snapshot.previews
                   .find((preview) => preview.entry?.fileId === detailEntry?.fileId)
                   ?.affectedFiles?.map((file) => (
-                    <p className="break-all" key={file.fileId}>
+                    <p className="wrap-anywhere" key={file.fileId}>
                       {file.currentPath}
                       {file.targetPath !== file.currentPath ? ` → ${file.targetPath}` : ""}
                     </p>

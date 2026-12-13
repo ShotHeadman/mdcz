@@ -1,12 +1,114 @@
 import { stat } from "node:fs/promises";
-import { resolveRootRelativePath } from "@mdcz/media-store";
+import { filesystemPathKey, resolveRootRelativePath } from "@mdcz/media-store";
+import type { LibraryRepository } from "@mdcz/persistence";
 import { libraryAvailability } from "@mdcz/shared/libraryAvailability";
-import type { LibraryAvailabilityResponse } from "@mdcz/shared/serverDtos";
+import type { LibraryAvailabilityResponse, LibraryFileCheck } from "@mdcz/shared/serverDtos";
+import { canRebuildLink, readLibraryLink } from "./link";
+import type { MediaLibrary } from "./mediaLibraryService";
 
 type Root = { hostPath: string };
 type AvailabilityEntry = { id: string; files: Array<{ id: string; rootId: string; rootRelativePath: string }> };
 
 const keyFor = (root: Root, relativePath: string): string => `${root.hostPath}\0${relativePath}`;
+
+export async function checkLibraryFiles(
+  files: ReturnType<LibraryRepository["listFilesForCheck"]>,
+  roots: ReadonlyMap<string, Root>,
+  library: MediaLibrary,
+  check: LibraryFileCheck,
+): Promise<void> {
+  const problems: LibraryFileCheck["problems"] = [];
+  const links = new Map<string, number>();
+  const paths = files.map((file) => {
+    const root = roots.get(file.rootId);
+    const source = root && resolveRootRelativePath(root, file.relativePath);
+    const output = file.linkRootId && roots.get(file.linkRootId);
+    const link = output && file.linkPath && resolveRootRelativePath(output, file.linkPath);
+    const key = link && filesystemPathKey(link);
+    if (key) links.set(key, (links.get(key) ?? 0) + 1);
+    return { ...file, root, source, output, link, key };
+  });
+  // A missing mount must not turn every indexed video into a missing file.
+  const accessible = new Map<string, boolean>();
+  for (const { root, output } of paths) {
+    for (const dir of [root, output]) {
+      if (check.status !== "running") return;
+      if (!dir || accessible.has(dir.hostPath)) continue;
+      accessible.set(
+        dir.hostPath,
+        await stat(dir.hostPath).then(
+          (s) => s.isDirectory(),
+          () => false,
+        ),
+      );
+    }
+  }
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(2, paths.length) }, async () => {
+      while (check.status === "running" && next < paths.length) {
+        try {
+          const { movieId, fileId, linkId, published, root, source, relativePath, output, link, linkPath, key } =
+            paths[next++];
+          if (!root || !source || !accessible.get(root.hostPath)) {
+            problems.push({ movieId, fileId, path: source ?? relativePath, reason: "inaccessible" });
+            continue;
+          }
+          let available = false;
+          try {
+            available = (await stat(source)).isFile();
+            if (!available) problems.push({ movieId, fileId, path: source, reason: "missingFile" });
+          } catch (error) {
+            problems.push({
+              movieId,
+              fileId,
+              path: source,
+              reason: (error as NodeJS.ErrnoException).code === "ENOENT" ? "missingFile" : "inaccessible",
+            });
+          }
+          if (!linkPath) {
+            if (library.placement === "strm" || library.placement === "symlink")
+              problems.push({ movieId, fileId, path: source, reason: "unregistered" });
+            continue;
+          }
+          if (!output || !link || !key || !accessible.get(output.hostPath)) {
+            problems.push({ movieId, fileId, path: link || linkPath, reason: "inaccessible" });
+            continue;
+          }
+          if (links.get(key) !== 1) {
+            problems.push({ movieId, fileId, path: link, reason: "conflict" });
+            continue;
+          }
+          try {
+            const target = await readLibraryLink(link);
+            if (target && !target.resolvedPath) problems.push({ movieId, fileId, path: link, reason: "customTarget" });
+            else if (!target?.resolvedPath || filesystemPathKey(target.resolvedPath) !== filesystemPathKey(source))
+              problems.push({ movieId, fileId, path: link, reason: "wrongTarget" });
+          } catch (error) {
+            const missing = (error as NodeJS.ErrnoException).code === "ENOENT";
+            problems.push({
+              movieId,
+              fileId,
+              path: link,
+              reason: missing ? "missingLink" : "inaccessible",
+              repairableLinkId:
+                missing && available && published && linkId && canRebuildLink(library, source, link)
+                  ? linkId
+                  : undefined,
+            });
+          }
+        } finally {
+          if (check.status === "running") check.current++;
+        }
+      }
+    }),
+  );
+  if (check.status === "running") {
+    check.status = "completed";
+    check.checkedAt = Date.now();
+    check.problems = problems;
+  }
+}
 
 export class LibraryAvailabilityChecker {
   private readonly cache = new Map<string, { available: boolean; error: string | null; expiresAt: number }>();

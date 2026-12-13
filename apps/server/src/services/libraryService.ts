@@ -1,15 +1,22 @@
+import { stat } from "node:fs/promises";
+import { resolveRootRelativePath } from "@mdcz/media-store";
 import type { LibraryEntryRecord } from "@mdcz/persistence";
 import {
+  checkLibraryFiles,
   createRecentAcquisitionsFromEntries,
   LibraryAvailabilityChecker,
   type MediaLibraryService,
   parseLibraryCrawlerData,
   RECENT_ACQUISITION_LIMIT,
+  rebuildLibraryLink,
   relinkLibraryFile,
+  removeLibraryFile,
   toLibraryEntryDto,
   toLibraryEntryFilter,
 } from "@mdcz/runtime/library";
+import type { createVideoProbe } from "@mdcz/runtime/scrape";
 import type { Configuration } from "@mdcz/shared/config";
+import { toErrorMessage } from "@mdcz/shared/error";
 import { libraryAvailability } from "@mdcz/shared/libraryAvailability";
 import type { LibraryEdit } from "@mdcz/shared/libraryEdit";
 import { decodeLibraryPageCursor, encodeLibraryPageCursor } from "@mdcz/shared/libraryPagination";
@@ -18,31 +25,62 @@ import type {
   LibraryAvailabilityResponse,
   LibraryDetailResponse,
   LibraryEntryDto,
+  LibraryFileCheck,
+  LibraryFileDetails,
   LibraryIgnoreHealthInput,
   LibraryListInput,
   LibraryListResponse,
+  LibraryRelinkInput,
   LibraryRestoreIgnoredInput,
   LibrarySummaryInput,
   LibrarySummaryResponse,
   MediaRootDto,
   OverviewSummaryResponse,
+  RebuildLinkInput,
 } from "@mdcz/shared/serverDtos";
-import type { ActorProfile } from "@mdcz/shared/types";
+import type { ActorProfile, VideoDetails } from "@mdcz/shared/types";
 import type { MediaRootService } from "./mediaRootService";
 import type { ServerPersistenceService } from "./persistenceService";
 
 export class LibraryService {
   private readonly availabilityChecker = new LibraryAvailabilityChecker();
+  private readonly checks = new Map<string, LibraryFileCheck>();
+  private readonly comparisons = new Map<string, Promise<VideoDetails | undefined>>();
 
   constructor(
     private readonly persistence: ServerPersistenceService,
     private readonly mediaRoots: MediaRootService,
     private readonly libraries: MediaLibraryService,
     private readonly getConfiguration: () => Promise<Configuration>,
+    private readonly probeVideo: ReturnType<typeof createVideoProbe>,
   ) {}
 
   async list(input: LibraryListInput = {}): Promise<LibraryListResponse> {
-    return await this.listDtos(input);
+    const state = await this.persistence.getState();
+    const [rootMap, filter] = await Promise.all([
+      this.loadRootMap(),
+      toLibraryEntryFilter(input, this.libraries, await this.getConfiguration()),
+    ]);
+    const page = await state.repositories.library.listEntriesPage({
+      ...filter,
+      cursor: decodeLibraryPageCursor(input?.cursor),
+      limit: input?.limit ?? 100,
+      sortBy: input?.sortBy,
+      sortOrder: input?.sortOrder,
+    });
+
+    return {
+      entries: await Promise.all(
+        page.entries
+          .filter((entry) => entry.files.some((file) => file.id === entry.displayFileId && rootMap.has(file.rootId)))
+          .map((entry) => this.toDto(entry, rootMap, false)),
+      ),
+      hasMore: page.hasMore,
+      nextCursor: page.nextCursor ? encodeLibraryPageCursor(page.nextCursor) : null,
+      total: page.total,
+      fileCount: page.fileCount,
+      totalBytes: page.totalBytes,
+    };
   }
 
   async summary(input: LibrarySummaryInput): Promise<LibrarySummaryResponse> {
@@ -73,7 +111,13 @@ export class LibraryService {
   }
 
   async removeFile(input: { fileId: string }): Promise<{ success: true }> {
-    (await this.persistence.getState()).repositories.library.removeFile(input.fileId);
+    const { library } = (await this.persistence.getState()).repositories;
+    await removeLibraryFile({
+      fileId: input.fileId,
+      entry: await library.getEntryByFileId(input.fileId),
+      resolveRoot: (id) => this.mediaRoots.get(id),
+      remove: (fileId) => library.removeFile(fileId),
+    });
     return { success: true };
   }
 
@@ -109,18 +153,114 @@ export class LibraryService {
     return { entry: await this.toDto(entry, rootMap, true) };
   }
 
-  async relink(input: { fileId: string; rootId: string; relativePath: string }): Promise<LibraryDetailResponse> {
-    const root = await this.mediaRoots.get(input.rootId);
-    const state = await this.persistence.getState();
-    const current = await state.repositories.library.getEntryByFileId(input.fileId);
-    const entry = await relinkLibraryFile({
+  async relink(input: LibraryRelinkInput) {
+    const { library } = (await this.persistence.getState()).repositories;
+    const roots = await this.loadRootMap();
+    const { skippedLinks } = await relinkLibraryFile({
       ...input,
-      root,
-      files: current.files,
-      resolveRoot: (id) => this.mediaRoots.get(id),
-      relink: (file) => state.repositories.library.relinkFile(file),
+      library,
+      roots,
+      configuration: await this.getConfiguration(),
+      probeVideo: this.probeVideo,
     });
-    return { entry: await this.toDto(entry, await this.loadRootMap(), true) };
+    const entry = await library.getEntryByFileId(input.fileId);
+    return { entry: await this.toDto(entry, roots, true, input.fileId), skippedLinks };
+  }
+
+  async compare(id: string): Promise<LibraryFileDetails[]> {
+    const { library } = (await this.persistence.getState()).repositories;
+    const [entry, roots] = await Promise.all([library.getEntryById(id), this.loadRootMap()]);
+    const results: LibraryFileDetails[] = [];
+    for (const file of entry.files) {
+      const fileId = file.id;
+      try {
+        const root = roots.get(file.rootId);
+        if (!root) throw new Error(`Media root not found: ${file.rootId}`);
+        const path = resolveRootRelativePath(root, file.rootRelativePath);
+        const stats = await stat(path);
+        if (!stats.isFile()) throw new Error(`Not a video file: ${path}`);
+        const key = `${path}\0${stats.size}\0${stats.mtimeMs}`;
+        let pending = this.comparisons.get(key);
+        if (!pending) {
+          pending = this.probeVideo(path);
+          this.comparisons.set(key, pending);
+          if (this.comparisons.size > 256) {
+            const oldest = this.comparisons.keys().next().value;
+            if (oldest) this.comparisons.delete(oldest);
+          }
+          pending.catch(() => {
+            if (this.comparisons.get(key) === pending) this.comparisons.delete(key);
+          });
+        }
+        results.push({ fileId, size: stats.size, video: await pending });
+      } catch (error) {
+        results.push({ fileId, error: toErrorMessage(error) });
+      }
+    }
+    return results;
+  }
+
+  async fileCheck(id: string): Promise<LibraryFileCheck | null> {
+    const { mediaLibraries } = (await this.persistence.getState()).repositories;
+    const check = this.checks.get(id);
+    if (check?.status === "running") return check;
+    const json = mediaLibraries.loadFileCheck(id);
+    if (!json) return check ?? null;
+    const report = JSON.parse(json) as LibraryFileCheck;
+    return check ? { ...report, status: check.status, error: check.error } : report;
+  }
+
+  close() {
+    for (const id of this.checks.keys()) this.clearFileCheck(id);
+  }
+
+  clearFileCheck(id: string) {
+    const check = this.checks.get(id);
+    if (check) check.status = "cancelled";
+    this.checks.delete(id);
+  }
+
+  cancelFileCheck(id: string) {
+    const check = this.checks.get(id);
+    if (check?.status === "running") check.status = "cancelled";
+    return this.fileCheck(id);
+  }
+
+  async checkFiles(id: string): Promise<LibraryFileCheck> {
+    const { repositories } = await this.persistence.getState();
+    const roots = await this.loadRootMap();
+    const library = await this.libraries.get(id);
+    const active = this.checks.get(id);
+    if (active?.status === "running") return active;
+    const files = repositories.library.listFilesForCheck(library);
+    const check: LibraryFileCheck = { status: "running", current: 0, total: files.length, problems: [] };
+    this.checks.set(id, check);
+    void checkLibraryFiles(files, roots, library, check)
+      .then(() => {
+        if (check.status !== "completed" || this.checks.get(id) !== check) return;
+        repositories.mediaLibraries.saveFileCheck(id, JSON.stringify(check));
+        this.checks.delete(id);
+      })
+      .catch((error) => {
+        if (this.checks.get(id) !== check || check.status === "cancelled") return;
+        check.status = "failed";
+        check.error = toErrorMessage(error);
+        check.problems = [];
+        check.checkedAt = undefined;
+      });
+    return { ...check };
+  }
+
+  async rebuildLink(input: RebuildLinkInput): Promise<{ success: true }> {
+    const { library, mediaLibraries } = (await this.persistence.getState()).repositories;
+    await rebuildLibraryLink(input, library, await this.loadRootMap(), await this.libraries.get(input.libraryId));
+    const json = mediaLibraries.loadFileCheck(input.libraryId);
+    if (json) {
+      const report = JSON.parse(json) as LibraryFileCheck;
+      report.problems = report.problems.filter((problem) => problem.repairableLinkId !== input.linkId);
+      mediaLibraries.saveFileCheck(input.libraryId, JSON.stringify(report));
+    }
+    return { success: true };
   }
 
   async availability(input: LibraryAvailabilityInput): Promise<LibraryAvailabilityResponse> {
@@ -181,38 +321,11 @@ export class LibraryService {
     };
   }
 
-  private async listDtos(input: LibraryListInput = {}): Promise<LibraryListResponse> {
-    const state = await this.persistence.getState();
-    const [rootMap, filter] = await Promise.all([
-      this.loadRootMap(),
-      toLibraryEntryFilter(input, this.libraries, await this.getConfiguration()),
-    ]);
-    const page = await state.repositories.library.listEntriesPage({
-      ...filter,
-      cursor: decodeLibraryPageCursor(input?.cursor),
-      limit: input?.limit ?? 100,
-      sortBy: input?.sortBy,
-      sortOrder: input?.sortOrder,
-    });
-
-    return {
-      entries: await Promise.all(
-        page.entries
-          .filter((entry) => entry.files.some((file) => file.id === entry.displayFileId && rootMap.has(file.rootId)))
-          .map((entry) => this.toDto(entry, rootMap, false)),
-      ),
-      hasMore: page.hasMore,
-      nextCursor: page.nextCursor ? encodeLibraryPageCursor(page.nextCursor) : null,
-      total: page.total,
-      fileCount: page.fileCount,
-      totalBytes: page.totalBytes,
-    };
-  }
-
   private async toDto(
     entry: LibraryEntryRecord,
     rootMap: ReadonlyMap<string, MediaRootDto>,
     includeAvailability: boolean,
+    freshFileId?: string,
   ): Promise<LibraryEntryDto> {
     const displayFile = entry.files.find((file) => file.id === entry.displayFileId);
     const root = displayFile && rootMap.get(displayFile.rootId);
@@ -225,7 +338,7 @@ export class LibraryService {
       dto.fileRefs.map(async (file) => {
         const fileRoot = rootMap.get(file.rootId);
         if (!fileRoot) return;
-        file.available = await this.availabilityChecker.check(fileRoot, file.relativePath);
+        file.available = await this.availabilityChecker.check(fileRoot, file.relativePath, file.id === freshFileId);
         file.availabilityError = this.availabilityChecker.error(fileRoot, file.relativePath);
       }),
     );

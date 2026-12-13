@@ -47,7 +47,7 @@ export function QbittorrentStatusLine({ status }: { status: IntegrationStatusRes
           <p>{text.qbittorrentFailures(status.failures.length)}</p>
           <ul className="list-disc pl-4">
             {status.failures.map((failure) => (
-              <li key={failure.name} className="break-all">
+              <li key={failure.name} className="wrap-anywhere">
                 {failure.name}: {failure.error}
               </li>
             ))}
@@ -174,7 +174,7 @@ function CopyLine({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex items-start gap-2">
-      <code className="min-w-0 flex-1 break-all rounded-quiet bg-surface-low px-2 py-1.5 font-mono text-[11px]">
+      <code className="min-w-0 flex-1 wrap-anywhere rounded-quiet bg-surface-low px-2 py-1.5 font-mono text-[11px]">
         {value}
       </code>
       <Button

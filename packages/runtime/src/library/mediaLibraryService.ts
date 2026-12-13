@@ -110,11 +110,12 @@ export const resolveFileNaming = async (input: {
   libraries: readonly MediaLibraryRecord[];
   videoPath: string;
   metadataDir: string;
+  inventory?: DirectoryInventory;
   configuration: Pick<Configuration, "scrape" | "download">;
 }): Promise<MovieNaming> =>
   resolveMovieNaming({
     policy: findNamingPolicy(input.libraries, input.videoPath),
-    holdsOtherMovies: await new DirectoryInventory().holdsOtherMovies(
+    holdsOtherMovies: await (input.inventory ?? new DirectoryInventory()).holdsOtherMovies(
       input.metadataDir,
       input.videoPath,
       input.configuration.scrape,

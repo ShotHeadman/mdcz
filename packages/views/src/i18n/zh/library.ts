@@ -56,7 +56,12 @@ export const library: Messages["library"] = {
     },
   },
   health: {
-    title: "健康状况",
+    resources: "资源完整度",
+    organize: "整理建议",
+    labels: { noNfo: "NFO", missingPoster: "海报", missingBackdrop: "背景图", missingSynopsis: "简介" },
+    remaining: (count: number) => `待补 ${count} 部`,
+    complete: "已齐全",
+    coverage: (present: number, total: number) => `已收录 ${present} / ${total} 部`,
     issues: {
       missingPoster: "缺少海报",
       missingBackdrop: "缺少背景图",
@@ -68,10 +73,9 @@ export const library: Messages["library"] = {
     fixHint: "打开刷新结果的预览，应用之前不会写入任何内容。",
     ignored: "已忽略",
     ignore: (count: number) => `忽略 ${count} 部`,
-    ignoreHint: "忽略后不再计入健康状况，可在“已忽略”中恢复。",
+    ignoreHint: "忽略后不再列入待处理项，可在“已忽略”中恢复。",
     restore: (count: number) => `取消忽略 ${count} 部`,
-    restoreHint: "取消忽略后，这些影片将重新进行健康检查。",
-    fixStarted: (count: number) => `正在预览 ${count} 部影片的刷新`,
+    restoreHint: "恢复后，仍缺少资源或番号重复的影片将重新列出。",
     mixedRoots: "所选影片位于不同媒体目录，批量刷新仅支持同一目录。请筛选后重试。",
     clear: "清除筛选",
   },
@@ -93,8 +97,25 @@ export const library: Messages["library"] = {
   loadMore: "加载更多",
 
   // Entry card
-  parts: (count: number) => `${count} 个分盘`,
-  partsMissing: (missing: number, total: number) => `${total} 个分盘缺失 ${missing} 个`,
+  multiVersion: "多版本",
+  comparison: {
+    title: "对比版本",
+    reading: "正在逐个读取视频参数…",
+    unavailable: "未能读取视频参数",
+    file: "文件",
+    size: "大小",
+    codec: "编码与位深",
+    frameRate: "帧率",
+    audio: "音轨",
+    subtitles: "内嵌字幕",
+    none: "无",
+  },
+  fileGroup: {
+    parts: (count: number) => `${count} 个分盘`,
+    versions: (count: number) => `${count} 个版本`,
+    files: (count: number) => `${count} 个文件`,
+  },
+  filesUnavailable: (count: number) => ` · ${count} 个不可用`,
   fileActions: "文件操作",
   entryActions: "影片操作",
   refreshFromSites: "从站点刷新",
@@ -135,7 +156,11 @@ export const library: Messages["library"] = {
 
   // Relink / remove file dialog
   relinkFileTitle: "重新关联文件",
-  removeFileDescription: "将从媒体库移除该文件记录，其他分盘文件仍会保留。",
+  relinked: "已重新关联文件",
+  relinkSkipped: "已重新关联文件，以下链接缺失或已改向，未更新",
+  relinkHint: "仍指向原文件的 STRM 和软链接会同步更新。原视频文件会保留。",
+  removeFileDescription:
+    "将从媒体库移除该文件记录，并删除 MDCz 为它创建且仍指向它的 STRM 或软链接。原视频和其他文件会保留。",
   mediaFolderLabel: (name: string) => `所在媒体目录：${name}`,
   newRelativePath: "新相对路径",
   confirm: "确认",

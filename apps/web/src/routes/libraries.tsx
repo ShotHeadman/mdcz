@@ -1,4 +1,5 @@
 import { toErrorMessage } from "@mdcz/shared/error";
+import type { LibraryFileCheck } from "@mdcz/shared/serverDtos";
 import { openNewWorkbenchTask, prepareMaintenanceSetup } from "@mdcz/views/adapters";
 import { LibrariesView } from "@mdcz/views/libraries";
 import { useMaintenanceStore } from "@mdcz/views/state/maintenanceStore";
@@ -23,6 +24,14 @@ export function LibrariesPage() {
       queryFn: () => api.library.summary({ libraryId: library.id }),
     })),
   });
+  const checks = useQueries({
+    queries: libraries.map(({ id }) => ({
+      queryKey: queryKeys.libraries.fileCheck(id),
+      queryFn: () => api.library.fileCheck({ id }),
+      refetchInterval: (query: { state: { data?: LibraryFileCheck | null } }) =>
+        query.state.data?.status === "running" ? 1000 : false,
+    })),
+  });
   const pendingQ = useQuery({ queryKey: queryKeys.pending.all, queryFn: () => api.pending.list() });
   // Library watching and downloader callbacks are server automation; desktop runs none.
   const integrationsQ = useQuery({
@@ -41,6 +50,18 @@ export function LibrariesPage() {
       libraries={libraries}
       summaries={Object.fromEntries(libraries.map((library, index) => [library.id, summaryQs[index]?.data]))}
       pendingCounts={pendingCounts}
+      checks={Object.fromEntries(libraries.map(({ id }, i) => [id, checks[i]?.data]))}
+      onCheckFiles={async (id, cancel) => {
+        const queryKey = queryKeys.libraries.fileCheck(id);
+        const report = await (cancel ? api.library.cancelFileCheck({ id }) : api.library.checkFiles({ id }));
+        await queryClient.cancelQueries({ queryKey });
+        queryClient.setQueryData(queryKey, report);
+      }}
+      onViewFile={(resultId) => void navigate({ to: "/scrape/$resultId", params: { resultId } })}
+      onRebuildLink={async (libraryId, fileId, linkId) => {
+        await api.library.rebuildLink({ libraryId, fileId, linkId });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.libraries.fileCheck(libraryId) });
+      }}
       cloudDriveEvents={integrationsQ.data?.cloudDrive.libraries}
       onImport={async (library) => {
         // The library's movies live in its output; only an in-place library keeps them where they arrive.
@@ -63,6 +84,9 @@ export function LibrariesPage() {
         }
       }}
       onViewIssue={(library, health) => void navigate({ to: "/library", search: { libraryId: library.id, health } })}
+      onViewVersions={(library) =>
+        void navigate({ to: "/library", search: { libraryId: library.id, multiVersion: true } })
+      }
       onViewPending={() => void navigate({ to: "/pending" })}
       loading={librariesQ.isLoading}
       errorMessage={librariesQ.error ? toErrorMessage(librariesQ.error) : null}

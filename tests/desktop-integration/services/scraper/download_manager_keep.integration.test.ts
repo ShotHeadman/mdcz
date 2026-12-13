@@ -143,10 +143,12 @@ const createSubject = async (
     new PersistentCooldownStore({
       filePath: join(root, "image-host-cooldowns.json"),
     });
+  const logger = { info: vi.fn(), warn: vi.fn() };
   const manager = new DownloadManager(networkClient as unknown as RuntimeDownloadNetworkClient, {
+    logger,
     imageHostCooldownStore,
   });
-  return { root, networkClient, manager };
+  return { root, networkClient, manager, logger };
 };
 
 const mockValid = (valid = true) =>
@@ -433,121 +435,41 @@ describe("DownloadManager keep flags", () => {
     await expect(readFile(scenePath(root, 1), "utf8")).resolves.toBe("old-scene");
   });
 
-  it("derives fanart from the landscape cover whether or not the thumb itself is downloaded", async () => {
-    const cases = [
-      {
-        seed: { "thumb.jpg": "thumb" },
-        data: createCrawlerData(),
-        config: dl({ downloadTrailer: false, downloadSceneImages: false }),
-        alternatives: {},
-        setup: () => {},
-        assert: async (
-          root: string,
-          assets: Awaited<ReturnType<DownloadManager["downloadAll"]>>,
-          networkClient: FakeNetworkClient,
-        ) => {
-          expect(assets.thumb).toBe(join(root, "thumb.jpg"));
-          expect(assets.poster).toBeUndefined();
-          expect(assets.fanart).toBe(join(root, "fanart.jpg"));
-          expect(assets.downloaded).toEqual([join(root, "fanart.jpg")]);
-          await expect(readFile(join(root, "fanart.jpg"), "utf8")).resolves.toBe("thumb");
-          expect(networkClient.download).not.toHaveBeenCalled();
-        },
-      },
-      {
-        seed: {},
-        data: createCrawlerData({
-          thumb_url: "https://example.com/thumb.jpg",
-          scene_images: ["https://example.com/scene-001.jpg", "https://example.com/scene-002.jpg"],
-        }),
-        config: dl({ downloadThumb: false, downloadTrailer: false }),
-        alternatives: { thumb_url: ["https://example.com/thumb-alt.jpg"] as string[] },
-        setup: () => mockValid(),
-        assert: async (
-          root: string,
-          assets: Awaited<ReturnType<DownloadManager["downloadAll"]>>,
-          networkClient: FakeNetworkClient,
-        ) => {
-          expect(assets.thumb).toBeUndefined();
-          expect(assets.fanart).toBe(join(root, "fanart.jpg"));
-          await expect(readFile(join(root, "fanart.jpg"), "utf8")).resolves.toBe(
-            "downloaded:https://example.com/thumb.jpg",
-          );
-          await expect(access(join(root, "thumb.jpg"))).rejects.toThrow();
-          await expectSceneImages(root, assets, [
-            "https://example.com/scene-001.jpg",
-            "https://example.com/scene-002.jpg",
-          ]);
-          expect(networkClient.download).not.toHaveBeenCalledWith(
-            "https://example.com/thumb-alt.jpg",
-            expect.any(String),
-          );
-        },
-      },
-      {
-        seed: {},
-        data: createCrawlerData({
-          scene_images: [
-            "javascript:void(0)",
-            "https://example.com/scene-001.jpg",
-            "https://example.com/scene-002.jpg",
-          ],
-        }),
-        config: dl({ downloadThumb: false, downloadPoster: false, downloadTrailer: false }),
-        alternatives: {},
-        setup: () => mockValid(),
-        assert: async (
-          root: string,
-          assets: Awaited<ReturnType<DownloadManager["downloadAll"]>>,
-          networkClient: FakeNetworkClient,
-        ) => {
-          expect(assets.fanart).toBeUndefined();
-          await expectSceneImages(root, assets, [
-            "https://example.com/scene-001.jpg",
-            "https://example.com/scene-002.jpg",
-          ]);
-          expect(networkClient.download).not.toHaveBeenCalledWith("javascript:void(0)", expect.any(String));
-        },
-      },
-      {
-        seed: { "fanart.jpg": "fanart" },
-        data: createCrawlerData(),
-        config: dl({ downloadPoster: false, downloadSceneImages: false, downloadTrailer: false }),
-        alternatives: {},
-        setup: () => {},
-        assert: async (
-          root: string,
-          assets: Awaited<ReturnType<DownloadManager["downloadAll"]>>,
-          networkClient: FakeNetworkClient,
-        ) => {
-          expect(assets.fanart).toBe(join(root, "fanart.jpg"));
-          expect(assets.thumb).toBeUndefined();
-          await expect(access(join(root, "thumb.jpg"))).rejects.toThrow();
-          expect(networkClient.download).not.toHaveBeenCalled();
-        },
-      },
-    ] as const satisfies readonly {
-      seed: Record<string, string>;
-      data: CrawlerData;
-      config: ReturnType<typeof dl>;
-      alternatives: { thumb_url?: string[] };
-      setup: () => void;
-      assert: (
-        root: string,
-        assets: Awaited<ReturnType<DownloadManager["downloadAll"]>>,
-        networkClient: FakeNetworkClient,
-      ) => Promise<void>;
-    }[];
+  it("reuses local artwork and keeps scene images separate from the landscape cover", async () => {
+    for (const existing of ["thumb", "fanart"]) {
+      const { root, manager, networkClient } = await createSubject({ [`${existing}.jpg`]: existing });
+      const config = dl({ downloadPoster: existing === "thumb", downloadSceneImages: false, downloadTrailer: false });
+      const assets = await download(manager, root, createCrawlerData(), config);
+      const fanart = join(root, "fanart.jpg");
+      expect(assets.thumb).toBe(existing === "thumb" ? join(root, "thumb.jpg") : undefined);
+      expect(assets.poster).toBeUndefined();
+      expect(assets.fanart).toBe(fanart);
+      expect(assets.downloaded).toEqual(existing === "thumb" ? [fanart] : []);
+      await expect(readFile(fanart, "utf8")).resolves.toBe(existing);
+      if (existing === "fanart") await expect(access(join(root, "thumb.jpg"))).rejects.toThrow();
+      expect(networkClient.download).not.toHaveBeenCalled();
+    }
 
-    for (const testCase of cases) {
-      vi.restoreAllMocks();
-      const { root, manager, networkClient } = await createSubject({ ...testCase.seed });
-      testCase.setup();
-      await testCase.assert(
-        root,
-        await download(manager, root, testCase.data, testCase.config, testCase.alternatives),
-        networkClient,
-      );
+    mockValid();
+    const scenes = ["https://example.com/scene-001.jpg", "https://example.com/scene-002.jpg"];
+    const alternative = "https://example.com/thumb-alt.jpg";
+    for (const cover of ["https://example.com/thumb.jpg", undefined]) {
+      const { root, manager, networkClient } = await createSubject();
+      mockPrimaryProbe(networkClient, { includeDimensions: true });
+      const data = createCrawlerData({
+        thumb_url: cover,
+        scene_images: cover ? scenes : ["javascript:void(0)", ...scenes],
+      });
+      const config = dl({ downloadThumb: false, downloadPoster: !!cover, downloadTrailer: false });
+      const assets = await download(manager, root, data, config, cover ? { thumb_url: [alternative] } : {});
+      expect(assets.thumb).toBeUndefined();
+      await expect(access(join(root, "thumb.jpg"))).rejects.toThrow();
+      await expectSceneImages(root, assets, scenes);
+      expect(assets.fanart).toBe(cover ? join(root, "fanart.jpg") : undefined);
+      if (cover) await expect(readFile(join(root, "fanart.jpg"), "utf8")).resolves.toBe(`downloaded:${cover}`);
+      const urls = networkClient.download.mock.calls.map(([url]) => url);
+      expect(urls).not.toContain("javascript:void(0)");
+      expect(urls).not.toContain(alternative);
     }
   });
 
@@ -723,7 +645,6 @@ describe("DownloadManager keep flags", () => {
       thumb_source_url: "https://source.example.com/thumb.jpg",
       poster_url: undefined,
     });
-    const onDerivedPosterSource = vi.fn();
     const assets = await download(
       manager,
       root,
@@ -735,8 +656,6 @@ describe("DownloadManager keep flags", () => {
         downloadSceneImages: false,
         downloadTrailer: false,
       }),
-      {},
-      { onDerivedPosterSource },
     );
     validateSpy.mockRestore();
     const cropRegion = resolveThumbToPosterCropRegion(800, 439);
@@ -745,7 +664,7 @@ describe("DownloadManager keep flags", () => {
     expect(assets.poster).toBe(join(root, "poster.jpg"));
     expect(assets.downloaded).toEqual([join(root, "thumb.webp"), join(root, "poster.jpg")]);
     expect(data.poster_source_url).toBeUndefined();
-    expect(onDerivedPosterSource).toHaveBeenCalledWith("https://source.example.com/thumb.jpg");
+    expect(assets.derivedPosterSource).toBe("https://source.example.com/thumb.jpg");
     expect(await imageUtils.validateImage(join(root, "poster.jpg"), 1)).toMatchObject({
       valid: true,
       width: cropRegion?.width,
@@ -754,6 +673,37 @@ describe("DownloadManager keep flags", () => {
     expect(networkClient.download).toHaveBeenCalledTimes(1);
     await rename(join(root, "thumb.webp"), join(root, "published-thumb.webp"));
     expect(await readFile(join(root, "published-thumb.webp"))).toEqual(webp);
+
+    const cover = "https://pics.dmm.co.jp/digital/video/abc00123/abc00123pl.jpg";
+    const mirror = "https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/abc00123/abc00123pl.jpg";
+    const hd = await sharp({ create: { width: 2184, height: 1468, channels: 3, background: "#4a8bd6" } })
+      .jpeg()
+      .toBuffer();
+    networkClient.probe.mockImplementation(async (url) => ({
+      ok: true,
+      status: 206,
+      resolvedUrl: url,
+      contentLength: hd.length,
+      ...(url === mirror ? { width: 2184, height: 1468 } : { width: 800, height: 538 }),
+    }));
+    networkClient.download.mockImplementation(async (url, path) => {
+      expect(url).toBe(mirror);
+      await writeFile(path, hd);
+      return path;
+    });
+    const targetPath = join(root, "rebuilt.jpg");
+    await expect(
+      manager.downloadPlainPoster({
+        data: {
+          number: data.number,
+          thumb_source_url: data.thumb_source_url,
+          poster_source_url: data.thumb_source_url,
+        },
+        coverAlternatives: [cover],
+        targetPath,
+      }),
+    ).resolves.toBe(targetPath);
+    await expect(sharp(targetPath).metadata()).resolves.toMatchObject({ width: 1035, height: 1468 });
   });
 
   it("crops tiny or non-portrait posters and copies fanart from one cover download, with or without the thumb", async () => {
@@ -769,6 +719,7 @@ describe("DownloadManager keep flags", () => {
     for (const { downloadThumb, thumb, poster } of cases) {
       const { root, manager, networkClient } = await createSubject();
       networkClient.download.mockImplementation(async (url, outputPath) => {
+        if (url.includes("missing")) throw new Error("HTTP 404");
         if (url.includes("thumb")) {
           await writeSvgImage(outputPath, { ...thumb, color: "#4a8bd6" });
           return outputPath;
@@ -786,10 +737,9 @@ describe("DownloadManager keep flags", () => {
         format: "jpeg",
       });
       const data = createCrawlerData({
-        thumb_url: "https://example.com/thumb.jpg",
+        thumb_url: downloadThumb ? "https://example.com/thumb.jpg" : "https://missing.example.org/cover.jpg",
         poster_url: "https://example.com/poster.jpg",
       });
-      const onDerivedPosterSource = vi.fn();
       const config = dl({
         downloadThumb,
         keepThumb: false,
@@ -799,7 +749,7 @@ describe("DownloadManager keep flags", () => {
         downloadSceneImages: false,
         downloadTrailer: false,
       });
-      const assets = await download(manager, root, data, config, {}, { onDerivedPosterSource });
+      const assets = await download(manager, root, data, config, { thumb_url: ["https://example.com/thumb.jpg"] });
       validateSpy.mockRestore();
       const cropRegion = resolveThumbToPosterCropRegion(thumb.width, thumb.height);
       expect(assets.poster).toBe(join(root, "poster.jpg"));
@@ -813,7 +763,7 @@ describe("DownloadManager keep flags", () => {
       expect(networkClient.download.mock.calls.filter(([url]) => String(url).includes("thumb"))).toHaveLength(1);
       if (!downloadThumb) await expect(access(join(root, "thumb.jpg"))).rejects.toThrow();
       expect(data.poster_source_url).toBeUndefined();
-      expect(onDerivedPosterSource).toHaveBeenCalledWith("https://example.com/thumb.jpg");
+      expect(assets.derivedPosterSource).toBe("https://example.com/thumb.jpg");
       expect(await imageUtils.validateImage(join(root, "poster.jpg"), 1)).toMatchObject({
         valid: true,
         width: cropRegion?.width,
@@ -823,26 +773,11 @@ describe("DownloadManager keep flags", () => {
   });
 
   it("keeps a large poster and uses a portrait thumb as the poster", async () => {
-    for (const testCase of [
-      {
-        seed: async (root: string) => {
-          await writeSvgImage(join(root, "thumb.jpg"), { width: 800, height: 500, color: "#4a8bd6" });
-          await writeSvgImage(join(root, "poster.jpg"), {
-            width: 800,
-            height: 1200,
-            color: "#d64a4a",
-            minBytes: 50_000,
-          });
-        },
-      },
-      {
-        seed: async (root: string) => {
-          await writeSvgImage(join(root, "thumb.jpg"), { width: 800, height: 1200, color: "#4a8bd6" });
-        },
-      },
-    ]) {
+    for (const hasPoster of [true, false]) {
       const { root, manager } = await createSubject();
-      await testCase.seed(root);
+      await writeSvgImage(join(root, "thumb.jpg"), { width: 800, height: hasPoster ? 500 : 1200, color: "#4a8bd6" });
+      if (hasPoster)
+        await writeSvgImage(join(root, "poster.jpg"), { width: 800, height: 1200, color: "#d64a4a", minBytes: 50_000 });
       const data = createCrawlerData({ thumb_url: "https://example.com/thumb.jpg" });
       const assets = await download(
         manager,
@@ -867,6 +802,31 @@ describe("DownloadManager keep flags", () => {
       {
         setup: (networkClient: FakeNetworkClient) => {
           mockResolutionAwarePrimaryValidation();
+          mockPrimaryProbe(networkClient, { includeDimensions: true });
+          networkClient.probe.mockResolvedValueOnce({
+            ok: false,
+            status: 200,
+            reason: "not_found",
+            contentLength: 19378,
+            resolvedUrl: "https://imgsrc.dmm.com/pics/mono/movie/n/now_printing/now_printing.jpg",
+          });
+          networkClient.download.mockImplementation(async (url, path) => {
+            if (url.includes("thumb-high")) throw new Error("Request timeout");
+            return writeDownloadedFile(path, url);
+          });
+        },
+        data: { thumb_url: "https://example.com/missing.jpg", poster_url: "https://example.com/poster-high.jpg" },
+        alternatives: { thumb_url: ["https://example.com/thumb-high.jpg", "https://example.com/thumb-low.jpg"] },
+        expectedThumb: "https://example.com/thumb-low.jpg",
+        expectedPoster: "https://example.com/poster-high.jpg",
+        fallbackSources: { thumb_source_url: "https://example.com/thumb-low.jpg" },
+        expectedDownloadCalls: ["https://example.com/thumb-high.jpg", "https://example.com/thumb-low.jpg"],
+        rejectedDownloads: ["https://example.com/missing.jpg"],
+        downgrade: true,
+      },
+      {
+        setup: (networkClient: FakeNetworkClient) => {
+          mockResolutionAwarePrimaryValidation();
           networkClient.probe.mockImplementation(async (url) =>
             url.includes("-missing.")
               ? { ok: false, status: 404, contentLength: null, resolvedUrl: url }
@@ -884,10 +844,10 @@ describe("DownloadManager keep flags", () => {
         expectedThumb: "https://cdn.example.com/thumb-high.jpg",
         expectedPoster: "https://cdn.example.com/poster-high.jpg",
         // The scraped images failed, so the saved ones are reported as their sources.
-        fallbackSources: [
-          ["thumb", "https://cdn.example.com/thumb-high.jpg"],
-          ["poster", "https://cdn.example.com/poster-high.jpg"],
-        ],
+        fallbackSources: {
+          thumb_source_url: "https://cdn.example.com/thumb-high.jpg",
+          poster_source_url: "https://cdn.example.com/poster-high.jpg",
+        },
         expectedDownloadCalls: ["https://cdn.example.com/thumb-high.jpg", "https://cdn.example.com/poster-high.jpg"],
         rejectedDownloads: ["https://example.com/thumb-missing.jpg", "https://example.com/poster-missing.jpg"],
       },
@@ -970,22 +930,22 @@ describe("DownloadManager keep flags", () => {
 
     for (const testCase of cases) {
       vi.restoreAllMocks();
-      const { root, manager, networkClient } = await createSubject();
+      const { root, manager, networkClient, logger } = await createSubject();
       testCase.setup(networkClient);
-      const onFallbackImageSource = vi.fn();
       const assets = await download(
         manager,
         root,
         createCrawlerData(testCase.data),
         primaryOnly(),
         testCase.alternatives,
-        {
-          onFallbackImageSource,
-        },
       );
       await expectPrimary(root, assets, testCase.expectedThumb, testCase.expectedPoster);
       // A larger alternative beside a scraped image that worked is still the scraped image's copy.
-      expect(onFallbackImageSource.mock.calls).toEqual("fallbackSources" in testCase ? testCase.fallbackSources : []);
+      expect(assets.fallbackSources).toEqual(testCase.fallbackSources);
+      if (testCase.downgrade) {
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("Request timeout"));
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/1600x1200.*800x600/u));
+      }
       const downloadedUrls = networkClient.download.mock.calls.map(([url]) => url);
       expect(downloadedUrls).toEqual(expect.arrayContaining(testCase.expectedDownloadCalls));
       for (const rejectedUrl of testCase.rejectedDownloads) {
