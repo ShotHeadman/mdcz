@@ -24,9 +24,9 @@ export const libraries: Messages["libraries"] = {
     lastCheck: "上次检查",
     cancelled: "已取消检查",
     checking: "正在检查",
-    healthy: "完全健康",
+    healthy: "文件完好",
     incomplete: "检查未完成",
-    affected: (count: number) => `${count} 部影片异常`,
+    affected: (count: number) => `${count} 部影片文件异常`,
     reasons: {
       missingFile: "视频文件缺失",
       missingLink: "链接缺失",
@@ -96,8 +96,8 @@ export const libraries: Messages["libraries"] = {
   },
   automationLevels: {
     off: { label: "关闭", description: "只处理手动发起的刮削。" },
-    register: { label: "仅登记", description: "新文件自动登记到待处理列表，等待手动确认刮削。" },
-    scrape: { label: "登记并刮削", description: "新文件写入或传输完成后自动开始刮削。" },
+    register: { label: "手动确认", description: "发现新文件后放入「待处理」列表，等待手动确认刮削。" },
+    scrape: { label: "自动刮削", description: "新文件写入或传输完成后自动开始刮削。" },
   },
   discoveryModes: {
     events: { label: "本地变更事件", description: "监听来源目录的文件系统事件。" },

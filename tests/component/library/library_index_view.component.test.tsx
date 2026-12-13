@@ -170,16 +170,10 @@ test("a health filter offers to ignore its movies, and the ignored view only res
   const restore = screen.getByRole("button", { name: "取消忽略 3 部", exact: true });
 
   await expect.element(refresh).toBeVisible();
-  const resources = screen.getByRole("button", { name: "资源完整度" });
-  await expect.element(resources).toHaveAttribute("aria-expanded", "false");
-  await expect.element(screen.getByRole("button", { name: "缺少简介" })).toBeVisible();
-  await resources.click();
-  await expect.element(screen.getByRole("button", { name: /海报.*66.7%.*已忽略/u })).toBeDisabled();
-  await expect.element(screen.getByText("背景图")).not.toBeInTheDocument();
-  await screen.getByRole("button", { name: /简介.*0%.*待补/u }).click();
+  const activeIssue = screen.getByRole("button", { name: "缺少简介" });
+  await expect.element(activeIssue).toBeVisible();
+  await activeIssue.click();
   expect(browse.onHealthChange).toHaveBeenCalledWith(undefined);
-  await resources.click();
-  await expect.element(screen.getByText("66.7%")).not.toBeInTheDocument();
   await screen.getByRole("button", { name: "降序" }).click();
   expect(browse.onSortOrderChange).toHaveBeenCalledWith("asc");
   await ignore.click();

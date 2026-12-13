@@ -18,7 +18,7 @@ export const pending: Messages["pending"] = {
     ambiguous: "多个站点在该番号下匹配到不同的影片，因此未混用数据。请选择该文件对应的作品。",
     failed: "刮削因错误中止。修正原因后重试。",
     uncensored: "该影片已整理入库。请确认其版本类型，确认后将更新文件命名与海报角标。",
-    new_file: "当前媒体库设置为「仅登记」，新文件等待手动刮削。",
+    new_file: "当前媒体库设置为「手动确认」，新文件等待手动刮削。",
   },
   number: "番号",
   library: "库",

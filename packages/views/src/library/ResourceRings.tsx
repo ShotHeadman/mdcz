@@ -4,86 +4,102 @@ import { Check, ChevronRight, EyeOff, FileCode2, GalleryVerticalEnd, Image, Text
 import { useT } from "../i18n";
 
 const resources = [
-  { issue: "noNfo", icon: FileCode2, color: "text-sky-600 dark:text-sky-400" },
-  { issue: "missingPoster", icon: GalleryVerticalEnd, color: "text-teal-600 dark:text-teal-400" },
-  { issue: "missingBackdrop", icon: Image, color: "text-indigo-500 dark:text-indigo-400" },
-  { issue: "missingSynopsis", icon: TextAlignStart, color: "text-amber-600 dark:text-amber-400" },
+  { issue: "noNfo", icon: FileCode2 },
+  { issue: "missingPoster", icon: GalleryVerticalEnd },
+  { issue: "missingBackdrop", icon: Image },
+  { issue: "missingSynopsis", icon: TextAlignStart },
 ] as const;
+
+const ringTone = (percent: number, count: number, absent: number) => {
+  if (!absent) return "text-emerald-600 dark:text-emerald-400";
+  if (!count) return "text-muted-foreground/60";
+  if (percent >= 90) return "text-sky-600 dark:text-sky-400";
+  return "text-amber-600 dark:text-amber-400";
+};
 
 export function ResourceRings({
   summary,
-  active,
   onSelect,
-  compact = false,
 }: {
   summary: LibrarySummaryResponse;
-  active?: LibraryHealthIssue;
   onSelect: (issue: LibraryHealthIssue) => void;
-  compact?: boolean;
 }) {
   const t = useT().library.health;
   const { resourceTotal: total, missing, issues } = summary;
   if (!total) return null;
+
   return (
-    <div className={cn("flex flex-col @2xl:flex-row @2xl:items-center", compact ? "gap-1" : "gap-x-3 gap-y-2")}>
-      {!compact && <span className="text-xs font-semibold text-muted-foreground">{t.resources}</span>}
-      <div
-        className={cn(
-          "grid grow grid-cols-1 @[260px]:grid-cols-2",
-          compact ? "gap-1 @2xl:flex @2xl:flex-wrap" : "gap-2 @2xl:grid-cols-[repeat(auto-fit,minmax(140px,1fr))]",
-        )}
-      >
-        {resources.map(({ issue, icon: Icon, color }) => {
+    <div className="space-y-2">
+      <div className="text-[11px] font-semibold tracking-wide text-muted-foreground">{t.resources}</div>
+      <div className="grid grid-cols-1 gap-2.5 @[320px]:grid-cols-2 @2xl:grid-cols-4">
+        {resources.map(({ issue, icon: Icon }) => {
           const absent = missing[issue];
           if (absent === undefined) return null;
           const count = issues[issue];
-          const selected = active === issue;
           const percent = ((total - absent) / total) * 100;
           const label =
             percent > 99.9 && absent ? ">99.9" : percent > 0 && percent < 0.1 ? "<0.1" : Number(percent.toFixed(1));
           const Status = count ? ChevronRight : absent ? EyeOff : Check;
+          const tone = ringTone(percent, count, absent);
+          const complete = !absent;
+
           return (
             <button
               key={issue}
               type="button"
-              aria-pressed={compact ? selected : undefined}
-              disabled={!count && !selected}
+              disabled={!count}
               title={t.coverage(total - absent, total)}
               onClick={() => onSelect(issue)}
               className={cn(
-                "group flex items-center rounded-quiet-sm text-left transition-colors enabled:cursor-pointer enabled:hover:bg-surface-raised/70 focus-visible:outline-2 focus-visible:outline-ring",
-                compact ? "gap-1.5 px-1 py-1 @lg:px-2" : "gap-1.5 px-1 py-2 @lg:gap-2.5 @lg:px-2",
-                selected && "bg-surface-raised ring-1 ring-foreground/30",
+                "group flex items-center gap-3 rounded-quiet-md border border-border/50 bg-surface-low/50 px-3 py-2.5 text-left transition-colors",
+                "enabled:cursor-pointer enabled:hover:border-border enabled:hover:bg-surface-raised/70 focus-visible:outline-2 focus-visible:outline-ring",
               )}
             >
-              <span
-                className={cn(
-                  "relative grid shrink-0 place-items-center",
-                  color,
-                  compact ? "size-7" : "size-9 @lg:size-11",
-                )}
-              >
+              <span className={cn("relative grid size-10 shrink-0 place-items-center", tone)}>
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 40 40"
                   className="absolute inset-0 -rotate-90"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth={compact ? 4 : 3.3}
+                  strokeWidth={2.6}
                 >
-                  <circle cx="20" cy="20" r="17.5" className="opacity-15" />
-                  <circle cx="20" cy="20" r="17.5" pathLength="100" strokeDasharray={`${percent} 100`} />
+                  <circle cx="20" cy="20" r="17" className="opacity-15" />
+                  {percent > 0 && (
+                    <circle
+                      cx="20"
+                      cy="20"
+                      r="17"
+                      pathLength="100"
+                      strokeDasharray={`${percent} 100`}
+                      strokeLinecap="round"
+                    />
+                  )}
                 </svg>
-                <Icon aria-hidden className={compact ? "size-3.5" : "size-4 @lg:size-[18px]"} />
+                {complete ? (
+                  <Check aria-hidden className="size-4 stroke-[2.4]" />
+                ) : (
+                  <Icon
+                    aria-hidden
+                    className="size-4 text-muted-foreground transition-colors group-enabled:group-hover:text-foreground"
+                  />
+                )}
               </span>
-              <span className="flex min-w-0 flex-col gap-0.5 text-xs">
-                <span className="flex flex-wrap items-baseline gap-x-1.5 font-semibold">
-                  {t.labels[issue]}
-                  <span className={cn("font-numeric tabular-nums", !compact && "font-bold @lg:text-sm")}>{label}%</span>
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="flex items-baseline gap-1.5 text-xs font-semibold text-foreground">
+                  <span className="truncate">{t.labels[issue]}</span>
+                  <span className="font-numeric text-sm font-bold tabular-nums">{label}%</span>
                 </span>
                 <span className="flex items-center gap-0.5 text-[11px] text-muted-foreground">
-                  {count ? t.remaining(count) : absent ? t.ignored : t.complete}
-                  <Status aria-hidden className="size-3 shrink-0" />
+                  <span className="truncate">{count ? t.remaining(count) : absent ? t.ignored : t.complete}</span>
+                  <Status
+                    aria-hidden
+                    className={cn(
+                      "size-3 shrink-0 transition-transform",
+                      count > 0 && "group-hover:translate-x-0.5",
+                      complete && "text-emerald-600 dark:text-emerald-400",
+                    )}
+                  />
                 </span>
               </span>
             </button>

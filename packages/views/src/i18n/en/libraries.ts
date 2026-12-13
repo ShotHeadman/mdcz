@@ -27,9 +27,9 @@ export const libraries = {
     lastCheck: "Last checked",
     cancelled: "Check cancelled",
     checking: "Checking",
-    healthy: "All healthy",
+    healthy: "Files OK",
     incomplete: "Check incomplete",
-    affected: (count: number) => `Affected movies · ${count}`,
+    affected: (count: number) => `Movies with file issues · ${count}`,
     reasons: {
       missingFile: "Video missing",
       missingLink: "Link missing",
@@ -119,11 +119,11 @@ export const libraries = {
   automationLevels: {
     off: { label: "Off", description: "Only scrapes you start." },
     register: {
-      label: "Register only",
+      label: "Manual review",
       description: "New files are added to the pending queue for manual review and scraping.",
     },
     scrape: {
-      label: "Register and scrape",
+      label: "Auto-scrape",
       description: "Automatically scrape new files as soon as downloading or transfer finishes.",
     },
   } satisfies Record<AutomationLevel, { label: string; description: string }>,
