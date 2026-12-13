@@ -6,6 +6,7 @@ import {
   parseLibraryCrawlerData,
   RECENT_ACQUISITION_LIMIT,
   relinkLibraryFile,
+  removeLibraryFile,
   toLibraryEntryDto,
   toLibraryEntryFilter,
 } from "@mdcz/runtime/library";
@@ -73,7 +74,13 @@ export class LibraryService {
   }
 
   async removeFile(input: { fileId: string }): Promise<{ success: true }> {
-    (await this.persistence.getState()).repositories.library.removeFile(input.fileId);
+    const { library } = (await this.persistence.getState()).repositories;
+    await removeLibraryFile({
+      fileId: input.fileId,
+      entry: await library.getEntryByFileId(input.fileId),
+      resolveRoot: (id) => this.mediaRoots.get(id),
+      remove: (fileId) => library.removeFile(fileId),
+    });
     return { success: true };
   }
 

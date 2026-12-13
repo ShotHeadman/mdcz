@@ -135,7 +135,8 @@ export const library: Messages["library"] = {
 
   // Relink / remove file dialog
   relinkFileTitle: "重新关联文件",
-  removeFileDescription: "将从媒体库移除该文件记录，其他分盘文件仍会保留。",
+  removeFileDescription:
+    "将从媒体库移除该文件记录，并删除 MDCz 为它创建的 .strm 文件或符号链接；视频本身与其他分盘文件仍会保留。",
   mediaFolderLabel: (name: string) => `所在媒体目录：${name}`,
   newRelativePath: "新相对路径",
   confirm: "确认",

@@ -66,12 +66,12 @@ describe("inventory target conflicts", () => {
         expect.objectContaining({
           itemId: "one",
           message:
-            "Multiple videos of the same movie get the same target name and their resolution cannot tell them apart; please adjust naming rules",
+            "Multiple videos of the same movie get the same target name and neither their names nor their resolution tells them apart; please adjust naming rules",
         }),
         expect.objectContaining({
           itemId: "two",
           message:
-            "Multiple videos of the same movie get the same target name and their resolution cannot tell them apart; please adjust naming rules",
+            "Multiple videos of the same movie get the same target name and neither their names nor their resolution tells them apart; please adjust naming rules",
         }),
       ],
     });

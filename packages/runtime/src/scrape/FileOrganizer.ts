@@ -69,7 +69,7 @@ interface ResolveOutputPlanOptions {
 }
 
 export interface OrganizePlanOptions {
-  versionLabel?: string;
+  versionSuffix?: string;
 }
 
 export class FileOrganizer {
@@ -99,8 +99,8 @@ export class FileOrganizer {
     const outputRoot = resolve(target.outputPath);
     const outputDir = resolve(outputRoot, layout.folderRelativePath);
     if (!isPathInside(outputRoot, outputDir)) throw new Error("Generated path is outside the library output directory");
-    const placedName = options.versionLabel
-      ? `${parse(layout.targetVideoFileName).name} - ${options.versionLabel}${parse(layout.targetVideoFileName).ext}`
+    const placedName = options.versionSuffix
+      ? `${parse(layout.targetVideoFileName).name}${options.versionSuffix}${parse(layout.targetVideoFileName).ext}`
       : layout.targetVideoFileName;
     const nfoPath = join(outputDir, layout.nfoFileName);
     if (target.placement === "move" || target.placement === "hardlink" || target.placement === "copy") {

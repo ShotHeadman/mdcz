@@ -9,6 +9,7 @@ export * from "./mediaRootService";
 export * from "./pendingService";
 export * from "./registeredMedia";
 export * from "./relink";
+export * from "./removal";
 
 export interface RuntimeRecentAcquisition {
   id?: string;

@@ -95,7 +95,7 @@ const scrapeSchema = z.object({
   filenameBlacklistTokens: z.array(z.string()).default([]),
   /** File-name words, beside the built-in ones, that mark a Chinese-subtitled, cracked, leaked or uncensored file. */
   filenameSubtitleTokens: z.array(z.string()).default([]),
-  filenameUmrTokens: z.array(z.string()).default(["LTX"]),
+  filenameUmrTokens: z.array(z.string()).default([]),
   filenameLeakTokens: z.array(z.string()).default([]),
   filenameUncensoredTokens: z.array(z.string()).default([]),
   minVideoSizeMb: z.number().int().min(0).max(10240).default(0),

@@ -135,7 +135,8 @@ export const library = {
 
   // Relink / remove file dialog
   relinkFileTitle: "Relink File",
-  removeFileDescription: "This file record will be removed from the library; other disc parts will be kept.",
+  removeFileDescription:
+    "This file record will be removed from the library, along with the .strm file or symlink MDCz made for it; the video itself and other disc parts are kept.",
   mediaFolderLabel: (name: string) => `Media root: ${name}`,
   newRelativePath: "New relative path",
   confirm: "Confirm",

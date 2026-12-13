@@ -35,7 +35,7 @@ import type { DownloadManager } from "./download";
 import type { FileOrganizer, MediaLink, OrganizePlan, ResolvedPublicationLayout } from "./FileOrganizer";
 import { resolveFileInfoWithSubtitles } from "./media";
 import { getNfoReadCandidates, getNfoWritePaths, type NfoGenerator, type NfoOptions } from "./nfo";
-import { assignVersionLabels, versionHeight, versionKey } from "./organize/versionLabels";
+import { assignVersionSuffixes, versionHeight, versionKey } from "./organize/versionSuffixes";
 import {
   downloadCrawlerAssets,
   prepareOutputCrawlerData,
@@ -360,7 +360,7 @@ export class FileScraper {
       const { aggregation, crawlerData, translationError } = online;
       const planMember = (
         member: { fileInfo: FileInfo; localState?: NfoLocalState; options: FileScrapeOptions },
-        versionLabel?: string,
+        versionSuffix?: string,
       ) =>
         this.deps.fileOrganizer.plan(
           member.fileInfo,
@@ -369,7 +369,7 @@ export class FileScraper {
           member.options.target,
           member.localState,
           {
-            versionLabel,
+            versionSuffix,
           },
         );
       const plans = inspected.map((member) => planMember(member));
@@ -407,6 +407,7 @@ export class FileScraper {
                 playedPath: playedPath(plans[index]),
                 inPlace: placed === source,
                 multipart: Boolean(member.fileInfo.part),
+                number: member.fileInfo.number,
                 height: member.videoMeta?.height,
                 filenameResolution: member.fileInfo.resolution,
                 size: member.size,
@@ -414,13 +415,13 @@ export class FileScraper {
             }),
           )
         : [];
-      const labels = assignVersionLabels(candidates, occupiedKeys);
-      const labeledPlans = inspected.map((member, index) => {
-        const label = labels[index];
-        return label ? planMember(member, label) : plans[index];
+      const suffixes = assignVersionSuffixes(candidates, occupiedKeys);
+      const suffixedPlans = inspected.map((member, index) => {
+        const suffix = suffixes[index];
+        return suffix ? planMember(member, suffix) : plans[index];
       });
       const sharedNames = new Map<string, number[]>();
-      for (const [index, plan] of versioned ? labeledPlans.entries() : []) {
+      for (const [index, plan] of versioned ? suffixedPlans.entries() : []) {
         const key = versionKey(playedPath(plan));
         sharedNames.set(key, [...(sharedNames.get(key) ?? []), index]);
       }
@@ -433,16 +434,16 @@ export class FileScraper {
           return `${path.basename(sourcePaths[index])} (${formatBytes(candidates[index].size)}, ${resolution})`;
         });
         if (occupied) versions.unshift("the version already in the library");
-        const name = path.parse(playedPath(labeledPlans[indices[0]])).name;
+        const name = path.parse(playedPath(suffixedPlans[indices[0]])).name;
         throw new Error(
           `Versions of ${crawlerData.number} would share the name ${name}: ${versions.join(", ")}. ` +
-            'Versions are told apart by resolution: add it to the file name where it is missing (for example "-1080p" or "-4K"), mark a different edition (for example "-C" for subtitles), or remove the copy you don\'t need.',
+            'Versions are told apart by what their file names add after the number, or by resolution: add a suffix where it is missing (for example "-4K" or "-LTX"), or remove the copy you don\'t need.',
         );
       }
       const outputPlans = [];
       for (const [index, member] of inspected.entries()) {
         outputPlans.push(
-          await this.deps.fileOrganizer.resolveOutputPlan(labeledPlans[index], member.fileInfo.filePath, {
+          await this.deps.fileOrganizer.resolveOutputPlan(suffixedPlans[index], member.fileInfo.filePath, {
             existingMetadataDir: path.dirname(member.fileInfo.filePath),
             subtitleSidecars: member.subtitleSidecars,
             inventory,

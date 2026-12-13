@@ -56,7 +56,7 @@ import { AggregationService, type CrawlerPort, mergeSiteData, type SiteResultSin
 import { applyNameMappings } from "../scrape/applyNameMappings";
 import { DirectoryInventory } from "../scrape/DirectoryInventory";
 import { editedKeys, lockedKeys } from "../scrape/nfoEdits";
-import { assignVersionLabels } from "../scrape/organize/versionLabels";
+import { assignVersionSuffixes } from "../scrape/organize/versionSuffixes";
 import { decidePosterRebuild, resolvePosterBadgeStamp } from "../scrape/posterBadges";
 import { prepareOnlineMetadata } from "../scrape/prepareOnlineMetadata";
 import { publishMetadata } from "../scrape/publishMetadata";
@@ -911,9 +911,9 @@ export class MaintenanceRuntime {
     crawlerData: CrawlerData | undefined,
     signal?: AbortSignal,
   ): Promise<Array<{ plan?: ResolvedPublicationLayout; pathDiff?: PathDiff }>> {
-    const labels =
+    const suffixes =
       preset.output === "move" && crawlerData
-        ? assignVersionLabels(
+        ? assignVersionSuffixes(
             await Promise.all(
               files.map(async (file) => {
                 const playedPath = this.planMove(file, config, crawlerData).targetVideoPath;
@@ -922,6 +922,7 @@ export class MaintenanceRuntime {
                   playedPath,
                   inPlace: filesystemPathKey(file.fileInfo.filePath) === filesystemPathKey(playedPath),
                   multipart: Boolean(file.fileInfo.part),
+                  number: file.fileInfo.number,
                   filenameResolution: file.fileInfo.resolution,
                   size: (await this.inventory.stats(file.fileInfo.filePath)).size,
                 };
@@ -930,12 +931,12 @@ export class MaintenanceRuntime {
           )
         : [];
     return await Promise.all(
-      files.map((file, index) => this.buildPlan(file, config, preset, crawlerData, signal, labels[index])),
+      files.map((file, index) => this.buildPlan(file, config, preset, crawlerData, signal, suffixes[index])),
     );
   }
 
   // Organizing moves files already in the library, whatever transfer first placed them there.
-  private planMove(entry: LocalScanEntry, config: Configuration, crawlerData: CrawlerData, versionLabel?: string) {
+  private planMove(entry: LocalScanEntry, config: Configuration, crawlerData: CrawlerData, versionSuffix?: string) {
     if (!this.target) throw new Error("Organizing needs a library to organize into");
     return this.deps.fileOrganizer.plan(
       entry.fileInfo,
@@ -943,7 +944,7 @@ export class MaintenanceRuntime {
       config,
       { ...this.target, placement: "move" },
       entry.nfoLocalState,
-      { versionLabel },
+      { versionSuffix },
     );
   }
 
@@ -953,7 +954,7 @@ export class MaintenanceRuntime {
     preset: MaintenancePreset,
     crawlerData: CrawlerData | undefined,
     signal?: AbortSignal,
-    versionLabel?: string,
+    versionSuffix?: string,
   ): Promise<{
     plan?: ResolvedPublicationLayout;
     pathDiff?: PathDiff;
@@ -1001,7 +1002,7 @@ export class MaintenanceRuntime {
     }
 
     const plan = await this.deps.fileOrganizer.resolveOutputPlan(
-      this.planMove(entry, config, crawlerData, versionLabel),
+      this.planMove(entry, config, crawlerData, versionSuffix),
       entry.fileInfo.filePath,
       {
         existingMetadataDir: entry.nfoPath ? dirname(entry.nfoPath) : entry.currentDir,

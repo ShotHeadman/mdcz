@@ -100,7 +100,7 @@ export async function checkScrapeTargets(
     if (distinctSources.size < 2) continue;
     const message =
       new Set(siblings.map(({ group }) => group)).size === 1
-        ? "Multiple videos of the same movie get the same target name and their resolution cannot tell them apart; please adjust naming rules"
+        ? "Multiple videos of the same movie get the same target name and neither their names nor their resolution tells them apart; please adjust naming rules"
         : "Multiple movies have identical target filenames";
     for (const { member } of siblings) addConflict(conflicts, member, member.targetPath, message);
   }

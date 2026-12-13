@@ -48,8 +48,10 @@ export const scrape = {
   numberCopied: "Code copied",
   copyNumberFailed: "Failed to copy code",
   rescrapeFailed: "Failed to rescrape",
-  confirmRemoveGroup: (count: number, number: string) => `Remove ${count} records from the library?\n${number}`,
-  confirmRemoveSingle: (path: string) => `Remove this record from the library?\n${path}`,
+  confirmRemoveGroup: (count: number, number: string) =>
+    `Remove ${count} records from the library? The .strm files or symlinks MDCz made for them are deleted too.\n${number}`,
+  confirmRemoveSingle: (path: string) =>
+    `Remove this record from the library? The .strm file or symlink MDCz made for it is deleted too.\n${path}`,
   operationFailed: "Operation failed",
   unrecognizedNumber: "Unrecognized code",
   copyNumber: "Copy code",

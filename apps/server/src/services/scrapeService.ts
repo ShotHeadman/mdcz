@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ActorSourceProvider } from "@mdcz/runtime/actorSource";
 import type { CrawlerProvider } from "@mdcz/runtime/crawler";
+import { removeLibraryFile } from "@mdcz/runtime/library";
 import { type ActorSyncFollowUp, notifyMediaServersOfPublish } from "@mdcz/runtime/mediaserver";
 import type { NetworkClient } from "@mdcz/runtime/network";
 import {
@@ -348,7 +349,12 @@ export class ScrapeService {
       (candidate) => candidate.rootId === target.rootId && candidate.rootRelativePath === target.relativePath,
     );
     if (!file) throw new NotFoundError(`Library file not found: ${target.rootId}:${target.relativePath}`);
-    state.repositories.library.removeFile(file.id);
+    await removeLibraryFile({
+      fileId: file.id,
+      entry,
+      resolveRoot: (id) => this.mediaRoots.get(id),
+      remove: (fileId) => state.repositories.library.removeFile(fileId),
+    });
     this.taskEvents.invalidate("scrape-history");
     return { ok: true, ...target };
   }

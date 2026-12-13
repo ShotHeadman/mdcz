@@ -48,8 +48,10 @@ export const scrape: Messages["scrape"] = {
   numberCopied: "已复制番号",
   copyNumberFailed: "复制番号失败",
   rescrapeFailed: "重新刮削失败",
-  confirmRemoveGroup: (count: number, number: string) => `确定从媒体库移除 ${count} 项记录吗？\n${number}`,
-  confirmRemoveSingle: (path: string) => `确定从媒体库移除记录吗？\n${path}`,
+  confirmRemoveGroup: (count: number, number: string) =>
+    `确定从媒体库移除 ${count} 项记录吗？MDCz 为它们创建的 .strm 文件或符号链接也会删除。\n${number}`,
+  confirmRemoveSingle: (path: string) =>
+    `确定从媒体库移除记录吗？MDCz 为它创建的 .strm 文件或符号链接也会删除。\n${path}`,
   operationFailed: "操作失败",
   unrecognizedNumber: "未识别番号",
   copyNumber: "复制番号",

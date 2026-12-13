@@ -70,7 +70,7 @@ import { FileOrganizer } from "./FileOrganizer";
 import { FileScraper, type PreparedMovieGroup, type RuntimeScrapeSignalService } from "./FileScraper";
 import { admitScrapeGroups, type MovieGroup } from "./movieGroups";
 import { NfoGenerator } from "./nfo";
-import { versionKey } from "./organize/versionLabels";
+import { versionKey } from "./organize/versionSuffixes";
 import { checkScrapeTargets } from "./preflightScrapeTask";
 import { TranslateService } from "./TranslateService";
 import type { TranslationMappingStore } from "./translate/types";
