@@ -35,6 +35,12 @@ const HOST_BLOCK_PATTERNS = [
 
 const IMPIT_TIMEOUT_ERRORS = new Set(["TimeoutError", "ConnectTimeout", "ReadTimeout", "WriteTimeout", "PoolTimeout"]);
 
+// Missing DMM artwork redirects to a valid JPEG with HTTP 200.
+export const isDmmPlaceholder = (value: string): boolean => {
+  const url = URL.parse(value);
+  return url?.hostname === "imgsrc.dmm.com" && url.pathname.endsWith("/now_printing/now_printing.jpg");
+};
+
 /** Recognizes pages that answer for the network instead of the requested resource. */
 export const classifyBlockedPage = (url: string, body: string): FailureReason | null => {
   if (REGION_PATTERNS.some((pattern) => pattern.test(url) || pattern.test(body))) return "region_blocked";

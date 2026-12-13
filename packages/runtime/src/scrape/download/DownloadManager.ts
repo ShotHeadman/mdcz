@@ -9,6 +9,7 @@ import { type RuntimeDownloadNetworkClient, runWithNetworkChannel } from "../../
 import { type RuntimeLogger, runtimeLoggerService } from "../../shared";
 import type { ImageAlternatives } from "../aggregation";
 import { DirectoryInventory } from "../DirectoryInventory";
+import { prepareImageAlternativesForDownload } from "../output/prepareImageAlternativesForDownload";
 import { cutPoster } from "../posterCut";
 import { throwIfAborted } from "../utils/abort";
 import type { ImageDimensions } from "../utils/image";
@@ -36,7 +37,7 @@ export interface DownloadManagerOptions {
   logger?: Pick<RuntimeLogger, "info" | "warn">;
 }
 
-type PlainPosterSources = Pick<CrawlerData, "poster_source_url" | "thumb_source_url">;
+type PlainPosterSources = Pick<CrawlerData, "number" | "poster_source_url" | "thumb_source_url">;
 
 // A poster cropped from the cover names the cover as its source; any other source is the site's own poster.
 const scrapedSitePoster = (data: PlainPosterSources): string | undefined =>
@@ -141,23 +142,31 @@ export class DownloadManager {
    */
   async downloadPlainPoster(input: {
     data: PlainPosterSources;
+    coverAlternatives?: string[];
     cut?: PosterCut;
     targetPath: string;
     thumbPath?: string;
     signal?: AbortSignal;
   }): Promise<string | undefined> {
     const { data, cut, targetPath, signal } = input;
-    const resolveCover = async () =>
-      input.thumbPath ??
-      (data.thumb_source_url
-        ? (
-            await this.imageDownloader.downloadBestImage(
-              [data.thumb_source_url],
-              join(dirname(targetPath), ".mdcz-cover.jpg"),
-              signal,
-            )
-          )?.path
-        : undefined);
+    const resolveCover = async () => {
+      if (input.thumbPath) return input.thumbPath;
+      const cover = data.thumb_source_url;
+      if (!cover) return undefined;
+      // A manual crop belongs to the exact layout shown in the editor.
+      const alternatives = cut
+        ? undefined
+        : prepareImageAlternativesForDownload(
+            { number: data.number, thumb_url: cover },
+            { thumb_url: input.coverAlternatives },
+          ).thumb_url;
+      const saved = await this.imageDownloader.downloadBestImage(
+        buildImageCandidates(cover, alternatives),
+        join(dirname(targetPath), ".mdcz-cover.jpg"),
+        signal,
+      );
+      return saved?.path;
+    };
     return await runWithNetworkChannel("media", async () => {
       if (cut) {
         const sourcePath =

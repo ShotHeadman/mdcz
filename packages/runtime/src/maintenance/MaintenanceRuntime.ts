@@ -673,6 +673,7 @@ export class MaintenanceRuntime {
         const cut = entry.nfoLocalState?.posterRecord?.cut;
         const plainPoster = await this.deps.downloadManager.downloadPlainPoster({
           data: preparedCrawlerData,
+          coverAlternatives: committed?.imageAlternatives?.thumb_url,
           cut,
           // With the old extension the rebuilt poster replaces the old file instead of landing beside it.
           targetPath: join(stagingDir, `${posterName}${extname(keptPoster).toLowerCase()}`),

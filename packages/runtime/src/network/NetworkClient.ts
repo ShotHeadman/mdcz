@@ -18,7 +18,13 @@ import {
   preserveNetworkExecutionContext,
 } from "./networkExecution";
 import { RateLimiter } from "./RateLimiter";
-import { classifyBlockedPage, failureReasonForStatus, SiteError, toTransportSiteError } from "./siteError";
+import {
+  classifyBlockedPage,
+  failureReasonForStatus,
+  isDmmPlaceholder,
+  SiteError,
+  toTransportSiteError,
+} from "./siteError";
 
 const RETRY_STATUS_CODE = 429;
 const RETRY_AFTER_CAP_MS = 15_000;
@@ -82,6 +88,7 @@ type ProbeOptions = Omit<ImpitRequestInit, "method"> & {
   captureImageSize?: boolean;
 };
 type DownloadOptions = Omit<ImpitRequestInit, "method"> & {
+  expectedBytes?: number;
   readTimeoutMs?: number;
   totalTimeoutMs?: number;
 };
@@ -259,7 +266,11 @@ export class NetworkClient implements SiteRequestConfigRegistrar {
   }
 
   async download(url: string, outputPath: string, init: DownloadOptions = {}): Promise<string> {
-    const { readTimeoutMs, totalTimeoutMs, ...requestInit } = init;
+    const { expectedBytes, totalTimeoutMs, readTimeoutMs: idleTimeout, ...requestInit } = init;
+    const timeout = requestInit.timeout ?? this.resolveTimeoutMs();
+    // A full cover can take several request timeouts to transfer even when chunks keep arriving.
+    const largeDownload = (expectedBytes ?? 0) > IMAGE_METADATA_PROBE_RETRY_BYTES;
+    const readTimeoutMs = idleTimeout ?? (largeDownload ? timeout : undefined);
     const totalTimeoutSignal = totalTimeoutMs ? AbortSignal.timeout(totalTimeoutMs) : undefined;
     const signal =
       requestInit.signal && totalTimeoutSignal
@@ -274,11 +285,15 @@ export class NetworkClient implements SiteRequestConfigRegistrar {
           ...requestInit,
           method: "GET",
           signal,
-          timeout: totalTimeoutMs ?? requestInit.timeout,
+          timeout: totalTimeoutMs ?? (largeDownload ? Math.max(timeout, 30_000) : timeout),
         },
         undefined,
         {
           transformResponse: async (response) => {
+            if (isDmmPlaceholder(response.url || url)) {
+              response.abort();
+              throw new SiteError("not_found", `DMM returned a placeholder for ${url}`);
+            }
             if (!response.body) throw new Error(`Download response has no body: ${url}`);
             const handle = await open(temporaryPath, "w");
             try {
@@ -697,6 +712,10 @@ export class NetworkClient implements SiteRequestConfigRegistrar {
 
   private async toProbeResultWithImageSize(url: string, response: RawNetworkResponse): Promise<ProbeResult> {
     const result = this.toProbeResult(url, response);
+    if (isDmmPlaceholder(result.resolvedUrl)) {
+      response.abort();
+      return { ...result, ok: false, reason: "not_found" };
+    }
     const contentType = response.headers.get("content-type")?.toLowerCase() ?? null;
     if (contentType && !contentType.startsWith("image/")) {
       return result;

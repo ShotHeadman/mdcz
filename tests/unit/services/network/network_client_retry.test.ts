@@ -177,13 +177,13 @@ describe("NetworkClient retry policy", () => {
     expect(sleepMock).toHaveBeenCalledWith(1000);
   });
 
-  it("streams downloads through a temporary file before publishing the target", async () => {
+  it("retries interrupted transfers and publishes only complete downloads of real assets", async () => {
     const directory = await mkdtemp(join(tmpdir(), "mdcz-network-download-"));
     const target = join(directory, "trailer.mp4");
     fetchMock.mockResolvedValueOnce(new Response(Uint8Array.from([1, 2, 3, 4])));
 
     try {
-      const client = new NetworkClient({ getRetryCount: () => 0 });
+      const client = new NetworkClient({ getRetryCount: () => 1 });
       await expect(
         client.download("https://example.com/trailer.mp4", target, {
           readTimeoutMs: 1_000,
@@ -194,6 +194,29 @@ describe("NetworkClient retry policy", () => {
       await expect(readFile(target)).resolves.toEqual(Buffer.from([1, 2, 3, 4]));
       await expect(readdir(directory)).resolves.toEqual(["trailer.mp4"]);
       expect(fetchMock.mock.calls[0]?.[1]?.timeout).toBe(5_000);
+      const interrupted = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(16));
+        },
+        pull(controller) {
+          controller.error(new Error("connection reset"));
+        },
+      });
+      fetchMock.mockResolvedValueOnce(new Response(interrupted)).mockResolvedValueOnce(new Response("cover"));
+      await client.download("https://example.com/cover.jpg", target, { expectedBytes: 835_597 });
+      expect(fetchMock.mock.calls[1]?.[1]?.timeout).toBe(30_000);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      const placeholder = Object.assign(new Response("placeholder"), { abort: vi.fn() });
+      Object.defineProperty(placeholder, "url", {
+        value: "https://imgsrc.dmm.com/pics/mono/movie/n/now_printing/now_printing.jpg?w=800",
+      });
+      fetchMock.mockResolvedValueOnce(placeholder);
+      await expect(client.download("https://pics.dmm.co.jp/missing.jpg", target)).rejects.toMatchObject({
+        reason: "not_found",
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      await expect(readFile(target, "utf8")).resolves.toBe("cover");
+      await expect(readdir(directory)).resolves.toEqual(["trailer.mp4"]);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -272,6 +295,18 @@ describe("NetworkClient retry policy", () => {
 
   it("captures image dimensions from ranged probes and keeps a whole body the server sent anyway", async () => {
     const cases = [
+      {
+        setup: () => {
+          const { response } = createProbeResponse(JPEG_PROBE_BYTES, {
+            url: "https://imgsrc.dmm.com/pics/mono/movie/n/now_printing/now_printing.jpg?f=.jpg&w=800",
+          });
+          fetchMock.mockResolvedValueOnce(Object.assign(response, { abort: vi.fn() }));
+        },
+        url: "https://pics.dmm.co.jp/missing.jpg",
+        expectedResult: { ok: false, status: 200, reason: "not_found" },
+        expectedRanges: ["bytes=0-65535"],
+        expectedBody: undefined,
+      },
       {
         setup: () => {
           const { response: initialResponse } = createProbeResponse(JPEG_PROBE_BYTES.subarray(0, 20), {
