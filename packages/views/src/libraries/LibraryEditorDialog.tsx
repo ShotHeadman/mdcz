@@ -530,7 +530,7 @@ export function NamingPreview({
               <span className="mr-2 inline-block min-w-[4em] text-muted-foreground">
                 {t.settings.namingPreviewSamples[item.sample]}
               </span>
-              <div className="space-y-1 break-all font-mono">
+              <div className="space-y-1 wrap-anywhere font-mono">
                 <div>{t.settings.namingPreview.source(item.sourcePath)}</div>
                 <div>{t.settings.namingPreview.organized(item.mediaPath)}</div>
                 {item.metadataDir ? <div>{t.settings.namingPreview.metadataDir(item.metadataDir)}</div> : null}

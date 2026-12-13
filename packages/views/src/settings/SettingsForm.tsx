@@ -5,7 +5,7 @@ import { useT } from "../i18n";
 import { AdvancedSettingsFooterContent } from "./SettingsFooter";
 import { useSettingsSearch } from "./SettingsSearchContext";
 import { useSettingsServices } from "./SettingsServices";
-import { type FieldAnchor, isRecord } from "./settingsRegistry";
+import type { FieldAnchor } from "./settingsRegistry";
 import { useToc } from "./TocContext";
 import {
   AdvancedTopLevelSection,
@@ -28,31 +28,13 @@ function toStringArray(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === "string");
 }
 
-function toSiteOptions(value: unknown): string[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  const outputs: string[] = [];
-  for (const item of value) {
-    if (typeof item === "string") {
-      outputs.push(item);
-      continue;
-    }
-    if (isRecord(item) && typeof item.site === "string") {
-      outputs.push(item.site);
-    }
-  }
-  return outputs;
-}
-
 function useCrawlerSiteOptions(flatDefaults: Record<string, unknown>): string[] {
   const services = useSettingsServices();
   const { data } = useLoad(() => services.listCrawlerSites(), "sites");
 
   return useMemo(() => {
     const fromConfig = toStringArray(flatDefaults["scrape.sites"]);
-    return Array.from(new Set([...toSiteOptions(data?.sites), ...fromConfig]));
+    return Array.from(new Set([...(data?.sites.map(({ site }) => site) ?? []), ...fromConfig]));
   }, [data, flatDefaults]);
 }
 

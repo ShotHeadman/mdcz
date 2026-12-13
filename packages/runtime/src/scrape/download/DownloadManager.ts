@@ -3,7 +3,7 @@ import { buildMovieAssetFileNames } from "@mdcz/shared/assetNaming";
 import type { Configuration } from "@mdcz/shared/config";
 import type { MovieNaming } from "@mdcz/shared/mediaLibrary";
 import { resolveThumbToPosterCropRegion } from "@mdcz/shared/posterCrop";
-import type { CrawlerData, DiscoveredAssets, DownloadedAssets, PosterCut } from "@mdcz/shared/types";
+import type { CrawlerData, DiscoveredAssets, PosterCut } from "@mdcz/shared/types";
 import sharp from "sharp";
 import { type RuntimeDownloadNetworkClient, runWithNetworkChannel } from "../../network";
 import { type RuntimeLogger, runtimeLoggerService } from "../../shared";
@@ -23,6 +23,7 @@ import type {
   DownloadCallbacks,
   DownloadExecutionContext,
   DownloadExecutionPlan,
+  DownloadResult,
 } from "./assets/types";
 import { ImageDownloadService } from "./ImageDownloadService";
 import { type ImageHostCooldownStore, ImageHostCooldownTracker } from "./ImageHostCooldownTracker";
@@ -79,8 +80,8 @@ export class DownloadManager {
     imageAlternatives: Partial<ImageAlternatives> = {},
     callbacks?: DownloadCallbacks,
     options: DownloadExecutionOptions = {},
-  ): Promise<DownloadedAssets> {
-    const assets: DownloadedAssets = {
+  ): Promise<DownloadResult> {
+    const assets: DownloadResult = {
       sceneImages: [],
       downloaded: [],
     };

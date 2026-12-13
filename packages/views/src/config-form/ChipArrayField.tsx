@@ -26,9 +26,20 @@ interface ChipArrayFieldProps extends ControlProps {
   values: string[];
   onChange: (values: string[]) => void;
   placeholder?: string;
-  options?: ChipArrayOption[]; // If provided, use a multi-select dropdown instead of free-form input
+  options?: ChipArrayOption[];
+  separators?: RegExp;
+  name?: string;
   showBulkActions?: boolean;
   defaultOpen?: boolean;
+}
+
+export function appendChipValues(values: string[], raw: string, separators: RegExp): string[] {
+  const next = [...values];
+  for (const part of raw.split(separators)) {
+    const value = part.trim();
+    if (value && !next.includes(value)) next.push(value);
+  }
+  return next;
 }
 
 export function ChipArrayField({
@@ -36,6 +47,8 @@ export function ChipArrayField({
   onChange,
   placeholder,
   options,
+  separators = /[,，\s]+/u,
+  name,
   showBulkActions = false,
   defaultOpen = false,
   ...control
@@ -43,7 +56,6 @@ export function ChipArrayField({
   const t = useT();
   const [inputValue, setInputValue] = useState("");
   const [open, setOpen] = useState(defaultOpen);
-  const separators = /[,，\s]+/u;
   const resolvedOptions = Array.isArray(options)
     ? options.map((option) => (typeof option === "string" ? { value: option, label: option } : option))
     : [];
@@ -54,37 +66,24 @@ export function ChipArrayField({
     values.length === resolvedOptions.length &&
     resolvedOptions.every((option) => values.includes(option.value));
 
-  const addValues = (newValues: string[]) => {
-    const next = [...values];
-    let changed = false;
-    for (const raw of newValues) {
-      const trimmed = raw.trim();
-      if (trimmed && !next.includes(trimmed)) {
-        next.push(trimmed);
-        changed = true;
-      }
-    }
-    if (changed) {
-      onChange(next);
+  const addValues = (raw: string) => {
+    const next = appendChipValues(values, raw, separators);
+    if (next.length > values.length) onChange(next);
+    setInputValue("");
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter" || event.key === "," || event.key === "，") {
+      event.preventDefault();
+      if (inputValue.trim()) addValues(inputValue);
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" || e.key === "," || e.key === "，") {
-      e.preventDefault();
-      if (inputValue.trim()) {
-        addValues(inputValue.split(separators));
-        setInputValue("");
-      }
-    }
-  };
-
-  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    const pasted = e.clipboardData.getData("text");
-    if (pasted.split(separators).length > 1) {
-      e.preventDefault();
-      addValues(pasted.split(separators));
-      setInputValue("");
+  const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = event.clipboardData.getData("text");
+    if (pasted.search(separators) >= 0) {
+      event.preventDefault();
+      addValues(pasted);
     }
   };
 
@@ -204,11 +203,11 @@ export function ChipArrayField({
           </PopoverContent>
         </Popover>
       ) : (
-        // Free-form tag mode
         <div className="flex flex-col gap-2 w-full">
           <div className="flex gap-2">
             <Input
               {...control}
+              name={name}
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -219,10 +218,7 @@ export function ChipArrayField({
             <Button
               type="button"
               onClick={() => {
-                if (inputValue.trim()) {
-                  addValues(inputValue.split(separators));
-                  setInputValue("");
-                }
+                if (inputValue.trim()) addValues(inputValue);
               }}
               variant="outline"
               size="sm"
@@ -241,10 +237,14 @@ export function ChipArrayField({
                   className="pl-2 pr-1 py-0.5 h-6 text-xs font-medium bg-background border shadow-xs gap-1.5 shrink-0 group"
                 >
                   <span>{value}</span>
-                  <X
-                    className="h-3 w-3 opacity-50 hover:opacity-100 rounded-xs hover:bg-destructive/20 hover:text-destructive transition-all cursor-pointer"
+                  <button
+                    type="button"
+                    aria-label={`${t.common.remove} ${value}`}
                     onClick={() => removeValue(value)}
-                  />
+                    className="cursor-pointer rounded-xs opacity-50 transition-all hover:bg-destructive/20 hover:text-destructive hover:opacity-100"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
                 </Badge>
               ))}
             </div>

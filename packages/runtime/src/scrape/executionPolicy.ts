@@ -1,5 +1,6 @@
 import { type Configuration, OFFICIAL_SITE_HOSTS, resolveSiteUrl } from "@mdcz/shared/config";
 import { Website } from "@mdcz/shared/enums";
+import { MEDIA_SERVER_CONCURRENCY } from "../mediaserver/client";
 import type { RuntimeNetworkClient } from "../network";
 import { createScrapeRestGate, type ScrapeRestGate, type ScrapeRestGateLogger } from "./restGate";
 
@@ -26,10 +27,18 @@ export const getScrapeConcurrency = (configuration: Configuration): number =>
 export const applyScrapeNetworkPolicy = (
   networkClient: RuntimeNetworkClient | ScrapeNetworkPolicyClient,
   configuration: Configuration,
-): void => {
-  if (!hasScrapeNetworkPolicyApi(networkClient)) {
-    return;
+  previousServers: ReadonlySet<string> = new Set(),
+): Set<string> => {
+  const servers = new Set<string>();
+  if (!hasScrapeNetworkPolicyApi(networkClient)) return servers;
+  for (const { url } of [configuration.emby, configuration.jellyfin]) {
+    const host = URL.parse(url)?.host;
+    if (host) servers.add(host);
   }
+  for (const host of previousServers) {
+    if (!servers.has(host)) networkClient.clearDomainLimit?.(host);
+  }
+  for (const host of servers) networkClient.setDomainLimit(host, 5, MEDIA_SERVER_CONCURRENCY);
 
   const javdbHosts = new Set([
     ...OFFICIAL_SITE_HOSTS[Website.JAVDB],
@@ -43,6 +52,7 @@ export const applyScrapeNetworkPolicy = (
       networkClient.clearDomainLimit?.(host);
     }
   }
+  return servers;
 };
 
 export const createScrapeExecutionPolicy = (

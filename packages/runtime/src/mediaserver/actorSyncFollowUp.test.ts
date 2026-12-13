@@ -1,7 +1,7 @@
 import { defaultConfiguration } from "@mdcz/shared/config";
 import type { ActorSyncJobDto } from "@mdcz/shared/serverDtos";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getNetworkSignal, type RuntimeNetworkClient } from "../network";
+import { getNetworkSignal, type RuntimeNetworkClient, SiteError } from "../network";
 import { noopRuntimeLogger } from "../shared";
 import { ActorSyncFollowUp } from "./actorSyncFollowUp";
 import { PersonSyncLock } from "./personSync";
@@ -62,12 +62,12 @@ describe("ActorSyncFollowUp", () => {
       claimed: ["Actor B", "Actor C"],
     },
     {
-      name: "retries searches that fail while the server scans",
-      actors: ["Actor A", "Actor B"],
-      failingSearches: 3,
-      expected: { status: "completed", total: 2, found: 2, synced: 2, notFound: 0, scanMissed: [] },
-      lookedUp: ["Actor A", "Actor B"],
-      claimed: ["Actor A", "Actor B"],
+      name: "pauses on an outage, then continues past an individual search error",
+      actors: ["Actor A", "Actor B", "Actor C", "Actor D"],
+      failingSearches: 5,
+      expected: { status: "completed", total: 4, found: 4, synced: 4, notFound: 0, scanMissed: [] },
+      lookedUp: ["Actor A", "Actor B", "Actor C", "Actor D"],
+      claimed: ["Actor A", "Actor B", "Actor C", "Actor D"],
     },
     {
       name: "gives up on actors still missing at the deadline, leaving manual syncs free meanwhile",
@@ -133,6 +133,7 @@ describe("ActorSyncFollowUp", () => {
   }) => {
     let refreshedAt: number | undefined;
     const lookups: string[] = [];
+    const attempts: number[] = [];
     let searchFailuresLeft = failingSearches;
     const writes: Array<{ method: string; path: string; body?: string }> = [];
     const photoTags = new Map(noPhoto.map((name) => [name, "server-found"]));
@@ -148,9 +149,14 @@ describe("ActorSyncFollowUp", () => {
             const signal = getNetworkSignal();
             return await new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason)));
           }
+          if (refreshedAt !== undefined) attempts.push(Date.now() - refreshedAt);
           if (refreshedAt !== undefined && searchFailuresLeft > 0) {
             searchFailuresLeft -= 1;
-            throw new Error("Jellyfin is busy scanning");
+            if (searchFailuresLeft === 4)
+              throw new SiteError("rate_limited", "Busy", { httpStatus: 429, retryAfterMs: 10000 });
+            if (searchFailuresLeft === 3) throw new SiteError("network_error", "Connection lost");
+            if (searchFailuresLeft > 0) throw new Error("HTTP 503 busy");
+            throw new Error("HTTP 400 invalid name");
           }
           // The search also matches longer names; only the exact one is the actor.
           const similar = { Id: `id-${name}-similar`, Name: `${name} Similar`, ImageTags: {} };
@@ -246,6 +252,7 @@ describe("ActorSyncFollowUp", () => {
     });
 
     followUp.collect("run-1", { actors, directories }, configuration);
+    if (failingSearches) await vi.advanceTimersByTimeAsync(0);
     let settled = false;
     const startedAt = Date.now();
     const finished = followUp.finish("run-1").finally(() => {
@@ -274,6 +281,7 @@ describe("ActorSyncFollowUp", () => {
       expect.objectContaining({ runId: "run-1", servers: ["jellyfin"], failed: 0, ...expected }),
     ]);
     expect([...new Set(lookups)]).toEqual(lookedUp);
+    if (failingSearches) expect(attempts).toEqual([0, 0, 10000, 10000, 15000, 15000, 15000, 15000, 20000]);
     // The library folder is scanned at once; people are never refreshed, which would search TMDb for them.
     expect(writes.filter(({ path }) => path.endsWith("/Refresh")).map(({ path }) => path)).toEqual([
       "/Items/library/Refresh",

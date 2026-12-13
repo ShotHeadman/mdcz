@@ -1,24 +1,14 @@
 import { constants } from "node:fs";
-import { copyFile, lstat, readdir, stat } from "node:fs/promises";
+import { copyFile, readdir, stat } from "node:fs/promises";
 import { dirname, extname, join, parse } from "node:path";
 import { filesystemPathKey, type MediaRoot, resolveRootRelativePath } from "@mdcz/media-store";
 import type { LibraryRepository } from "@mdcz/persistence";
 import type { SubtitleMatchResult } from "@mdcz/shared/toolTypes";
 import { extractNumber, type FilenameRules, parseFileInfo, withPartFromRun } from "../scrape/utils/number";
 import { SUBTITLE_EXTENSIONS } from "../scrape/utils/subtitles";
-import { runtimeLoggerService, toErrorMessage } from "../shared";
+import { entryExists, runtimeLoggerService, toErrorMessage } from "../shared";
 
 const LANGUAGE_SUFFIX = /\.(?:zh|zho|chi|chs|cht|cn|sc|tc|ja|jp|jpn|en|eng|ko|kor)(?:[-_][a-z]+)?$/iu;
-
-const exists = async (path: string): Promise<boolean> => {
-  try {
-    await lstat(path);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw error;
-  }
-};
 
 /** Copies each subtitle under `directory` next to the library videos of its number and part, named after them. */
 export const matchSubtitles = async (
@@ -76,7 +66,7 @@ export const matchSubtitles = async (
       const root = roots.get(video.rootId);
       if (!root) throw new Error(`Media root not found: ${video.rootId}`);
       const videoPath = resolveRootRelativePath(root, video.relativePath);
-      if (!(await exists(videoPath))) continue;
+      if (!(await entryExists(videoPath))) continue;
       matches.push({
         movieId: video.movieId,
         target: join(dirname(videoPath), `${parse(videoPath).name}${language}${extname(subtitle)}`),
@@ -90,7 +80,7 @@ export const matchSubtitles = async (
     const missing: typeof matches = [];
     for (const match of matches) {
       const key = filesystemPathKey(match.target);
-      if (claimedTargets.has(key) || (await exists(match.target))) continue;
+      if (claimedTargets.has(key) || (await entryExists(match.target))) continue;
       claimedTargets.add(key);
       missing.push(match);
     }

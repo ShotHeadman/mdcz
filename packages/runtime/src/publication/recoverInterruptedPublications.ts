@@ -1,17 +1,8 @@
-import { lstat, rename, rm } from "node:fs/promises";
+import { rename, rm } from "node:fs/promises";
 import path from "node:path";
-import { type RuntimeLogger, runtimeLoggerService, toErrorMessage } from "../shared";
+import { entryExists, type RuntimeLogger, runtimeLoggerService, toErrorMessage } from "../shared";
 import { assertMoveTargetAbsent } from "./MoveOutput";
 import { isArtifactBackupPath, type PublicationJournalStore, publicationJournal } from "./publicationJournal";
-
-const exists = async (filePath: string): Promise<boolean> =>
-  await lstat(filePath).then(
-    () => true,
-    (error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return false;
-      throw error;
-    },
-  );
 
 /** Attaches the journal for this run and undoes what an interrupted earlier run left behind. */
 export const recoverInterruptedPublications = async (
@@ -29,14 +20,14 @@ export const recoverInterruptedPublications = async (
       const volume = path.parse(entry.path).root;
       let volumeReachable = reachableVolumes.get(volume);
       if (volumeReachable === undefined) {
-        volumeReachable = await exists(volume).catch(() => false);
+        volumeReachable = await entryExists(volume).catch(() => false);
         reachableVolumes.set(volume, volumeReachable);
       }
       // An unreachable folder, such as a network or cloud mount that is offline, keeps its record for a later start.
-      if (!volumeReachable || !(await exists(path.dirname(entry.path)))) continue;
+      if (!volumeReachable || !(await entryExists(path.dirname(entry.path)))) continue;
       if (entry.restoreTo === null) {
         await rm(entry.path, { recursive: true, force: true });
-      } else if (await exists(entry.path)) {
+      } else if (await entryExists(entry.path)) {
         if (isArtifactBackupPath(entry.path, entry.restoreTo)) {
           // A direct-write backup still on disk means the target holds an uncommitted or truncated write.
           await rm(entry.restoreTo, { force: true });

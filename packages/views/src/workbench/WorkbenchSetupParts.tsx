@@ -324,7 +324,7 @@ export function CandidateList({
           <summary className="cursor-pointer font-medium">
             {t.workbench.inaccessiblePathsWarning(warnings.count)}
           </summary>
-          <ul className="mt-2 max-h-24 space-y-1 overflow-y-auto break-all font-mono text-xs text-muted-foreground">
+          <ul className="mt-2 max-h-24 space-y-1 overflow-y-auto wrap-anywhere font-mono text-xs text-muted-foreground">
             {warnings.paths.map((path) => (
               <li key={path}>{path}</li>
             ))}
@@ -452,7 +452,7 @@ export function CandidateList({
               <div className="text-sm font-medium">
                 {recursive ? t.workbench.noVideosFoundRecursive : t.workbench.noVideosFoundCurrent}
               </div>
-              <div className="max-w-xl break-all font-mono text-xs">{scanDir}</div>
+              <div className="max-w-xl wrap-anywhere font-mono text-xs">{scanDir}</div>
               {supportedExtensions.length > 0 ? (
                 <div className="text-xs">{t.workbench.supportedTypes(supportedExtensions.join(", "))}</div>
               ) : null}

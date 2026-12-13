@@ -50,7 +50,6 @@ export function SettingsLayout({
   return (
     <TocProvider scrollContainerRef={scrollContainerRef}>
       <div className="flex h-full flex-col bg-surface-canvas overflow-hidden">
-        {/* Sticky / Fixed Header with Search & Profile Capsule */}
         <header className="sticky top-0 z-30 shrink-0 border-b border-border/40 bg-surface-canvas/85 backdrop-blur-md">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3 md:px-10">
             <div className="flex items-center gap-3 min-w-0">
@@ -80,7 +79,6 @@ export function SettingsLayout({
           </div>
         </header>
 
-        {/* Main Scrollable Content */}
         <div ref={scrollContainerRef} className="flex-1 overflow-y-auto scroll-smooth">
           <div className="mx-auto flex max-w-6xl gap-6 px-6 pb-24 pt-8 md:px-10">
             <div className="min-w-0 flex-1">{children}</div>

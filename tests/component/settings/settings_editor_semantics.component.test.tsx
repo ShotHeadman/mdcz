@@ -353,7 +353,7 @@ test.each(["deepl", "baidu"] as const)("translation verification sends edited %s
       }}
       services={createSettingsServices({ testTranslation })}
     >
-      <TranslateTopLevelSection forceOpen />
+      <TranslateTopLevelSection />
     </FormHarness>,
   );
   const credentials =
@@ -377,7 +377,7 @@ test.each(["deepl", "baidu"] as const)("translation verification sends edited %s
 test("settings sections expose public labels and the library template notice", async () => {
   const network = await render(
     <FormHarness values={{ ...defaultConfiguration, network: { ...defaultConfiguration.network, proxyType: "none" } }}>
-      <NetworkTopLevelSection forceOpen />
+      <NetworkTopLevelSection />
     </FormHarness>,
   );
   await expect.element(network.getByText("网络连接")).toBeVisible();
@@ -387,7 +387,7 @@ test("settings sections expose public labels and the library template notice", a
 
   const translate = await render(
     <FormHarness values={defaultConfiguration}>
-      <TranslateTopLevelSection forceOpen />
+      <TranslateTopLevelSection />
     </FormHarness>,
   );
   await expect.element(translate.getByText("翻译服务")).toBeVisible();
@@ -399,7 +399,7 @@ test("settings sections expose public labels and the library template notice", a
 
   const naming = await render(
     <FormHarness values={{ naming: { nfoTitleTemplate: "{title}" } }}>
-      <NamingTopLevelSection forceOpen />
+      <NamingTopLevelSection />
     </FormHarness>,
   );
   // Templates and file naming are per library now, so the naming section points there instead.

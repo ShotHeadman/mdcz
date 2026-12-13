@@ -436,7 +436,7 @@ export function AmazonPosterWorkspaceDetail({
       >
         {scanning ? t.tools.scanning : t.tools.startScan}
       </Button>
-      {scanError ? <p className="break-all text-sm text-destructive">{scanError}</p> : null}
+      {scanError ? <p className="wrap-anywhere text-sm text-destructive">{scanError}</p> : null}
       {applyOutcome && !dialogOpen ? (
         <p className={cn("text-sm", applyOutcome.failed > 0 ? "text-destructive" : "text-muted-foreground")}>
           {t.tools.replaceOutcome(applyOutcome)}
@@ -535,7 +535,7 @@ export function AmazonPosterWorkspaceDetail({
                             <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
                               <div className="min-w-0">
                                 <div className="text-sm font-semibold text-foreground">{state.scan.number}</div>
-                                <div className="break-all text-sm text-muted-foreground">{state.scan.title}</div>
+                                <div className="wrap-anywhere text-sm text-muted-foreground">{state.scan.title}</div>
                               </div>
                               <div className="text-xs text-muted-foreground">
                                 {t.tools.elapsed(formatElapsed(state.lookup?.elapsedMs))}
@@ -543,7 +543,7 @@ export function AmazonPosterWorkspaceDetail({
                             </div>
 
                             {state.applyError ? (
-                              <p className="break-all text-sm text-destructive">{state.applyError}</p>
+                              <p className="wrap-anywhere text-sm text-destructive">{state.applyError}</p>
                             ) : null}
 
                             <div className="space-y-2">

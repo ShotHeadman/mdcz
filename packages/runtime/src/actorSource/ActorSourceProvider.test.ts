@@ -5,23 +5,25 @@ import { ActorSourceRegistry } from "./registry";
 import type { ActorSourceResult, BaseActorSource } from "./types";
 
 describe("ActorSourceProvider media-server ports", () => {
-  it("reports an unregistered source as a failed result instead of throwing", async () => {
+  it("keeps the configured spelling when a source is unavailable", async () => {
     const provider = new ActorSourceProvider({ registry: new ActorSourceRegistry() });
 
-    const result = await provider.lookup(
-      {
-        paths: { actorPhotoFolder: "", mediaPath: "" },
-        nameMappings: { actors: [] },
-        personSync: {
-          personImageSources: ["gfriends"],
-          personOverviewSources: [],
-        },
-      } as never,
-      "Actor A",
-    );
+    for (const name of ["Actor A", "ActorA"]) {
+      const result = await provider.lookup(
+        {
+          paths: { actorPhotoFolder: "", mediaPath: "" },
+          nameMappings: { actors: [{ name, aliases: ["Stage Name"] }] },
+          personSync: {
+            personImageSources: ["gfriends"],
+            personOverviewSources: [],
+          },
+        } as never,
+        "Stage Name",
+      );
 
-    expect(result.profile).toEqual({ name: "Actor A" });
-    expect(result.warnings).toEqual(['Actor source "gfriends" is not registered.']);
+      expect(result.profile).toEqual({ name, aliases: ["Stage Name"] });
+      expect(result.warnings).toEqual(['Actor source "gfriends" is not registered.']);
+    }
   });
 
   it("stops calling later sources once the required field is satisfied", async () => {

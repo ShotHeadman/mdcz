@@ -61,6 +61,7 @@ export const installPoster = async (
   posterPath: string,
   cut: PosterCut | { file: string; crop: NormalizedCropRegion },
   context: PosterInstallContext,
+  inventory = new DirectoryInventory(),
 ): Promise<void> => {
   const { nfoPath, crawlerData } = entry;
   const { library, roots } = context.publication;
@@ -95,7 +96,6 @@ export const installPoster = async (
     const registered = library && nfoPath ? await resolveRegisteredNfoPaths(nfoPath, library, roots) : undefined;
     const movieId = registered?.movieId ?? context.publication.movieId;
     const nfoPaths = record ? (registered?.paths ?? entry.nfoPaths) : [];
-    const inventory = new DirectoryInventory();
     const release = await acquireOutputDirectories([posterPath, ...nfoPaths], (directory) =>
       inventory.canonicalDirectory(directory),
     );

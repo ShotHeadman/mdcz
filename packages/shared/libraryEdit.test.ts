@@ -5,7 +5,7 @@ import type { CrawlerData } from "./types";
 it("applies one field operation without losing list order or actor profiles", () => {
   const profiles = [
     { name: "ＡＩ", aliases: ["Alias"], height_cm: 170, photo_url: "https://example.com/a.jpg" },
-    { name: "Actor B", aliases: ["B"] },
+    { name: "Actor B", aliases: ["B"], birth_date: "1998-01-01", height_cm: 164 },
   ];
   const data: CrawlerData = {
     title: "Movie",
@@ -55,7 +55,10 @@ it("applies one field operation without losing list order or actor profiles", ()
     { edit: { field: "genres", operation: "map", from: ["SD"], to: "HD" }, changes: null },
     {
       edit: { field: "actors", operation: "map", from: ["Actor B"], to: "AI" },
-      changes: { actors: ["AI"], actor_profiles: [{ ...profiles[0], name: "AI", aliases: ["Alias", "B", "Actor B"] }] },
+      changes: {
+        actors: ["AI"],
+        actor_profiles: [{ ...profiles[0], name: "AI", birth_date: "1998-01-01", aliases: ["Alias", "B", "Actor B"] }],
+      },
     },
   ];
   for (const { edit, changes } of cases) {

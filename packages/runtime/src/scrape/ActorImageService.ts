@@ -1,10 +1,11 @@
+import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorNames";
+import { mergeActorProfiles } from "@mdcz/shared/actorProfile";
 import type { Configuration } from "@mdcz/shared/config";
 import type { ActorProfile } from "@mdcz/shared/types";
 import { type RuntimeNetworkClient, runWithNetworkChannel } from "../network";
 import { noopRuntimeLogger, type RuntimeLogger } from "../shared";
 import { ActorImageFileStore, type ActorImageLookupOptions } from "./actorImage/ActorImageFileStore";
 import { ActorPhotoMaterializer } from "./actorImage/ActorPhotoMaterializer";
-import { mergeActorProfiles, normalizeActorName, toUniqueActorNames } from "./actorImage/utils";
 import type { RuntimeActorImageService, RuntimeActorSourceHint, RuntimeActorSourceProvider } from "./actorOutput";
 import { throwIfAborted } from "./utils/abort";
 

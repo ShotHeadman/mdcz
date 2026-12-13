@@ -19,7 +19,7 @@ import {
 } from "@mdcz/ui";
 import { Loader2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import type { ControllerRenderProps, FieldValues, RegisterOptions } from "react-hook-form";
+import type { ControllerRenderProps, FieldValues } from "react-hook-form";
 import { useFormContext } from "react-hook-form";
 import { toast } from "sonner";
 import { useT } from "../i18n";
@@ -61,12 +61,10 @@ interface BaseFieldProps extends Omit<FieldProps, "className"> {
   children: (field: ControllerRenderProps<FieldValues, string>) => ReactNode;
   /** Free text saves after a pause; discrete controls such as switches and pickers save at once. */
   commitMode?: CommitMode;
-  rules?: RegisterOptions;
 }
 
 const BOX_CLASS = "h-8 w-full bg-background/50 text-sm transition-all focus:bg-background";
 
-/** Wires a form field to auto-save and lays it out in a `SettingTopic`, which names it. */
 export function BaseField({ name, labelAddon, children, before, after, ...item }: BaseFieldProps) {
   const sectionMode = useSettingsSectionMode();
   if (!shouldRenderFieldInSectionMode(name, sectionMode)) return null;
@@ -96,7 +94,6 @@ function FieldItem({
   description,
   children,
   commitMode = "immediate",
-  rules,
   caption,
   hintClassName,
 }: Omit<BaseFieldProps, "labelAddon" | "before" | "after"> & { hintClassName?: string }) {
@@ -109,7 +106,6 @@ function FieldItem({
     <FormField
       control={form.control}
       name={name}
-      rules={rules}
       render={({ field, fieldState }) => (
         <FormItem data-field-name={name} data-captions={caption ? "" : undefined} className="block min-w-0 space-y-1">
           {caption && (
@@ -129,8 +125,6 @@ function FieldItem({
     />
   );
 }
-
-// ── Boolean ──
 
 /** Turns its topic on or off. */
 export function BoolField({ name, description }: { name: FieldKey; description?: string }) {
@@ -167,8 +161,6 @@ export function CheckboxField({ name, onEnable }: { name: FieldKey; onEnable?: (
     </FieldItem>
   );
 }
-
-// ── Text ──
 
 export function TextField({
   name,
@@ -267,8 +259,6 @@ export function UrlField({
   );
 }
 
-// ── Number ──
-
 /** A captioned box fills its column; without a caption it is a small box inside a sentence. */
 export function NumberField({
   name,
@@ -334,8 +324,6 @@ export function NumberField({
   );
 }
 
-// ── Choices ──
-
 export type EnumOption = string | { value: string; label: string };
 
 /** A list to pick one from; `SegmentedField` suits a few short choices better. */
@@ -385,8 +373,6 @@ export function SegmentedField({
     </BaseField>
   );
 }
-
-// ── Cookie ──
 
 function CookieValidateButton({ fieldKey }: { fieldKey: FieldKey }) {
   const t = useT();
@@ -460,8 +446,6 @@ export function CookieFieldWrapper({ name, description, ...topicText }: Omit<Fie
   );
 }
 
-// ── Prompt (multi-line) ──
-
 export function PromptFieldWrapper({ name, description, ...topicText }: Omit<FieldProps, "className">) {
   return (
     <BaseField name={name} description={description} commitMode="debounce" {...topicText}>
@@ -485,8 +469,6 @@ export function PromptFieldWrapper({ name, description, ...topicText }: Omit<Fie
     </BaseField>
   );
 }
-
-// ── Path ──
 
 export function PathFieldWrapper({
   name,
@@ -513,8 +495,6 @@ export function PathArrayFieldWrapper({ name, description, ...topicText }: Omit<
   );
 }
 
-// ── ChipArray ──
-
 export function ChipArrayFieldWrapper({
   name,
   description,
@@ -540,8 +520,6 @@ export function ChipArrayFieldWrapper({
     </BaseField>
   );
 }
-
-// ── Shortcut ──
 
 export function ShortcutField({ name, description, ...topicText }: Omit<FieldProps, "className">) {
   const t = useT();

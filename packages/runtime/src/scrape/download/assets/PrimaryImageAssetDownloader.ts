@@ -61,7 +61,6 @@ export class PrimaryImageAssetDownloader implements AssetDownloader {
       },
     );
 
-    const fallbackSources: Partial<Record<PrimaryImageKey, string>> = {};
     for (const result of primaryResults) {
       if (!result?.success || !result.value) {
         continue;
@@ -75,8 +74,8 @@ export class PrimaryImageAssetDownloader implements AssetDownloader {
       // image failed and another was saved, it names that one, so the next refresh tries the scraped image again.
       const scraped = plan.data[key === "thumb" ? "thumb_url" : "poster_url"]?.trim();
       if (scraped && failedUrls.includes(scraped)) {
-        fallbackSources[key] = url;
-        plan.callbacks?.onFallbackImageSource?.(key, url);
+        assets.fallbackSources ??= {};
+        assets.fallbackSources[key === "thumb" ? "thumb_source_url" : "poster_source_url"] = url;
       }
     }
 
@@ -89,7 +88,7 @@ export class PrimaryImageAssetDownloader implements AssetDownloader {
       }
     }
 
-    await this.deriveSmallPosterFromThumb(context, fallbackSources.thumb);
+    await this.deriveSmallPosterFromThumb(context);
   }
 
   private buildPrimaryImageTasks(plan: DownloadExecutionPlan): PrimaryImageTask[] {
@@ -142,10 +141,7 @@ export class PrimaryImageAssetDownloader implements AssetDownloader {
     });
   }
 
-  private async deriveSmallPosterFromThumb(
-    context: DownloadExecutionContext,
-    thumbFallbackSource: string | undefined,
-  ): Promise<void> {
+  private async deriveSmallPosterFromThumb(context: DownloadExecutionContext): Promise<void> {
     const { assets, logger, plan } = context;
     if (!plan.config.download.downloadPoster) {
       return;
@@ -178,7 +174,8 @@ export class PrimaryImageAssetDownloader implements AssetDownloader {
     }
 
     if (result.source === "thumb") {
-      const thumbSourceUrl = thumbFallbackSource ?? plan.data.thumb_source_url ?? plan.data.thumb_url;
+      const thumbSourceUrl =
+        assets.fallbackSources?.thumb_source_url ?? plan.data.thumb_source_url ?? plan.data.thumb_url;
       if (thumbSourceUrl) {
         plan.callbacks?.onDerivedPosterSource?.(thumbSourceUrl);
       }

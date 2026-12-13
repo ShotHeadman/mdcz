@@ -1,5 +1,5 @@
 import { dirname, resolve } from "node:path";
-import { createMediaRoot, deterministicMediaRootId, type MediaRoot } from "@mdcz/media-store";
+import { createMediaRoot, deterministicMediaRootId } from "@mdcz/media-store";
 import type { MediaLibraryRecord } from "@mdcz/persistence";
 import type { Configuration } from "@mdcz/shared/config";
 import type {
@@ -10,6 +10,8 @@ import type {
 } from "@mdcz/shared/toolTypes";
 import type { LocalScanEntry } from "@mdcz/shared/types";
 import { resolveFileNaming } from "../library/mediaLibraryService";
+import type { LocalScanService } from "../maintenance/LocalScanService";
+import { DirectoryInventory } from "../scrape/DirectoryInventory";
 import { installPoster, type PosterInstallContext, posterTargetPath } from "../scrape/posterOutput";
 import { validateImage } from "../scrape/utils/image";
 import { type RuntimeLogger, runtimeLoggerService, toErrorMessage } from "../shared";
@@ -21,7 +23,7 @@ import {
 
 type AmazonPosterLocalScanService = {
   scan(dirPath: string, sceneImagesFolder: string): Promise<LocalScanEntry[]>;
-  scanVideo(root: MediaRoot, videoPath: string, sceneImagesFolder: string): Promise<LocalScanEntry>;
+  scanVideo: LocalScanService["scanVideo"];
 };
 
 export interface AmazonPosterDependencies {
@@ -100,6 +102,7 @@ export const applyAmazonPosters = async (
 ): Promise<AmazonPosterApplyResultItem[]> => {
   const logger = dependencies.logger ?? runtimeLoggerService.getLogger("AmazonPoster");
   const results: AmazonPosterApplyResultItem[] = [];
+  const inventory = new DirectoryInventory();
   for (const item of items) {
     const videoDirectory = dirname(item.filePath);
     try {
@@ -111,6 +114,7 @@ export const applyAmazonPosters = async (
         }),
         item.filePath,
         config.paths.sceneImagesFolder,
+        inventory,
       );
       if (!entry.nfoPath || !entry.crawlerData) throw new Error("Missing writable NFO or metadata");
       const posterPath =
@@ -123,6 +127,7 @@ export const applyAmazonPosters = async (
               videoPath: item.filePath,
               metadataDir: dirname(entry.nfoPath),
               configuration: config,
+              inventory,
             })
           ).assetNaming,
           entry.assets,
@@ -132,6 +137,7 @@ export const applyAmazonPosters = async (
         posterPath,
         { source: item.amazonPosterUrl, crop: item.crop },
         { ...dependencies, config, logger },
+        inventory,
       );
       results.push({ filePath: item.filePath, success: true });
     } catch (error) {

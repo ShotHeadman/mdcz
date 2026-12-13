@@ -14,6 +14,7 @@ import type { FilenameRules } from "../scrape/utils/number";
 import { runtimeLoggerService } from "../shared";
 import { resolveLocalAssetReference, uniqueDefinedPaths } from "./localAssetReferences";
 
+const DEFAULT_FILENAME_RULES: FilenameRules = {};
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 type MetadataLocation = {
   registeredOutputs?: Map<string, { nfoPaths: string[]; assets?: DiscoveredAssets }>;
@@ -171,7 +172,7 @@ export class LocalScanService {
     for (const videoPath of videoFiles) {
       throwIfAborted(signal);
       try {
-        const entry = await this.scanVideo(root, videoPath, sceneImagesFolder, signal, metadata, inventory);
+        const entry = await this.scanVideo(root, videoPath, sceneImagesFolder, inventory, signal, metadata);
         entries.push(entry);
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") {
@@ -244,7 +245,7 @@ export class LocalScanService {
           throw new Error("Path is not a file");
         }
 
-        const entry = await this.scanVideo(root, videoPath, sceneImagesFolder, signal, metadata, inventory);
+        const entry = await this.scanVideo(root, videoPath, sceneImagesFolder, inventory, signal, metadata);
         entries.push(entry);
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") {
@@ -259,18 +260,17 @@ export class LocalScanService {
     return entries;
   }
 
-  /** Scan a single video file and discover its NFO and assets. */
   async scanVideo(
     root: MediaRoot,
     videoPath: string,
     sceneImagesFolder: string,
+    inventory = new DirectoryInventory(),
     signal?: AbortSignal,
     metadata?: MetadataLocation,
-    inventory = new DirectoryInventory(),
   ): Promise<LocalScanEntry> {
     metadata ??= this.registeredOutputs ? { registeredOutputs: await this.registeredOutputs([videoPath]) } : undefined;
     throwIfAborted(signal);
-    const rules = metadata?.filenameRules ?? {};
+    const rules = metadata?.filenameRules ?? DEFAULT_FILENAME_RULES;
     const { fileInfo } = await resolveFileInfoWithSubtitles(await inventory.fileInfo(videoPath, rules), inventory);
     const dir = dirname(videoPath);
 

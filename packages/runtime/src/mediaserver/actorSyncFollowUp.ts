@@ -3,10 +3,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Configuration } from "@mdcz/shared/config";
 import type { ActorSyncJobDto } from "@mdcz/shared/serverDtos";
 import PQueue from "p-queue";
-import { runWithNetworkSignal } from "../network";
-import type { MediaServerKey } from "./client";
+import { findSiteError, runWithNetworkSignal } from "../network";
+import { MEDIA_SERVER_CONCURRENCY, type MediaServerKey } from "./client";
 import { toStringRecord } from "./common";
 import { createEmbyPersonTarget } from "./emby";
+import { getHttpStatus } from "./errors";
 import { createJellyfinPersonTarget } from "./jellyfin";
 import { notifiedMediaServers, refreshPublishedFolders } from "./libraryNotify";
 import {
@@ -27,8 +28,6 @@ const DEADLINE_MS = 5 * 60_000;
 // Jellyfin looks a new person up on TMDb after its scan. A lookup already running when MDCz claims the person still
 // saves its photo afterwards, about 15s later in practice. Lookups that start after the claim find no provider ID.
 const CLAIM_VERIFY_DELAY_MS = 60_000;
-// Actor lookups mostly wait on rate-limited sites, so a few run at once.
-const SYNC_CONCURRENCY = 3;
 const CLAIM: PersonSyncScope = { info: "all", photo: "all", claim: true };
 
 const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
@@ -95,11 +94,6 @@ export class ActorSyncFollowUp {
     if (servers.length === 0) return;
     let published = this.#published.get(runId);
     if (!published) {
-      // Leave a connection for person details while the server is still searching the published names.
-      for (const server of servers) {
-        const url = URL.parse(configuration[server].url);
-        if (url) this.deps.networkClient.setDomainLimit?.(url.host, 5, SYNC_CONCURRENCY);
-      }
       published = {
         names: new Set(),
         directories: new Set(),
@@ -113,7 +107,8 @@ export class ActorSyncFollowUp {
                 server === "jellyfin"
                   ? createJellyfinPersonTarget(this.#serviceDeps, configuration)
                   : createEmbyPersonTarget(this.#serviceDeps, configuration),
-              searches: new PQueue({ concurrency: SYNC_CONCURRENCY - 1 }),
+              // Leave a connection for person details while searches are in flight.
+              searches: new PQueue({ concurrency: MEDIA_SERVER_CONCURRENCY - 1 }),
               initial: new Map(),
             },
           ]),
@@ -254,7 +249,7 @@ export class ActorSyncFollowUp {
           lock.run(async () => {
             if (signal.aborted) return;
             syncs = Promise.all(
-              Array.from({ length: SYNC_CONCURRENCY }, async () => {
+              Array.from({ length: MEDIA_SERVER_CONCURRENCY }, async () => {
                 for (let next = found.shift(); next && !signal.aborted; next = found.shift()) await syncPerson(...next);
               }),
             );
@@ -326,21 +321,51 @@ export class ActorSyncFollowUp {
       const missingInitially = pending.size;
       const errors = new Map<string, unknown>();
       while (pending.size && !searching.aborted) {
+        const remaining = pending.values();
+        const failures = new Set<string>();
+        let retryDelay = RECHECK_INTERVAL_MS;
         await Promise.all(
-          Array.from(pending, (name) =>
-            searches.add(async () => {
-              if (searching.aborted) return;
+          Array.from({ length: searches.concurrency }, async () => {
+            while (!failures.size && !searching.aborted) {
+              const next = remaining.next();
+              if (next.done) return;
+              const name = next.value;
               try {
                 const person = await runWithNetworkSignal(searching, () => target.findPerson(name));
                 errors.delete(name);
                 if (person) enqueue(name, person);
               } catch (error) {
                 errors.set(name, error);
+                const fault = findSiteError(error);
+                const status = getHttpStatus(error);
+                if (
+                  fault?.reason === "network_error" ||
+                  fault?.reason === "timeout" ||
+                  fault?.reason === "rate_limited" ||
+                  status === 401 ||
+                  status === 403 ||
+                  status === 408 ||
+                  status === 429 ||
+                  (status !== undefined && status >= 500)
+                ) {
+                  failures.add(name);
+                  retryDelay = Math.max(retryDelay, fault?.options.retryAfterMs ?? 0);
+                }
               }
-            }),
-          ),
+            }
+          }),
         );
-        if (pending.size) await sleep(RECHECK_INTERVAL_MS, searching);
+        if (pending.size) await sleep(Math.min(retryDelay, DEADLINE_MS), searching);
+        if (searching.aborted) {
+          const skipped = new Error("Search deadline reached before this name could be rechecked");
+          for (const name of remaining) if (!errors.has(name)) errors.set(name, skipped);
+          break;
+        }
+        // A name that consistently triggers a server error must not starve later searches.
+        for (const name of failures) {
+          pending.delete(name);
+          pending.add(name);
+        }
       }
       logger.info(
         `${target.serviceName} found ${names.length - pending.size}/${names.length} actors after ${Date.now() - startedAt}ms for ${runId}`,

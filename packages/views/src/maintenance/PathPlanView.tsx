@@ -22,7 +22,7 @@ export function PathPlanView({ pathDiff }: PathPlanViewProps) {
               <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
                 {t.maintenance.currentPath}
               </div>
-              <div className="break-all font-mono text-[11px] leading-relaxed">{pathDiff.currentVideoPath}</div>
+              <div className="wrap-anywhere font-mono text-[11px] leading-relaxed">{pathDiff.currentVideoPath}</div>
             </div>
             <div className="flex items-center justify-center py-4 text-muted-foreground">
               <ArrowRight className="h-4 w-4" />
@@ -31,7 +31,7 @@ export function PathPlanView({ pathDiff }: PathPlanViewProps) {
               <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
                 {t.maintenance.targetPath}
               </div>
-              <div className="break-all font-mono text-[11px] leading-relaxed">{pathDiff.targetVideoPath}</div>
+              <div className="wrap-anywhere font-mono text-[11px] leading-relaxed">{pathDiff.targetVideoPath}</div>
             </div>
           </div>
         ) : (

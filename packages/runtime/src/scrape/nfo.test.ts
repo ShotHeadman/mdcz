@@ -149,6 +149,7 @@ describe("NFO editor merge", () => {
       { field: "studio", operation: "map", from: ["Old studio"], to: "Mapped studio" },
       { field: "genres", operation: "map", from: ["Drama"], to: "ドラマ" },
       { field: "actors", operation: "map", from: ["A I", "Other"], to: "Renamed" },
+      { field: "actors", operation: "map", from: ["AI"], to: "ジューン・ラブジョイ" },
     ];
     for (const edit of batchEdits) {
       const data = applyLibraryEdit(snapshot.crawlerData, edit);
@@ -180,6 +181,8 @@ describe("NFO editor merge", () => {
       const actors = Array.isArray(movie.actor) ? movie.actor : [movie.actor];
       if ((edit.operation === "rename" || edit.operation === "map") && edit.to === "Renamed")
         expect(actors[0]).toEqual({ ...original.actor[0], name: "Renamed" });
+      if (edit.operation === "map" && edit.to === "ジューン・ラブジョイ")
+        expect(actors).toEqual([{ ...original.actor[1], thumb: original.actor[0].thumb }]);
       if (edit.operation === "rename" && edit.to === "ジューン・ラブジョイ")
         expect(actors).toEqual([original.actor[1]]);
       if (edit.operation === "add") expect(actors.slice(0, 2)).toEqual(original.actor);

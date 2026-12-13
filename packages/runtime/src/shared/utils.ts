@@ -1,4 +1,16 @@
+import { lstat } from "node:fs/promises";
+
 export { toErrorMessage } from "@mdcz/shared/error";
+
+export async function entryExists(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
 
 export function parseRetryAfterMs(rawValue: string | null | undefined): number | null {
   if (!rawValue) {

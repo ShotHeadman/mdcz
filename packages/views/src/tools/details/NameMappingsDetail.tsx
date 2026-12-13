@@ -37,6 +37,7 @@ import {
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Check, HelpCircle, Pencil, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
+import { appendChipValues, ChipArrayField } from "../../config-form/ChipArrayField";
 import { useT } from "../../i18n";
 
 // Thousands of rules would mount too many rows at once; search narrows longer lists instead.
@@ -95,10 +96,13 @@ export function NameMappingsDetail({
 
   const own = useMemo(() => mappings?.[field] ?? [], [mappings, field]);
   const resolve = useMemo(() => createNameResolver(own), [own]);
-  const library = sources?.library[field] ?? [];
+  const library = useMemo(() => sources?.library[field] ?? [], [sources, field]);
   const needle = nameMappingKey(query);
   const matches = (names: readonly string[]) => !needle || names.some((name) => nameMappingKey(name).includes(needle));
-  const libraryNames = library.filter((value) => matches([value.name]));
+  const libraryNames = useMemo(
+    () => (needle ? library.filter(({ name }) => nameMappingKey(name).includes(needle)) : library),
+    [library, needle],
+  );
   const rules = own.filter((mapping) => matches([mapping.name, ...mapping.aliases]));
   const builtIn =
     field === "genres"
@@ -112,13 +116,25 @@ export function NameMappingsDetail({
   });
   const removedGenres =
     field === "genres" ? (sources?.builtIn.removedGenres ?? []).filter((name) => matches([name])) : [];
-  const picked = library.filter((value) => selected.has(value.name));
+  const picked = useMemo(
+    () => (selected.size ? library.filter(({ name }) => selected.has(name)) : []),
+    [library, selected],
+  );
+  const single = picked.length === 1;
+  const targetLabel = single ? text.mapInto : text.mergeInto;
   const defaultMergeTarget = picked.map((value) => resolve(value.name)).find(Boolean)?.name ?? picked[0]?.name ?? "";
-  const effectiveTarget = picked.length === 1 ? target : customTargetMode ? target : target || defaultMergeTarget;
+  const effectiveTarget = single || customTargetMode ? target : target || defaultMergeTarget;
   const mergeName = effectiveTarget.trim();
-  const counts = new Map(library.map((value) => [nameMappingKey(value.name), value.count]));
-  const rewritable = (mapping: NameMapping) =>
-    library.filter((value) => value.name !== mapping.name && resolve(value.name) === mapping).length;
+  const { counts, rewriteCounts } = useMemo(() => {
+    const counts = new Map<string, number>();
+    const rewriteCounts = new Map<NameMapping, number>();
+    for (const { name, count } of library) {
+      counts.set(nameMappingKey(name), count);
+      const mapping = resolve(name);
+      if (mapping && mapping.name !== name) rewriteCounts.set(mapping, (rewriteCounts.get(mapping) ?? 0) + 1);
+    }
+    return { counts, rewriteCounts };
+  }, [library, resolve]);
 
   const activeTab: ViewTab =
     tab === "stageNames" && field !== "actors" ? "all" : tab === "builtIn" && !builtIn.length ? "all" : tab;
@@ -132,20 +148,23 @@ export function NameMappingsDetail({
 
   if (!sources || !mappings) return <p className="text-sm text-muted-foreground">{text.loading}</p>;
 
+  const clearSelection = () => {
+    setSelected(new Set());
+    setTarget("");
+    setCustomTargetMode(false);
+  };
+
   const switchField = (next: NameMappingField) => {
     setField(next);
     setInline(null);
     if (tab === "stageNames" && next !== "actors") setTab("all");
     if (tab === "builtIn") setTab("all");
-    setSelected(new Set());
-    setTarget("");
-    setCustomTargetMode(false);
+    clearSelection();
     setDraft(null);
     setEditingRuleName(null);
     setNotice(null);
   };
 
-  /** Checks the rules as the config would and saves them; null when they don't pass. */
   const save = async (next: NameMapping[]): Promise<NameMapping[] | null> => {
     const parsed = nameMappingListSchema.safeParse(next);
     if (!parsed.success) {
@@ -186,9 +205,7 @@ export function NameMappingsDetail({
   const mergeSelected = async () => {
     if (!mergeName) return;
     if (!(await mergeInto([...selected], mergeName))) return;
-    setSelected(new Set());
-    setTarget("");
-    setCustomTargetMode(false);
+    clearSelection();
   };
 
   const runStageNames = async (action: () => Promise<void>) => {
@@ -201,30 +218,18 @@ export function NameMappingsDetail({
   };
 
   const toggleSelected = (name: string) => {
-    setSelected((current) => {
-      const next = new Set(current);
-      if (!next.delete(name)) next.add(name);
-      setCustomTargetMode(false);
-      if (next.size <= 1) {
-        setTarget("");
-      } else {
-        setTarget((prev) => (prev && next.has(prev) ? prev : ""));
-      }
-      return next;
-    });
+    const next = new Set(selected);
+    if (!next.delete(name)) next.add(name);
+    if (!next.size) return clearSelection();
+    setSelected(next);
+    setCustomTargetMode(false);
+    if (next.size === 1 || !next.has(target)) setTarget("");
   };
 
   const startQuickMap = (name: string) => {
+    clearSelection();
     setSelected(new Set([name]));
-    setTarget("");
-    setCustomTargetMode(false);
     requestAnimationFrame(() => targetInputRef.current?.focus());
-  };
-
-  const clearSelection = () => {
-    setSelected(new Set());
-    setTarget("");
-    setCustomTargetMode(false);
   };
 
   // A performer stays listed while their names in the library still resolve to more than one name.
@@ -290,7 +295,6 @@ export function NameMappingsDetail({
           </p>
         )}
 
-        {/* Top Field Navigation & Quiet Search */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-4">
           <div className="flex flex-wrap items-center gap-1">
             {NAME_MAPPING_FIELDS.map((option) => (
@@ -334,7 +338,6 @@ export function NameMappingsDetail({
           </div>
         </div>
 
-        {/* Sub-view Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex flex-wrap items-center gap-1 rounded-quiet-capsule bg-surface-low p-1">
             <SubTabButton
@@ -386,7 +389,6 @@ export function NameMappingsDetail({
           )}
         </div>
 
-        {/* TAB 1: All Library Names */}
         {activeTab === "all" && (
           <section aria-label={text.libraryNames} className="space-y-2.5">
             {picked.length === 0 ? (
@@ -394,43 +396,6 @@ export function NameMappingsDetail({
                 <span>{text.libraryNamesHint}</span>
                 {rewriteSwitch(`${idPrefix}-rewrite-all`)}
               </div>
-            ) : picked.length === 1 ? (
-              <form
-                className="flex flex-wrap items-center justify-between gap-3 rounded-quiet-sm bg-primary px-4 py-2.5 text-primary-foreground shadow-[0_12px_28px_-14px_rgba(15,23,42,0.45)]"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void mergeSelected();
-                }}
-              >
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 text-xs">
-                  <span className="font-semibold">{text.selectedOne(picked[0].name)}</span>
-                  <span className="opacity-65">{text.mapInto}</span>
-                  <input
-                    ref={targetInputRef}
-                    aria-label={text.mapInto}
-                    placeholder={text.mapIntoPlaceholder}
-                    value={target}
-                    onChange={(event) => setTarget(event.target.value)}
-                    className="h-7 w-48 max-w-full rounded-quiet-capsule border border-primary-foreground/25 bg-primary-foreground/12 px-3 text-xs text-primary-foreground placeholder:text-primary-foreground/55 outline-none focus:border-primary-foreground"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={clearSelection}
-                    className="cursor-pointer px-2 py-1 text-xs text-primary-foreground/75 transition-opacity hover:text-primary-foreground"
-                  >
-                    {text.clearSelection}
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={!mergeName}
-                    className="h-7 cursor-pointer rounded-quiet-capsule bg-primary-foreground px-3.5 text-xs font-semibold text-primary transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
-                  >
-                    {text.saveMapping}
-                  </button>
-                </div>
-              </form>
             ) : (
               <form
                 className="flex flex-wrap items-center justify-between gap-3 rounded-quiet-sm bg-primary px-4 py-2.5 text-primary-foreground shadow-[0_12px_28px_-14px_rgba(15,23,42,0.45)]"
@@ -439,29 +404,36 @@ export function NameMappingsDetail({
                   void mergeSelected();
                 }}
               >
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs">
-                  <span className="font-semibold">{text.selectedMany(picked.length)}</span>
-                  <span className="opacity-65">{text.mergeInto}</span>
-                  {customTargetMode ? (
+                <div className={cn("flex min-w-0 flex-1 flex-wrap items-center text-xs", single ? "gap-2.5" : "gap-2")}>
+                  <span className="font-semibold">
+                    {single ? text.selectedOne(picked[0].name) : text.selectedMany(picked.length)}
+                  </span>
+                  <span className="opacity-65">{targetLabel}</span>
+                  {single || customTargetMode ? (
                     <>
                       <input
                         ref={targetInputRef}
-                        aria-label={text.mergeInto}
-                        placeholder={text.mergeIntoPlaceholder}
+                        aria-label={targetLabel}
+                        placeholder={single ? text.mapIntoPlaceholder : text.mergeIntoPlaceholder}
                         value={target}
                         onChange={(event) => setTarget(event.target.value)}
-                        className="h-7 w-44 max-w-full rounded-quiet-capsule border border-primary-foreground/25 bg-primary-foreground/12 px-3 text-xs text-primary-foreground placeholder:text-primary-foreground/55 outline-none focus:border-primary-foreground"
+                        className={cn(
+                          "h-7 max-w-full rounded-quiet-capsule border border-primary-foreground/25 bg-primary-foreground/12 px-3 text-xs text-primary-foreground placeholder:text-primary-foreground/55 outline-none focus:border-primary-foreground",
+                          single ? "w-48" : "w-44",
+                        )}
                       />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomTargetMode(false);
-                          setTarget("");
-                        }}
-                        className="cursor-pointer px-1.5 py-1 text-xs text-primary-foreground/75 hover:text-primary-foreground"
-                      >
-                        {text.backToChoices}
-                      </button>
+                      {!single && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCustomTargetMode(false);
+                            setTarget("");
+                          }}
+                          className="cursor-pointer px-1.5 py-1 text-xs text-primary-foreground/75 hover:text-primary-foreground"
+                        >
+                          {text.backToChoices}
+                        </button>
+                      )}
                     </>
                   ) : (
                     <>
@@ -536,7 +508,7 @@ export function NameMappingsDetail({
                     disabled={!mergeName}
                     className="h-7 cursor-pointer rounded-quiet-capsule bg-primary-foreground px-3.5 text-xs font-semibold text-primary transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
                   >
-                    {text.merge(picked.length)}
+                    {single ? text.saveMapping : text.merge(picked.length)}
                   </button>
                 </div>
               </form>
@@ -629,7 +601,6 @@ export function NameMappingsDetail({
           </section>
         )}
 
-        {/* TAB 2: Custom Mapping Rules */}
         {activeTab === "rules" && (
           <section aria-label={text.rules} className="space-y-3">
             <p className="px-1 text-xs text-muted-foreground">{text.rulesHint}</p>
@@ -651,8 +622,9 @@ export function NameMappingsDetail({
               <p className="py-12 text-center text-sm text-muted-foreground">{text.noMatches}</p>
             ) : (
               <div className="divide-y divide-border/40">
-                {rules.slice(0, RULE_LIMIT).map((mapping) =>
-                  editingRuleName === mapping.name ? (
+                {rules.slice(0, RULE_LIMIT).map((mapping) => {
+                  const rewriteCount = rewriteCounts.get(mapping) ?? 0;
+                  return editingRuleName === mapping.name ? (
                     <div key={mapping.name} className="py-2">
                       <RuleEditor
                         initial={mapping}
@@ -675,16 +647,16 @@ export function NameMappingsDetail({
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        {rewritable(mapping) > 0 && mapping.aliases.length > 0 && (
+                        {rewriteCount > 0 && mapping.aliases.length > 0 && (
                           <Button
                             type="button"
                             variant="secondary"
                             size="xs"
                             className="h-7 px-2.5 text-xs"
-                            title={text.applyToLibraryHint(rewritable(mapping))}
+                            title={text.applyToLibraryHint(rewriteCount)}
                             onClick={() => void apply(mapping)}
                           >
-                            {text.applyToLibraryCount(rewritable(mapping))}
+                            {text.applyToLibraryCount(rewriteCount)}
                           </Button>
                         )}
                         <div className="flex items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
@@ -715,8 +687,8 @@ export function NameMappingsDetail({
                         </div>
                       </div>
                     </div>
-                  ),
-                )}
+                  );
+                })}
               </div>
             )}
 
@@ -726,7 +698,6 @@ export function NameMappingsDetail({
           </section>
         )}
 
-        {/* TAB 3: Other Stage Names (Actors only, 3-column aligned) */}
         {activeTab === "stageNames" && field === "actors" && (
           <section aria-label={text.stageNames} className="space-y-3">
             <div className="space-y-2.5 rounded-quiet-sm bg-surface-low px-4 py-3">
@@ -1005,14 +976,12 @@ function SubTabButton({
   );
 }
 
-/** One performer's stage names: in-library spellings on the left, main-name Select in the middle, Merge on the right. */
 function StageNameRow({
   names,
   counts,
   onMerge,
 }: {
   names: string[];
-  /** Movies per library name, by name key. */
   counts: ReadonlyMap<string, number>;
   onMerge: (name: string) => void;
 }) {
@@ -1109,7 +1078,6 @@ function StageNameRow({
   );
 }
 
-/** Compact inline rule editor without heavy bordered sub-cards or dashed boxes. */
 function RuleEditor({
   initial,
   submitLabel,
@@ -1124,37 +1092,10 @@ function RuleEditor({
   const text = useT().tools.nameMappings;
   const [name, setName] = useState(initial.name);
   const [aliases, setAliases] = useState<string[]>(initial.aliases);
-  const [aliasInput, setAliasInput] = useState("");
-
-  const appendAliases = (rawValues: readonly string[]) => {
-    setAliases((current) => {
-      const next = [...current];
-      for (const raw of rawValues) {
-        const trimmed = raw.trim();
-        if (trimmed && !next.includes(trimmed)) next.push(trimmed);
-      }
-      return next;
-    });
-  };
-
-  const commitAliasInput = () => {
-    if (!aliasInput.trim()) return;
-    appendAliases(aliasInput.split(ALIAS_SEPARATORS));
-    setAliasInput("");
-  };
-
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const pendingAliases = aliasInput.trim()
-      ? [
-          ...aliases,
-          ...aliasInput
-            .split(ALIAS_SEPARATORS)
-            .map((v) => v.trim())
-            .filter((v) => v && !aliases.includes(v)),
-        ]
-      : aliases;
-    await onSubmit({ name: name.trim(), aliases: pendingAliases });
+    const pending = new FormData(event.currentTarget).get("alias");
+    await onSubmit({ name: name.trim(), aliases: appendChipValues(aliases, String(pending ?? ""), ALIAS_SEPARATORS) });
   };
 
   return (
@@ -1171,53 +1112,15 @@ function RuleEditor({
       </div>
       <div className="flex items-center gap-3">
         <span className="w-12 shrink-0 text-xs text-muted-foreground">{text.aliases}</span>
-        <div className="flex flex-1 items-center gap-2">
-          <Input
-            aria-label={text.aliases}
-            placeholder={text.aliasesPlaceholder}
-            className="h-9 flex-1 bg-surface-floating text-sm"
-            value={aliasInput}
-            onChange={(event) => setAliasInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === "," || event.key === "，") {
-                event.preventDefault();
-                commitAliasInput();
-              }
-            }}
-            onPaste={(event) => {
-              const pasted = event.clipboardData.getData("text");
-              if (pasted.split(ALIAS_SEPARATORS).length > 1) {
-                event.preventDefault();
-                appendAliases(pasted.split(ALIAS_SEPARATORS));
-                setAliasInput("");
-              }
-            }}
-          />
-          <Button type="button" variant="secondary" size="sm" className="h-9 px-3 text-xs" onClick={commitAliasInput}>
-            {text.addAlias}
-          </Button>
-        </div>
+        <ChipArrayField
+          name="alias"
+          aria-label={text.aliases}
+          values={aliases}
+          onChange={setAliases}
+          separators={ALIAS_SEPARATORS}
+          placeholder={text.aliasesPlaceholder}
+        />
       </div>
-      {aliases.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 pl-15">
-          {aliases.map((alias) => (
-            <span
-              key={alias}
-              className="inline-flex h-7 items-center gap-1.5 rounded-quiet-capsule bg-surface-floating pr-2 pl-3 text-xs text-foreground shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
-            >
-              <span>{alias}</span>
-              <button
-                type="button"
-                aria-label={text.removeAlias(alias)}
-                onClick={() => setAliases((current) => current.filter((item) => item !== alias))}
-                className="flex h-4 w-4 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
       <div className="flex justify-end gap-2 pt-1">
         <Button type="button" variant="ghost" size="xs" className="h-8 px-3 text-xs" onClick={onCancel}>
           {text.cancel}

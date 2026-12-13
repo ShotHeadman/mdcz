@@ -1067,7 +1067,7 @@ function LibraryActionsMenu({
             <DialogHeader>
               <DialogTitle>{action === "remove" ? t.library.removeFile : t.library.relinkFileTitle}</DialogTitle>
             </DialogHeader>
-            <p className="break-all font-mono text-xs text-muted-foreground">{path}</p>
+            <p className="wrap-anywhere font-mono text-xs text-muted-foreground">{path}</p>
             {action === "remove" ? (
               <p>{t.library.removeFileDescription}</p>
             ) : (

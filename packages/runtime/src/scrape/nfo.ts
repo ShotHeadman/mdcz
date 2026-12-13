@@ -506,6 +506,7 @@ const mergeNfoDocuments = (existingXml: string, generatedXml: string, merge: Nfo
         merge.editorFields?.includes("actor_profiles") ?? false,
         !merge.libraryEdit && (merge.editorFields?.includes("actors") ?? false),
         merge.libraryEdit,
+        merge.editorData?.actor_profiles,
       );
       continue;
     }
@@ -599,25 +600,32 @@ const mergeActorNodes = (
   updateProfiles: boolean,
   updateOrder: boolean,
   edit?: LibraryEdit,
+  profiles?: CrawlerData["actor_profiles"],
 ): unknown => {
-  const existingActors = toArray(existing);
-  const generatedActors = toArray(generated);
-  const existingByName = new Map(existingActors.map((actor) => [normalizeActorName(actorNodeName(actor)), actor]));
-  return generatedActors.map((actor) => {
+  const existingByName = new Map(toArray(existing).map((actor) => [normalizeActorName(actorNodeName(actor)), actor]));
+  const rename =
+    edit?.field === "actors" && (edit.operation === "rename" || edit.operation === "map") ? edit : undefined;
+  const target = rename && normalizeActorName(rename.to);
+  const mappedPhoto =
+    rename?.operation === "map"
+      ? profiles?.find((profile) => normalizeActorName(profile.name) === target)?.photo_url
+      : undefined;
+  return toArray(generated).map((actor) => {
     const name = normalizeActorName(actorNodeName(actor));
     const previous =
       existingByName.get(name) ??
-      (edit?.field === "actors" &&
-      (edit.operation === "rename" || edit.operation === "map") &&
-      name === normalizeActorName(edit.to)
-        ? [edit.from]
+      (rename && name === target
+        ? [rename.from]
             .flat()
             .map((from) => existingByName.get(normalizeActorName(from)))
             .find(Boolean)
         : undefined);
-    if (!(previous && typeof previous === "object" && actor && typeof actor === "object")) return actor;
+    if (!actor || typeof actor !== "object") return actor;
     const next = actor as Record<string, unknown>;
-    const merged: Record<string, unknown> = { ...(previous as Record<string, unknown>), name: next.name };
+    const merged: Record<string, unknown> =
+      previous && typeof previous === "object" ? { ...previous, name: next.name } : { ...next };
+    // A library edit can keep a local thumb from the source NFO that a fresh scrape would omit.
+    if (name === target && mappedPhoto) merged.thumb = mappedPhoto;
     if (updateOrder) Object.assign(merged, { order: next.order, sortorder: next.sortorder });
     if (updateProfiles) {
       if ("thumb" in next) merged.thumb = next.thumb;

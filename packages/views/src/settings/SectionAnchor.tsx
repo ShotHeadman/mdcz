@@ -14,7 +14,6 @@ interface SectionAnchorProps {
   description?: string;
   className?: string;
   defaultOpen?: boolean;
-  forceOpen?: boolean;
   children: ReactNode;
 }
 
@@ -25,15 +24,13 @@ export function SectionAnchor({
   description,
   className,
   defaultOpen = true,
-  forceOpen = false,
   children,
 }: SectionAnchorProps) {
   const toc = useOptionalToc();
   const search = useOptionalSettingsSearch();
   const [open, setOpen] = useState(defaultOpen);
   const sectionRef = useRef<HTMLElement | null>(null);
-  const shouldForceOpen = forceOpen || Boolean(search?.hasActiveFilters);
-  const resolvedOpen = shouldForceOpen || open;
+  const resolvedOpen = search?.hasActiveFilters || open;
   const hiddenBySearch = isFieldAnchor(id) && search ? !search.isAnchorVisible(id) : false;
   const registerSection = toc?.register;
 

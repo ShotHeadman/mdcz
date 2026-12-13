@@ -1,5 +1,5 @@
 import { basename, extname } from "node:path";
-import type { Configuration } from "@mdcz/shared/config";
+import { type Configuration, PART_STYLE_OPTIONS } from "@mdcz/shared/config";
 import type { FileInfo } from "@mdcz/shared/types";
 import {
   CHINESE_SUBTITLE_FILENAME_TOKEN_HINTS,
@@ -31,7 +31,9 @@ const UMR_PATTERN = new RegExp(
 );
 // `\d{3,4}P` also reads back the ` - <height>p` version suffixes, whose heights come from probing (e.g. 800p).
 const RESOLUTION_PATTERNS = [/\b8K\b/iu, /\b4K\b/iu, /\b\d{3,4}P\b/iu];
-const PART_PATTERN = /([-_.\s](?:CD|PART|DISC|EP)[-_\s]?(\d{1,2}))(?=$|[-_.\s])/giu;
+const PART_WORDS = joinRegexAlternation([...PART_STYLE_OPTIONS.filter((style) => style !== "RAW"), "EP"]);
+const PART_SOURCE = String.raw`[-_.\s](?:${PART_WORDS})[-_\s]?(\d{1,2})`;
+const PART_PATTERN = new RegExp(String.raw`(${PART_SOURCE})(?=$|[-_.\s])`, "giu");
 const FC2_JP_PART_PATTERN = /([-_.\s](前番|前編|後番|後編))(?=$|[-_.\s])/gu;
 const FC2_CIRCLED_PART_DIGITS = "①②③④⑤⑥⑦⑧⑨";
 const FC2_CIRCLED_PART_PATTERN = new RegExp(
@@ -42,7 +44,7 @@ const TRAILING_SUBTITLE_PATTERN = new RegExp(`${FILENAME_DELIMITER_SOURCE}(?:${S
 const TRAILING_ATTACHED_CHINESE_SUBTITLE_PATTERN = /(?<=\d)(?:CHS|CH)$/iu;
 const TRAILING_UMR_PATTERN = new RegExp(`${FILENAME_DELIMITER_SOURCE}(?:${CRACKED_CU_TOKEN_SOURCE}|UMR|破解)$`, "iu");
 const TRAILING_UNCENSORED_PATTERN = /[-_.\s]U$/iu;
-const TRAILING_PART_PATTERN = /[-_.\s](?:CD|PART|DISC|EP)[-_\s]?\d{1,2}$/iu;
+const TRAILING_PART_PATTERN = new RegExp(`${PART_SOURCE}$`, "iu");
 const TRAILING_FC2_JP_PART_PATTERN = /[-_.\s](?:前番|前編|後番|後編)$/u;
 const TRAILING_BARE_PART_PATTERN = /[-_.\s][1-9]$/u;
 

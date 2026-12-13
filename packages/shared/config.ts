@@ -42,7 +42,7 @@ const DEFAULT_SITES: Website[] = [
   Website.JAVMANIA,
 ];
 
-const PART_STYLE_OPTIONS = ["RAW", "CD", "PART", "DISC"] as const;
+export const PART_STYLE_OPTIONS = ["RAW", "CD", "PART", "DISC"] as const;
 export const NFO_FIELD_OPTIONS = [
   "num",
   "plot",

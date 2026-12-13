@@ -130,9 +130,11 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
       getTimeoutMs: () => config.getComputed().networkTimeoutMs,
       getRetryCount: () => config.getComputed().networkRetryCount,
     });
-  // Every site request shares this client, crawler-tester lookups included, so pacing starts with the first load
-  // rather than the first scrape.
-  config.onChange(({ configuration }) => applyScrapeNetworkPolicy(networkClient, configuration));
+  // Connection checks and manual syncs can run before the first scrape.
+  let mediaServerHosts = new Set<string>();
+  config.onChange(({ configuration }) => {
+    mediaServerHosts = applyScrapeNetworkPolicy(networkClient, configuration, mediaServerHosts);
+  });
   const fetchGateway = options.resources?.fetchGateway ?? new FetchGateway(networkClient);
   const crawlerProvider =
     options.resources?.crawlerProvider ??

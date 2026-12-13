@@ -454,7 +454,7 @@ export function BatchNfoTranslatorWorkspaceDetail({
           </Button>
         ) : null}
       </div>
-      {scanError ? <p className="break-all text-sm text-destructive">{scanError}</p> : null}
+      {scanError ? <p className="wrap-anywhere text-sm text-destructive">{scanError}</p> : null}
 
       {applying && applyProgress ? (
         <div className={TOOL_SUBSECTION_CLASS}>
@@ -617,7 +617,9 @@ export function BatchNfoTranslatorWorkspaceDetail({
                           ) : null}
                         </div>
                       </td>
-                      <td className="break-all px-4 py-3 font-mono text-[11px] text-muted-foreground">{displayPath}</td>
+                      <td className="wrap-anywhere px-4 py-3 font-mono text-[11px] text-muted-foreground">
+                        {displayPath}
+                      </td>
                     </tr>
                   );
                 })

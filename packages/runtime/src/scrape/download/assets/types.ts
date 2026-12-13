@@ -17,8 +17,6 @@ export interface DownloadCallbacks {
   /** Reports the exact remote URLs that produced the finalized local scene image set for this scrape. */
   onResolvedSceneImageUrls?: (urls: string[] | undefined) => void;
   onDerivedPosterSource?: (url: string) => void;
-  /** Reports a cover or poster saved from another site's image because the scraped one could not be fetched. */
-  onFallbackImageSource?: (key: PrimaryImageKey, url: string) => void;
   /** Force a primary image to refresh even when its keep flag is enabled. */
   forceReplace?: Partial<Record<RefreshableAssetKey, boolean>>;
   /** Preserve or replace selected maintenance-managed assets regardless of preset keep flags. */
@@ -45,9 +43,13 @@ export interface DownloadExecutionPlan {
   signal?: AbortSignal;
 }
 
+export interface DownloadResult extends DownloadedAssets {
+  fallbackSources?: Pick<CrawlerData, "thumb_source_url" | "poster_source_url">;
+}
+
 export interface DownloadExecutionContext {
   plan: DownloadExecutionPlan;
-  assets: DownloadedAssets;
+  assets: DownloadResult;
   imageDownloader: ImageDownloadService;
   sceneImageDownloader: SceneImageDownloader;
   /** The landscape cover that fanart and small-poster crops come from: the thumb, or with thumbs off a one-time download. */

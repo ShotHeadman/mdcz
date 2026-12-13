@@ -1,12 +1,7 @@
 import { isUnrecoverableNetworkError } from "@mdcz/runtime/network";
-import {
-  CachedAsyncResolver,
-  hasActorProfileFieldValue,
-  noopRuntimeLogger,
-  type RuntimeLogger,
-  toErrorMessage,
-} from "@mdcz/runtime/shared";
+import { CachedAsyncResolver, noopRuntimeLogger, type RuntimeLogger, toErrorMessage } from "@mdcz/runtime/shared";
 import { normalizeActorName, toUniqueActorNames } from "@mdcz/shared/actorNames";
+import { hasActorProfileFieldValue } from "@mdcz/shared/actorProfile";
 import type { Configuration } from "@mdcz/shared/config";
 import { resolveNameCandidates } from "@mdcz/shared/nameMappings";
 import { ActorProfileAggregator } from "./ActorProfileAggregator";
@@ -27,53 +22,24 @@ export interface ActorSourceProviderDependencies {
   logger?: RuntimeLogger;
 }
 
-const uniqueSourceNames = (configuration: Configuration): ActorSourceName[] => {
-  const selected = new Set<ActorSourceName>();
-
-  for (const source of configuration.personSync.personOverviewSources) {
-    selected.add(source);
-  }
-  for (const source of configuration.personSync.personImageSources) {
-    selected.add(source);
-  }
-
-  return Array.from(selected);
-};
-
 const mergeAliases = (name: string, aliases: string[]): string[] => {
   return toUniqueActorNames(aliases).filter((alias) => normalizeActorName(alias) !== normalizeActorName(name));
 };
 
 const buildExecutionOrder = (
-  configuration: Configuration,
-  selected: ActorSourceName[],
+  { personImageSources, personOverviewSources }: Configuration["personSync"],
+  avjohoLast: boolean,
   requiredField?: string,
 ): ActorSourceName[] => {
-  if (requiredField === "photo_url") {
-    return Array.from(new Set(configuration.personSync.personImageSources));
-  }
-
+  if (requiredField === "photo_url") return [...new Set(personImageSources)];
+  const selected = new Set<ActorSourceName>([...personOverviewSources, ...personImageSources]);
   const ordered: ActorSourceName[] = [];
-
-  if (selected.includes("local")) {
-    ordered.push("local");
-  }
-
-  for (const sourceName of selected) {
-    if (sourceName === "local" || sourceName === "official") {
-      continue;
-    }
-    ordered.push(sourceName);
-  }
-
-  if (selected.includes("official")) {
-    ordered.push("official");
-  }
-
-  if (configuration.personSync.personOverviewSources.at(-1) === "avjoho" && ordered.includes("avjoho")) {
-    ordered.splice(ordered.indexOf("avjoho"), 1);
-    ordered.push("avjoho");
-  }
+  if (selected.delete("local")) ordered.push("local");
+  const official = selected.delete("official");
+  if (avjohoLast) selected.delete("avjoho");
+  ordered.push(...selected);
+  if (official) ordered.push("official");
+  if (avjohoLast) ordered.push("avjoho");
   return ordered;
 };
 
@@ -131,7 +97,6 @@ export class ActorSourceProvider {
             sourceHints: mergeActorSourceHints(query.sourceHints),
           };
     const configuredQuery = applyConfiguredAliases(configuration, baseQuery);
-    const normalized = normalizeActorName(configuredQuery.name);
     const bucket = String(Math.floor(Date.now() / LOOKUP_CACHE_TTL_MS));
 
     if (bucket !== this.lookupBucket) {
@@ -139,18 +104,18 @@ export class ActorSourceProvider {
       this.lookupBucket = bucket;
     }
 
-    if (!normalized) {
+    if (!normalizeActorName(configuredQuery.name)) {
       return this.aggregator.aggregate(configuration, configuredQuery, []);
     }
 
-    return this.lookupResolver.resolve(this.buildCacheKey(configuration, normalized, configuredQuery), async () => {
-      const selected = uniqueSourceNames(configuration);
-      const executionOrder = buildExecutionOrder(configuration, selected, configuredQuery.requiredField);
+    return this.lookupResolver.resolve(this.buildCacheKey(configuration, configuredQuery), async () => {
+      const avjohoLast = configuration.personSync.personOverviewSources.at(-1) === "avjoho";
+      const executionOrder = buildExecutionOrder(configuration.personSync, avjohoLast, configuredQuery.requiredField);
       const results: ActorSourceResult[] = [];
       let enrichedQuery = configuredQuery;
 
       for (const sourceName of executionOrder) {
-        if (sourceName === "avjoho" && configuration.personSync.personOverviewSources.at(-1) === "avjoho") {
+        if (sourceName === "avjoho" && avjohoLast) {
           const current = this.aggregator.aggregate(configuration, configuredQuery, results);
           const { description, birth_date, birth_place } = current.profile;
           if (description && birth_date && birth_place) return current;
@@ -225,16 +190,15 @@ export class ActorSourceProvider {
     }
   }
 
-  private buildCacheKey(configuration: Configuration, normalizedName: string, query: ActorLookupQuery): string {
+  private buildCacheKey(configuration: Configuration, query: ActorLookupQuery): string {
     return JSON.stringify({
-      name: normalizedName,
+      name: query.name,
       aliases: query.aliases ?? [],
       sourceHints: normalizeHintsForCache(query.sourceHints),
       requiredField: query.requiredField,
       actorPhotoFolder: (configuration.paths.actorPhotoFolder ?? "").trim(),
       personOverviewSources: configuration.personSync.personOverviewSources,
       personImageSources: configuration.personSync.personImageSources,
-      actorMappings: configuration.nameMappings.actors,
     });
   }
 }

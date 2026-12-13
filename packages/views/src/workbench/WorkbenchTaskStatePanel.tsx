@@ -54,7 +54,7 @@ export function WorkbenchTaskStatePanel({
       {path ? (
         <div className="flex max-w-full items-center gap-2 rounded-quiet bg-surface-low/70 px-3 py-2 text-muted-foreground">
           <FolderOpen className="h-3.5 w-3.5 shrink-0" />
-          <span className="break-all text-left font-mono text-[11px] leading-relaxed">{path}</span>
+          <span className="wrap-anywhere text-left font-mono text-[11px] leading-relaxed">{path}</span>
         </div>
       ) : null}
 
@@ -82,7 +82,7 @@ export function WorkbenchTaskStatePanel({
             {t.workbench.taskStateInaccessiblePaths}
           </div>
           {discovery.warnings.map((warning) => (
-            <p key={warning} className="break-all font-mono text-[11px]">
+            <p key={warning} className="wrap-anywhere font-mono text-[11px]">
               {warning}
             </p>
           ))}

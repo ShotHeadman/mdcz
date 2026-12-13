@@ -68,7 +68,7 @@ function DetailPathBlock({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-quiet bg-surface-low/70 p-4">
       <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">{label}</div>
-      <div className="break-all font-mono text-[11px] leading-relaxed text-foreground/75">{value}</div>
+      <div className="wrap-anywhere font-mono text-[11px] leading-relaxed text-foreground/75">{value}</div>
     </div>
   );
 }
