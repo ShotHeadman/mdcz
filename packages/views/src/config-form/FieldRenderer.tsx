@@ -35,6 +35,7 @@ import {
   parseBufferedOptionalNumberValue,
 } from "./BufferedFieldControls";
 import { ChipArrayField, type ChipArrayOption } from "./ChipArrayField";
+import { type OrderedFieldOption, OrderedSiteFieldEditor } from "./OrderedSiteField";
 import { PathArrayField } from "./PathArrayField";
 import { ServerPathField } from "./ServerPathField";
 
@@ -515,6 +516,39 @@ export function ChipArrayFieldWrapper({
               showBulkActions={showBulkActions}
             />
           </FormControl>
+        </div>
+      )}
+    </BaseField>
+  );
+}
+
+export function OrderedListFieldWrapper({
+  name,
+  description,
+  options,
+  showHeader = false,
+  showRank = true,
+  compact = true,
+  className,
+  ...topicText
+}: FieldProps & {
+  options: readonly OrderedFieldOption[];
+  showHeader?: boolean;
+  showRank?: boolean;
+  compact?: boolean;
+}) {
+  return (
+    <BaseField name={name} description={description} {...topicText}>
+      {(field) => (
+        <div className={cn("w-full", className)}>
+          <OrderedSiteFieldEditor
+            value={Array.isArray(field.value) ? field.value : []}
+            options={options}
+            onChange={field.onChange}
+            showHeader={showHeader}
+            showRank={showRank}
+            compact={compact}
+          />
         </div>
       )}
     </BaseField>

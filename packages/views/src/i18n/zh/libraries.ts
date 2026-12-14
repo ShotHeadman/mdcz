@@ -2,7 +2,7 @@ import type { Messages } from "../en";
 
 export const libraries: Messages["libraries"] = {
   title: "库配置",
-  description: "媒体库定义了新视频的来源目录、整理输出目录、命名模板及文件放置方式，刮削结果将归档到对应的媒体库中。",
+  description: "媒体库定义了新视频的来源目录、整理输出目录、命名模板及入库方式，刮削结果将归档到对应的媒体库中。",
   add: "新建库",
   createFirst: "创建第一个库",
   createFirstDescription: "配置视频来源与整理输出目录，刮削完成后将自动归档入库。",
@@ -52,7 +52,7 @@ export const libraries: Messages["libraries"] = {
     importSourcePathHint: "已经存放视频和 NFO 的目录。",
     outputPath: "输出目录",
     outputPathHint: "整理好的影片及元数据存放的位置，媒体服务器指向这个目录。",
-    placement: "放置方式",
+    placement: "入库方式",
     folderTemplate: "文件夹模板",
     fileTemplate: "文件名模板",
     assetNaming: "附属文件命名",
@@ -109,7 +109,7 @@ export const libraries: Messages["libraries"] = {
   baselineNotice: "首次开启自动化时，来源目录中已有的文件不会自动刮削，请在工作台手动刮削。",
   issues: {
     libraryPathNotAbsolute: "请输入绝对路径",
-    libraryOutputRequired: "这种放置方式需要输出目录",
+    libraryOutputRequired: "这种入库方式需要输出目录",
     libraryOutputOverlapsSource: "输出目录与来源目录不能互相包含或重叠",
     libraryCloudPathInvalid: "请输入以 / 开头的 CloudDrive2 库根路径",
     optionalSegmentPathSeparator: "[] 可选段不能包含路径分隔符",

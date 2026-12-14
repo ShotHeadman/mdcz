@@ -20,6 +20,13 @@ export const settings: Messages["settings"] = {
     noActor: "演员为空",
   },
   options: {
+    actorSource: {
+      local: "本地",
+      gfriends: "gfriends",
+      official: "官方",
+      avbase: "avbase",
+      avjoho: "avjoho",
+    },
     bioLabelLanguage: { "zh-CN": "简体中文", "en-US": "英语" },
     proxyType: { none: "不使用", http: "HTTP", https: "HTTPS", socks5: "SOCKS5" },
     translateEngine: { openai: "LLM 翻译", google: "Google 翻译（免费）", deepl: "DeepL", baidu: "百度翻译" },

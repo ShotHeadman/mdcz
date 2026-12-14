@@ -199,7 +199,7 @@ test("settings editor renders registry fields and preserves section order throug
   expect(renderedFields).toEqual(new Set(expectedFields));
 });
 
-test("ordered site field exposes grouped priority semantics", async () => {
+test("ordered site field exposes grouped priority and compact ordered-option semantics", async () => {
   const screen = await render(
     <FormHarness>
       <OrderedSiteFieldEditor
@@ -235,6 +235,37 @@ test("ordered site field exposes grouped priority semantics", async () => {
   await expect.element(screen.getByText("dmm / dmm_tv")).toBeVisible();
   await expect.element(screen.getByText("已启用 1/2")).toBeVisible();
   await expect.element(screen.getByRole("checkbox")).toHaveAttribute("aria-checked", "mixed");
+  await screen.unmount();
+
+  const changes: string[][] = [];
+  const compact = await render(
+    <FormHarness>
+      <OrderedSiteFieldEditor
+        value={["official", "avbase"]}
+        options={[
+          { value: "local", label: "本地" },
+          { value: "official", label: "官方" },
+          { value: "avbase", label: "avbase" },
+        ]}
+        onChange={(next) => changes.push(next)}
+        showHeader={false}
+        showRank
+        compact
+      />
+    </FormHarness>,
+  );
+
+  await expect.element(compact.getByRole("button", { name: "全选" })).not.toBeInTheDocument();
+  await expect.element(compact.getByText("1", { exact: true })).toBeVisible();
+  await expect.element(compact.getByText("2", { exact: true })).toBeVisible();
+  await expect.element(compact.getByRole("checkbox", { name: "本地" })).toHaveAttribute("aria-checked", "false");
+  await compact.getByRole("button", { name: "上移 avbase" }).click();
+  expect(changes).toEqual([["avbase", "official"]]);
+  await compact.getByRole("checkbox", { name: "本地" }).click();
+  expect(changes).toEqual([
+    ["avbase", "official"],
+    ["official", "avbase", "local"],
+  ]);
 });
 
 test("profile capsule is inert while loading or while an auto-save is in flight", async () => {

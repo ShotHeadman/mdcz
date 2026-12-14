@@ -23,6 +23,13 @@ export const settings = {
     noActor: "No actors",
   } as Record<NamingPreviewSampleId, string>,
   options: {
+    actorSource: {
+      local: "Local",
+      gfriends: "gfriends",
+      official: "Official",
+      avbase: "avbase",
+      avjoho: "avjoho",
+    },
     bioLabelLanguage: { "zh-CN": "Simplified Chinese", "en-US": "English" },
     proxyType: { none: "None", http: "HTTP", https: "HTTPS", socks5: "SOCKS5" },
     translateEngine: {

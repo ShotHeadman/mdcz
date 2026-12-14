@@ -3,7 +3,7 @@ import { UI_LOCALES } from "@mdcz/shared/enums";
 import { useWatch } from "react-hook-form";
 import {
   CheckboxField,
-  ChipArrayFieldWrapper,
+  OrderedListFieldWrapper,
   PathFieldWrapper,
   SecretField,
   SegmentedField,
@@ -68,15 +68,21 @@ export function MediaServerSection() {
 
       <SettingTopic title={text.persons} fields={PERSON_FIELDS}>
         <SettingValues>
-          <ChipArrayFieldWrapper
+          <OrderedListFieldWrapper
             name="personSync.personOverviewSources"
             caption={fields["personSync.personOverviewSources"].label}
-            options={[...ACTOR_OVERVIEW_SOURCE_OPTIONS]}
+            options={ACTOR_OVERVIEW_SOURCE_OPTIONS.map((value) => ({
+              value,
+              label: t.settings.options.actorSource[value],
+            }))}
           />
-          <ChipArrayFieldWrapper
+          <OrderedListFieldWrapper
             name="personSync.personImageSources"
             caption={fields["personSync.personImageSources"].label}
-            options={[...ACTOR_IMAGE_SOURCE_OPTIONS]}
+            options={ACTOR_IMAGE_SOURCE_OPTIONS.map((value) => ({
+              value,
+              label: t.settings.options.actorSource[value],
+            }))}
           />
         </SettingValues>
         {(imageSources?.includes("local") || searching) && (
