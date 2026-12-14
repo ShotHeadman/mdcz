@@ -36,7 +36,7 @@ describe("Jav321Crawler", () => {
             <div class="panel-body">
               <div class="row">
                 <div class="col-md-9">
-                  <b>出演者</b>: 瀧本雫葉 &nbsp; <br>
+                  <b>出演者</b>: 瀧本雫葉 &nbsp; 瀧本雫葉 &nbsp; 八掛 うみ &nbsp; <br>
                   <b>メーカー</b>: <a href="/company/prestige/1">プレステージ</a><br>
                   <b>品番</b>: abf-075<br>
                   <b>配信開始日</b>: 2024-02-08<br>
@@ -54,7 +54,7 @@ describe("Jav321Crawler", () => {
               <div class="panel-body">
                 <div class="row">
                   <div class="col-md-9">
-                    <b>出演者</b>: 瀧本雫葉 &nbsp; <br>
+                    <b>出演者</b>: 瀧本雫葉 &nbsp; 瀧本雫葉 &nbsp; 八掛 うみ &nbsp; <br>
                     <b>メーカー</b>: <a href="/company/prestige/1">プレステージ</a><br>
                     <b>品番</b>: abf-075<br>
                     <b>配信開始日</b>: 2024-02-08<br>
@@ -66,7 +66,7 @@ describe("Jav321Crawler", () => {
           ],
         ]),
         expectedNumber: "ABF-075",
-        expectedActors: ["瀧本雫葉"],
+        expectedActors: ["瀧本雫葉", "八掛 うみ"],
         expectedThumb: undefined,
       },
       {

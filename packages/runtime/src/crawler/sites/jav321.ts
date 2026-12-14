@@ -17,31 +17,12 @@ interface Jav321Context extends Context {
   postBody?: string;
 }
 
-const splitActorText = (value: string | undefined): string[] => {
-  if (!value) {
-    return [];
-  }
-
-  const normalized = value
-    .replace(/&nbsp;/giu, " ")
-    .replace(/[♀♂]/gu, " ")
-    .replace(/\s+/gu, " ")
-    .trim();
-  if (!normalized) {
-    return [];
-  }
-
-  const parts = normalized
-    .split(/[、,，/&＆]/u)
-    .map((name) => name.trim())
-    .filter((name) => name.length > 0);
-
-  if (parts.length > 1) {
-    return uniqueStrings(parts);
-  }
-
-  return [normalized];
-};
+// Unlinked performers are separated by &nbsp;, while a plain space can belong to one name. JAV321 also repeats the
+// same performer on some pages.
+const splitActorText = (value: string | undefined): string[] =>
+  uniqueStrings(
+    (value ?? "").split(/&nbsp;|[、,，/&＆]/iu).map((name) => name.replace(/[♀♂]/gu, " ").replace(/\s+/gu, " ")),
+  );
 
 const extractOnErrorFallbackUrl = (value: string | undefined): string | undefined => {
   if (!value) {
