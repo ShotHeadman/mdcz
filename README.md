@@ -22,7 +22,10 @@
 </p>
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/f67aecee-d960-4bb8-9442-d90da9f351a3" width="92%" alt="MDCz 概览" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://shotheadman.github.io/mdcz/shots/overview-dark-zh.webp" />
+    <img src="https://shotheadman.github.io/mdcz/shots/overview-light-zh.webp" width="92%" alt="MDCz 概览" />
+  </picture>
 </p>
 
 ---
@@ -88,12 +91,18 @@ Releases 中的 `mdcz-<版本>.tar.gz` 可直接在装有 Node.js >= 24 的机�
 
 ## 界面预览
 
-| 刮削结果 | 剧照和预告片 |
+截图来自示例片库，也可以在[在线演示](https://shotheadman.github.io/mdcz/)中直接浏览。
+
+| 刮削结果 | 影片详情 |
 | :---: | :---: |
-| <img src="https://github.com/user-attachments/assets/c4a46270-710f-4ca8-a0aa-a7c93c583b67" width="100%" alt="刮削结果" /> | <img src="https://github.com/user-attachments/assets/4a98023b-f935-4ff4-b3c1-115995d44f4e" width="100%" alt="剧照和预告片" /> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="https://shotheadman.github.io/mdcz/shots/workbench-dark-zh.webp" /><img src="https://shotheadman.github.io/mdcz/shots/workbench-light-zh.webp" width="100%" alt="刮削结果" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="https://shotheadman.github.io/mdcz/shots/detail-dark-zh.webp" /><img src="https://shotheadman.github.io/mdcz/shots/detail-light-zh.webp" width="100%" alt="影片详情" /></picture> |
+
+| 背景图、预告片与剧照 | 名称映射 |
+| :---: | :---: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="https://shotheadman.github.io/mdcz/shots/stills-dark-zh.webp" /><img src="https://shotheadman.github.io/mdcz/shots/stills-light-zh.webp" width="100%" alt="背景图、预告片与剧照" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="https://shotheadman.github.io/mdcz/shots/names-dark-zh.webp" /><img src="https://shotheadman.github.io/mdcz/shots/names-light-zh.webp" width="100%" alt="名称映射" /></picture> |
 
 > [!TIP]
-> 这里使用奥德赛的相关信息只是为了演示，大家都知道这个软件暂时获取不了正经电影的这些信息。
+> 这里使用诺兰电影的相关信息只是为了演示，大家都知道这个软件暂时获取不了正经电影的这些信息。
 
 ---
 

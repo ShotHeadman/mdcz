@@ -22,7 +22,10 @@
 </p>
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/f67aecee-d960-4bb8-9442-d90da9f351a3" width="92%" alt="MDCz Overview" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://shotheadman.github.io/mdcz/shots/overview-dark-en.webp" />
+    <img src="https://shotheadman.github.io/mdcz/shots/overview-light-en.webp" width="92%" alt="MDCz Overview" />
+  </picture>
 </p>
 
 ---
@@ -88,12 +91,18 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the toolchain setup and development c
 
 ## Screenshots
 
-| Scraping Results | Backdrops & Trailers |
+These screenshots come from a sample library, which you can also browse in the [online demo](https://shotheadman.github.io/mdcz/).
+
+| Scraping Results | Movie Details |
 | :---: | :---: |
-| <img src="https://github.com/user-attachments/assets/c4a46270-710f-4ca8-a0aa-a7c93c583b67" width="100%" alt="Scraping Results" /> | <img src="https://github.com/user-attachments/assets/4a98023b-f935-4ff4-b3c1-115995d44f4e" width="100%" alt="Backdrops & Trailers" /> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="https://shotheadman.github.io/mdcz/shots/workbench-dark-en.webp" /><img src="https://shotheadman.github.io/mdcz/shots/workbench-light-en.webp" width="100%" alt="Scraping Results" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="https://shotheadman.github.io/mdcz/shots/detail-dark-en.webp" /><img src="https://shotheadman.github.io/mdcz/shots/detail-light-en.webp" width="100%" alt="Movie Details" /></picture> |
+
+| Backdrop, Trailer & Stills | Name Mappings |
+| :---: | :---: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="https://shotheadman.github.io/mdcz/shots/stills-dark-en.webp" /><img src="https://shotheadman.github.io/mdcz/shots/stills-light-en.webp" width="100%" alt="Backdrop, Trailer & Stills" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="https://shotheadman.github.io/mdcz/shots/names-dark-en.webp" /><img src="https://shotheadman.github.io/mdcz/shots/names-light-en.webp" width="100%" alt="Name Mappings" /></picture> |
 
 > [!TIP]
-> The information regarding "The Odyssey" shown here is solely for demonstration purposes. As is widely known, this software does not currently fetch metadata for mainstream theatrical films.
+> The Christopher Nolan films shown here are solely for demonstration purposes. As is widely known, this software does not currently fetch metadata for mainstream theatrical films.
 
 ---
 

@@ -1,0 +1,76 @@
+name: Pages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    steps:
+      # Every run builds a release tag, never main, so the demo, screenshots and downloads match what people get.
+      - name: Pick the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          tag="${RELEASE_TAG:-$(gh release view --json tagName --jq .tagName)}"
+          gh release view "$tag" --json tagName,assets > "$RUNNER_TEMP/release.json"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.release.outputs.tag }}
+      - uses: actions/checkout@v7
+        with:
+          ref: site-assets
+          path: .site-assets
+
+      - uses: ./.github/actions/setup
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: sudo apt-get install -y fonts-noto-cjk
+
+      # Docker mounts media at /media, so the demo shows the paths a Docker user sees.
+      - name: Build the sample library
+        run: |
+          sudo mkdir -p /media
+          sudo chown "$USER" /media
+          pnpm exec tsx scripts/site/build-library.ts .site-assets /media/Movies
+
+      - run: pnpm --filter @mdcz/web build --outDir "$RUNNER_TEMP/web"
+      - run: pnpm exec tsx scripts/site/record.ts /media/Movies "$RUNNER_TEMP/web" "$RUNNER_TEMP/recording"
+      - run: pnpm --filter @mdcz/web build --mode demo --outDir "$RUNNER_TEMP/demo"
+      - run: pnpm exec tsx scripts/site/build-site.ts "$RUNNER_TEMP/recording" "$RUNNER_TEMP/demo" "$RUNNER_TEMP/release.json" _site
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: recording
+          path: ${{ runner.temp }}/recording
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

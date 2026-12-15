@@ -18,6 +18,7 @@
     "packages/**/*.ts",
     "packages/**/*.tsx",
     "packages/ui/src/**/*.tsx",
+    "scripts/site/**/*.ts",
     "vitest.config.ts"
   ],
   "exclude": ["apps/web/src/main.tsx", "apps/web/src/router.tsx"]

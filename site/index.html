@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MDCz</title>
+<meta name="description" content="MDCz 是本地影片元数据刮削与整理工具：按番号或文件名识别影片，抓取元数据、封面与剧照，写出 NFO，并按规则重命名归档。">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#111315);--ink:light-dark(#0b0b0d,#f3f4f6);--mut:light-dark(#5e5e68,#9ca3ad);
+--soft:light-dark(#f4f4f5,#181a1d);--card:light-dark(#ffffff,#1f2125);--line:light-dark(#e4e4e7,#2b2e33);
+--sans:Inter,"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;
+--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased}
+.band{padding-block:clamp(36px,5vw,80px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin-inline:auto}
+a{color:inherit}
+h1,h2,h3{margin:0;font-weight:600;line-height:1.2;letter-spacing:-.01em}
+h1{font-size:clamp(28px,3.2vw,40px);line-height:1.1}
+h2{font-size:clamp(24px,2.4vw,30px)}
+h3{font-size:20px}
+p{margin:0}
+img{display:block;max-width:100%;height:auto}
+code,pre{font-family:var(--mono)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+
+.dk{display:none}
+@media (prefers-color-scheme:dark){.lt{display:none}.dk{display:block}}
+
+header.band{padding-block:10px}
+header .wrap{display:flex;align-items:center;gap:6px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px;text-decoration:none;margin-right:auto;min-height:44px}
+.brand img{width:28px;height:28px;border-radius:7px}
+nav{display:flex}
+nav a,.lang{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:999px;font:500 15px var(--sans);color:var(--mut);text-decoration:none;background:none;border:0;cursor:pointer}
+nav a:hover,.lang:hover{color:var(--ink);background:var(--soft)}
+.lang{border:1px solid var(--line);margin-left:6px}
+
+.open{padding-top:clamp(20px,3vw,44px)}
+.intro{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:20px 48px;margin-bottom:clamp(24px,3vw,40px)}
+.lede{margin-top:14px;font-size:17px;color:var(--mut);max-width:40em}
+.acts{display:flex;flex-wrap:wrap;gap:10px}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 20px;border-radius:999px;font-weight:500;font-size:15px;text-decoration:none;border:1px solid var(--line);white-space:nowrap}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:hover{border-color:var(--ink)}
+.btn small{font-size:14px;opacity:.7}
+
+.win{position:relative;margin:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--soft);box-shadow:0 50px 90px -60px rgb(0 0 0/.55),0 2px 6px -2px rgb(0 0 0/.08)}
+.win img,.win iframe{display:block;width:100%;aspect-ratio:16/10;border:0}
+.launch{position:absolute;inset:0;display:grid;place-items:center;padding:16px;border:0;background:transparent;cursor:pointer;transition:background .25s}
+.launch:hover{background:rgb(0 0 0/.12)}
+.pill{display:inline-flex;align-items:center;gap:12px;min-height:52px;padding:0 24px 0 18px;border-radius:999px;background:var(--ink);color:var(--bg);font:500 16px var(--sans);box-shadow:0 14px 34px -12px rgb(0 0 0/.55)}
+.pill svg{width:22px;height:22px}
+.cap{margin-top:14px;font-size:14px;color:var(--mut)}
+
+.feat{background:var(--soft)}
+.row{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:clamp(24px,4vw,72px);align-items:center;margin-top:clamp(40px,5vw,72px)}
+.row.flip{grid-template-columns:minmax(0,7fr) minmax(0,4fr)}
+.row figure{margin:0}
+.row.flip>figure{order:-1}
+.row p{margin-top:12px;color:var(--mut);max-width:30em}
+.row .src{margin-top:16px;color:var(--ink);font-size:15px}
+.shot{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card);box-shadow:0 30px 60px -48px rgb(0 0 0/.5)}
+.out{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 30px 60px -48px rgb(0 0 0/.5)}
+.out pre{margin:0;padding:20px 22px;font-size:13px;line-height:1.75;overflow-x:auto}
+.out pre+pre{border-left:1px solid var(--line)}
+.out .c{color:var(--mut)}
+.out figcaption{grid-column:1/-1;padding:10px 22px;border-top:1px solid var(--line);font-size:13px;color:var(--mut)}
+.more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px clamp(24px,4vw,72px);margin-top:clamp(48px,6vw,88px);padding-top:clamp(28px,3vw,40px);border-top:1px solid var(--line)}
+.more p{margin-top:8px;color:var(--mut)}
+
+.dl h2 small{font-size:.6em;font-weight:500;color:var(--mut);margin-left:10px}
+.dl .wrap>p{margin-top:10px;color:var(--mut);max-width:46em}
+.files{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,3.4fr) minmax(0,2.6fr) auto;column-gap:24px}
+.files li{grid-column:1/-1;display:grid;grid-template-columns:subgrid;row-gap:4px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.files li:last-child{border-bottom:1px solid var(--line)}
+.files code{font-size:14px;color:var(--mut);overflow-wrap:anywhere}
+.files li>span{font-size:14px;color:var(--mut)}
+.files a{justify-self:end;min-height:44px;display:inline-flex;align-items:center;padding:0 16px;border-radius:999px;border:1px solid var(--line);text-decoration:none;font-size:14px;font-weight:500}
+.files a:hover{border-color:var(--ink)}
+.files a small{margin-left:8px;font-size:13px;font-weight:400;color:var(--mut);font-variant-numeric:tabular-nums}
+.dl .wrap>p a{white-space:nowrap}
+.files em{font-style:normal;font-size:13px;font-weight:500;margin-left:8px;padding:1px 8px;border-radius:999px;background:var(--soft)}
+
+footer.band{border-top:1px solid var(--line);padding-block:28px;font-size:14px;color:var(--mut)}
+footer .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px}
+footer img{width:22px;height:22px;border-radius:5px}
+footer .fb{display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:500;margin-right:auto}
+footer a{text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+footer a:hover{color:var(--ink)}
+
+@media (max-width:900px){
+.intro,.row,.row.flip{grid-template-columns:minmax(0,1fr)}
+.row.flip>figure{order:0}
+.out{grid-template-columns:minmax(0,1fr)}
+.out pre+pre{border-left:0;border-top:1px solid var(--line)}
+}
+@media (max-width:600px){
+nav .gh{display:none}
+nav a{padding:0 9px}
+.pill{min-height:46px;font-size:15px}
+.more{grid-template-columns:minmax(0,1fr)}
+.files{grid-template-columns:minmax(0,1fr) auto}
+.files code,.files li>span{grid-column:1}
+.files a{grid-row:1/span 3;grid-column:2}
+}
+@media (prefers-reduced-motion:reduce){.launch{transition:none}}
+</style>
+</head>
+<body>
+
+<header class="band">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="icon.png" alt="">MDCz</a>
+    <nav>
+      <a href="#features" data-en="Features">功能</a>
+      <a href="#download" data-en="Download">下载</a>
+      <a class="gh" href="https://github.com/ShotHeadman/mdcz">GitHub</a>
+    </nav>
+    <button class="lang" id="lang" type="button">EN</button>
+  </div>
+</header>
+
+<section class="band open" id="top">
+  <div class="wrap">
+    <div class="intro">
+      <div>
+        <h1 data-en="A local tool for scraping and organizing film metadata">本地影片元数据刮削与整理工具</h1>
+        <p class="lede" data-en="MDCz recognizes films by catalog number or file name, gathers metadata, covers, stills and cast from several sites, writes standard NFO files, then renames and files everything by your rules. It is made to work with Emby and Jellyfin.">按番号或文件名识别影片，从多个站点抓取元数据、封面、剧照与演职员信息，写出标准 NFO 文件，并按规则重命名归档。配合 Emby、Jellyfin 使用。</p>
+      </div>
+      <div class="acts">
+        <a class="btn pri" href="#download"><span data-en="Download">下载</span><small>v%VERSION%</small></a>
+        <a class="btn" href="https://github.com/ShotHeadman/mdcz">GitHub</a>
+      </div>
+    </div>
+
+    <figure class="win">
+      <img class="lt" src="shots/detail-light-zh.webp" alt="MDCz 媒体库中的影片详情：インターステラー" loading="lazy">
+      <img class="dk" src="shots/detail-dark-zh.webp" alt="MDCz 媒体库中的影片详情：インターステラー" loading="lazy">
+      <button class="launch" id="launch" type="button">
+        <span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg><span data-en="Start the demo">启动演示</span></span>
+      </button>
+    </figure>
+    <p class="cap" data-en="The sample library holds five Christopher Nolan films, used only for illustration. The demo loads only after you click.">示例片库为克里斯托弗·诺兰的五部影片，资料与图片仅作演示。点击后才开始加载演示。</p>
+  </div>
+</section>
+
+<section class="band feat" id="features">
+  <div class="wrap">
+    <h2 data-en="Core features">核心功能</h2>
+
+    <article class="row">
+      <div>
+        <h3 data-en="Multi-site scraping">多站点聚合刮削</h3>
+        <p data-en="Each film is looked up on several sites at once, and the best value for every field is kept: title, cast, plot, cover, stills and trailer.">同一部影片同时查询多个站点，按字段择优合并标题、演员、简介、封面、剧照与预告片。</p>
+        <p class="src" data-en="DMM, FC2, AVBase, AVWikiDB, JavBus, JavDB, MGStage, Prestige and more">DMM、FC2、AVBase、AVWikiDB、JavBus、JavDB、MGStage、Prestige 等</p>
+      </div>
+      <figure class="shot">
+        <img class="lt" src="shots/stills-light-zh.webp" alt="影片详情中的背景图、预告片与剧照" loading="lazy">
+        <img class="dk" src="shots/stills-dark-zh.webp" alt="影片详情中的背景图、预告片与剧照" loading="lazy">
+      </figure>
+    </article>
+
+    <article class="row flip">
+      <div>
+        <h3 data-en="Batch workbench">批量工作台</h3>
+        <p data-en="Batch jobs run as a queue. Every film's result can be checked before anything is written to the library.">批量任务以队列执行，每部影片的结果都可在写入媒体库之前逐一查看。</p>
+      </div>
+      <figure class="shot">
+        <img class="lt" src="shots/workbench-light-zh.webp" alt="工作台：左侧为任务队列，右侧为选中影片的结果" loading="lazy">
+        <img class="dk" src="shots/workbench-dark-zh.webp" alt="工作台：左侧为任务队列，右侧为选中影片的结果" loading="lazy">
+      </figure>
+    </article>
+
+    <article class="row">
+      <div>
+        <h3 data-en="Name mapping">名称映射</h3>
+        <p data-en="Different spellings of actors, genres, studios, publishers, directors and series are merged into one main name. Former stage names of an actor can be looked up online.">将演员、标签、片商、发行商、导演、系列的不同写法统一为主名称，并可联网检索同一演员的曾用艺名。</p>
+      </div>
+      <figure class="shot">
+        <img class="lt" src="shots/names-light-zh.webp" alt="名称映射工具中的演员列表" loading="lazy">
+        <img class="dk" src="shots/names-dark-zh.webp" alt="名称映射工具中的演员列表" loading="lazy">
+      </figure>
+    </article>
+
+    <article class="row flip">
+      <div>
+        <h3 data-en="Emby and Jellyfin integration">Emby / Jellyfin 深度集成</h3>
+        <p data-en="It writes NFO files, posters and stills that both servers read as they are, and syncs actor photos to the server's people library.">写出两种媒体服务器均可直接读取的 NFO、海报与剧照，并将演员头像同步到服务器的人物库。</p>
+      </div>
+      <figure class="out">
+<pre>INTERSTELLAR/
+├─ INTERSTELLAR.mp4
+├─ INTERSTELLAR.nfo
+├─ poster.jpg
+├─ thumb.jpg
+├─ fanart.jpg
+└─ extrafanart/
+   ├─ fanart1.jpg
+   ├─ <span class="c">…</span>
+   └─ fanart6.jpg</pre>
+<pre><span class="c">&lt;movie&gt;</span>
+  <span class="c">&lt;title&gt;</span>インターステラー<span class="c">&lt;/title&gt;</span>
+  <span class="c">&lt;originaltitle&gt;</span>Interstellar<span class="c">&lt;/originaltitle&gt;</span>
+  <span class="c">&lt;premiered&gt;</span>2014-11-22<span class="c">&lt;/premiered&gt;</span>
+  <span class="c">&lt;runtime&gt;</span>169<span class="c">&lt;/runtime&gt;</span>
+  <span class="c">&lt;studio&gt;</span>Paramount Pictures<span class="c">&lt;/studio&gt;</span>
+  <span class="c">&lt;director&gt;</span>Christopher Nolan<span class="c">&lt;/director&gt;</span>
+  <span class="c">&lt;set&gt;</span>Christopher Nolan Collection<span class="c">&lt;/set&gt;</span>
+  <span class="c">&lt;genre&gt;</span>SF<span class="c">&lt;/genre&gt;</span>
+  <span class="c">&lt;actor&gt;&lt;name&gt;</span>Matthew McConaughey<span class="c">&lt;/name&gt;&lt;/actor&gt;</span>
+  <span class="c">…</span>
+  <span class="c">&lt;thumb aspect="poster"&gt;</span>poster.jpg<span class="c">&lt;/thumb&gt;</span>
+<span class="c">&lt;/movie&gt;</span></pre>
+        <figcaption data-en="Folder and NFO excerpt from the sample library, as written by MDCz">示例片库中的影片目录与 NFO 节选，由 MDCz 生成</figcaption>
+      </figure>
+    </article>
+
+    <div class="more">
+      <div>
+        <h3 data-en="Multi-part films, STRM and subtitles">分段影片、STRM 与字幕</h3>
+        <p data-en="CD1, CD2 and Part files are kept together as one film, STRM files are supported, and external subtitles move with their film.">CD1、CD2、Part 等分段文件归为同一部影片，支持 STRM 流媒体文件，外挂字幕随影片一同移动。</p>
+      </div>
+      <div>
+        <h3 data-en="Toolbox">实用工具箱</h3>
+        <p data-en="Duplicate finder, rule-based renaming and library data maintenance.">重名查重、规则重命名与媒体库数据维护。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band dl" id="download">
+  <div class="wrap">
+    <h2><span data-en="Download">下载</span><small>v%VERSION%</small></h2>
+    <p><span data-en="The desktop apps run out of the box; NAS and servers can self-host with Docker or the WebUI package. The apps are not code-signed, so the system blocks the first launch; the README explains how to allow it.">桌面客户端开箱即用；NAS 与服务器可用 Docker 或 WebUI 压缩包自托管。应用未签名，首次运行时系统会拦截，放行方法见 README。</span> <a href="https://github.com/ShotHeadman/mdcz/releases" data-en="All versions and release notes">全部版本与更新说明</a></p>
+    <ul class="files">
+      <li><b><span data-en="Windows installer">Windows 安装版</span><em data-en="Recommended">推荐</em></b><code>MDCz-%VERSION%-win-x64-setup.exe</code><span data-en="Windows 10 or later · updates in the app">Windows 10 及以上 · 应用内更新</span><a href="https://github.com/ShotHeadman/mdcz/releases/download/v%VERSION%/MDCz-%VERSION%-win-x64-setup.exe"><span data-en="Download">下载</span><small data-size="-win-x64-setup.exe"></small></a></li>
+      <li><b data-en="Windows portable">Windows 便携版</b><code>MDCz-%VERSION%-win-x64-portable.zip</code><span data-en="Unzip and run · manual updates">解压即用 · 手动替换更新</span><a href="https://github.com/ShotHeadman/mdcz/releases/download/v%VERSION%/MDCz-%VERSION%-win-x64-portable.zip"><span data-en="Download">下载</span><small data-size="-win-x64-portable.zip"></small></a></li>
+      <li><b>macOS</b><code>MDCz-%VERSION%-mac-arm64.dmg</code><span data-en="Apple Silicon · manual updates">Apple Silicon · 手动替换更新</span><a href="https://github.com/ShotHeadman/mdcz/releases/download/v%VERSION%/MDCz-%VERSION%-mac-arm64.dmg"><span data-en="Download">下载</span><small data-size="-mac-arm64.dmg"></small></a></li>
+      <li><b>Linux</b><code>MDCz-%VERSION%-linux-x86_64.AppImage</code><span data-en="x64 · updates in the app">x64 · 应用内更新</span><a href="https://github.com/ShotHeadman/mdcz/releases/download/v%VERSION%/MDCz-%VERSION%-linux-x86_64.AppImage"><span data-en="Download">下载</span><small data-size="-linux-x86_64.AppImage"></small></a></li>
+      <li><b>Docker</b><code>docker compose up -d</code><span data-en="NAS and servers · compose.yaml in the repo">NAS 与服务器 · 使用仓库中的 compose.yaml</span><a href="https://github.com/ShotHeadman/mdcz/blob/main/docker/README.md" data-en="Guide">指南</a></li>
+      <li><b>WebUI</b><code>mdcz-%VERSION%.tar.gz</code><span data-en="Node.js 24 or later">Node.js 24 及以上</span><a href="https://github.com/ShotHeadman/mdcz/releases/download/v%VERSION%/mdcz-%VERSION%.tar.gz"><span data-en="Download">下载</span><small data-size=".tar.gz"></small></a></li>
+    </ul>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="wrap">
+    <span class="fb"><img src="icon.png" alt="">MDCz · GPLv3</span>
+    <a href="https://github.com/ShotHeadman/mdcz">GitHub</a>
+    <a href="https://github.com/ShotHeadman/mdcz/issues" data-en="Issues">问题反馈</a>
+    <a href="https://linux.do" data-en="LINUX DO community">LINUXDO 社区</a>
+    <a href="https://github.com/sqzw-x/mdcx" data-en="Upstream: MDCx">上游项目 MDCx</a>
+  </div>
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+let en=false;
+const setLang=v=>{
+  en=v;
+  document.documentElement.lang=en?'en':'zh-CN';
+  for(const el of document.querySelectorAll('[data-en]')){
+    el.dataset.zh??=el.textContent;
+    el.textContent=en?el.dataset.en:el.dataset.zh;
+  }
+  for(const img of document.querySelectorAll('img[src^="shots/"]'))img.src=img.getAttribute('src').replace(/-(zh|en)\.webp$/,en?'-en.webp':'-zh.webp');
+  $('lang').textContent=en?'中文':'EN';
+  $('lang').setAttribute('aria-label',en?'切换到中文':'Switch to English');
+  localStorage.setItem('mdcz-site-lang',en?'en':'zh');
+};
+$('lang').addEventListener('click',()=>setLang(!en));
+// The demo loads only when asked for. It shares this page's origin, so it opens in the language chosen here.
+$('launch').addEventListener('click',()=>{
+  localStorage.setItem('mdcz-locale',en?'en-US':'zh-CN');
+  if(matchMedia('(max-width:700px)').matches){location.href='demo/#/library';return}
+  const frame=document.createElement('iframe');
+  frame.src='demo/#/library';
+  frame.title=en?'MDCz demo':'MDCz 演示';
+  $('launch').closest('.win').replaceChildren(frame);
+});
+setLang(localStorage.getItem('mdcz-site-lang')==='en');
+}
+</script>
+</body>
+</html>

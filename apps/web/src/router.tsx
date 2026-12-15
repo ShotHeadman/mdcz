@@ -2,13 +2,20 @@ import { Toaster, TooltipProvider } from "@mdcz/ui";
 import { ConfirmDialogHost } from "@mdcz/views/common";
 import { ThemeProvider, useTheme } from "@mdcz/views/shell";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createRouter, RouterProvider } from "@tanstack/react-router";
+import { createHashHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 
+import { DEMO } from "./client";
 import { syncTitleBarTheme } from "./desktop";
 import { queryClient } from "./lib/queryClient";
 import { routeTree } from "./routeTree.gen";
 
-const router = createRouter({ routeTree, defaultPreload: "intent", scrollRestoration: true });
+// GitHub Pages serves no fallback page for app routes, so the demo keeps its route in the hash.
+const router = createRouter({
+  routeTree,
+  defaultPreload: "intent",
+  history: DEMO ? createHashHistory() : undefined,
+  scrollRestoration: true,
+});
 
 declare module "@tanstack/react-router" {
   interface Register {

@@ -2,6 +2,7 @@ import type { Messages } from "../en";
 
 export const web: Messages["web"] = {
   fileUnavailable: "已选择的文件不可用，请重新选择。",
+  demoUnavailable: "演示版只能浏览示例片库，此操作不可用。",
 
   adminLogin: "管理员登录",
   enterAdminPassword: "请输入管理员密码",
