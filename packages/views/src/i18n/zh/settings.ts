@@ -84,13 +84,13 @@ export const settings: Messages["settings"] = {
     createDirFailed: (error) => `创建角标图片目录失败: ${error}`,
     openDirFailed: (error) => `打开角标图片目录失败: ${error}`,
     title: "覆盖角标图片",
-    description: "将自定义图片放入下方目录。文件名匹配时会优先使用图片，未匹配或读取失败时继续使用内建角标。",
+    description: "将自定义图片放入下方目录。文件名匹配时会优先使用自定义图片，未匹配或读取失败时仍使用内置角标。",
     directory: "目录",
     badge: "角标",
     fileNames: "可用文件名",
     formats: (formats) => `支持格式：${formats}。`,
     ratio: (ratio) => `推荐比例：${ratio}。角标高度默认按海报短边约 8% 计算（最小 28px），可通过“角标大小”调整。`,
-    scaling: "图片会按角标槽位等比缩放；方形图片以槽位高度为边长靠左放置。",
+    scaling: "图片会按角标区域等比缩放；方形图片按区域高度缩放并靠左对齐。",
     advice: "建议使用透明 PNG 或 WebP，过大的图片会自动缩小。",
   },
   gotIt: "知道了",
@@ -150,7 +150,7 @@ export const settings: Messages["settings"] = {
       folder: [
         "该配置里的 / 或 \\ 会创建多级文件夹；留空则直接放在输出目录",
         "移动视频与字幕或仅输出元数据时，会按文件夹模板创建目录",
-        "模板不含番号、标题或文件名时（例如只有 {actor}），多部影片共用文件夹：按视频名命名，仅生成 <文件名>.nfo，不下载剧照（防止覆盖）",
+        "模板不含番号、标题或文件名时（例如只有 {actor}），多部影片会共用同一个文件夹；此时附属文件自动跟随视频名、仅生成 <文件名>.nfo，并跳过剧照下载以避免覆盖",
       ],
       file: [
         "文件名模板只决定视频基础文件名，不会创建子目录；非法文件名字符会被清理",
@@ -159,7 +159,7 @@ export const settings: Messages["settings"] = {
       ],
       nfoTitle: [
         "{number} 是原始番号，不追加字幕、无码、流出等命名标识",
-        "与视频文件相关的占位符（{filename} {resolution} {cnword} 等）不可用：翻译或维护刷新只重写 NFO，读不到视频文件，标题会前后不一致",
+        "不支持依赖视频文件的占位符（如 {filename}、{resolution}、{cnword}）：翻译或维护刷新只重写 NFO、不读取视频文件，会导致标题前后不一致",
         "没有演员时 {actor} 为空；[...] 中的占位符全部为空时整段省略，[{actor}] 不会留下空括号",
         "在媒体服务器中改过的标题会原样保留",
       ],
@@ -246,7 +246,7 @@ export const settings: Messages["settings"] = {
     ignoreWords: "忽略词",
     markers: "文件名标记识别",
     markersHint:
-      "文件名包含这些词时判定为对应版本，内置词之外可额外追加。按独立分词匹配，不区分大小写，无需输入前后的连接符号（如 -、_、.）。",
+      "文件名中包含这些词时，会识别为对应版本（在内置词基础上额外追加）。按独立单词匹配且不区分大小写，无需填写前后的分隔符（如 -、_、.）。",
   },
   namingTopics: {
     description: "文件夹与文件名的模板在「库配置」中按库设置。",
@@ -298,7 +298,7 @@ export const settings: Messages["settings"] = {
   integrations: {
     access: "下载器接入",
     accessDescription:
-      "供下载器、网盘与脚本完整调用 MDCz API（管理 Key 与修改密码除外），无法用于登录网页界面。请只交给你信任的工具。",
+      "供下载器、网盘工具和外部脚本调用 MDCz API（不能用于登录网页、管理 Key 或修改密码）。请仅提供给可信工具。",
     notifications: "通知",
     keyName: "名称",
     keyNamePlaceholder: "qBittorrent",
@@ -311,21 +311,22 @@ export const settings: Messages["settings"] = {
     noKeys: "还没有 API Key。",
     commandTitle: "下载完成时运行命令",
     commandHint:
-      "用于 MDCz 不轮询的下载器。在 qBittorrent 中粘贴到 选项 → 下载 →「Torrent 完成时运行外部程序」，%F 为完成的文件或文件夹。对应媒体库请选用硬链接，种子才能继续做种。",
+      "不想启用上方轮询，或使用其他下载器时，可在下载完成后运行此命令触发刮削。以 qBittorrent 为例：粘贴到「选项 → 下载 → Torrent 完成时运行外部程序」，%F 代表下载完成的文件或文件夹。如需继续做种，请将对应媒体库的入库方式设为「硬链接」。",
     clouddriveTitle: "CloudDrive2",
     clouddriveHint:
-      "在 CloudDrive2 的文件系统监控中，向此地址发送 POST，并带上请求头 Authorization: Bearer <API Key>。",
+      "在 CloudDrive2 的「文件系统监控」中配置 Webhook，向此地址发送 POST 请求，并添加请求头 Authorization: Bearer <API Key>。",
     clouddriveLastEvent: (time) =>
       time ? `最近一次收到 CloudDrive2 事件：${time}` : "MDCz 启动以来尚未收到 CloudDrive2 事件。",
     qbittorrent: "qBittorrent",
-    qbittorrentDescription: "每分钟轮询并刮削分类中新完成的种子（启动前已完成的项目不处理）。",
+    qbittorrentDescription: "每分钟自动检查一次，刮削指定分类中新下载完成的种子（启用前已完成的不会处理）。",
     qbittorrentOff: "填写地址和分类后开始轮询。",
     qbittorrentError: (error) => `qBittorrent 检查失败：${error}`,
     qbittorrentChecked: (time, library) =>
       library ? `${time} 已检查；完成的种子进入媒体库「${library}」。` : `${time} 已检查。`,
     qbittorrentNoLibrary: "保存路径未匹配到任何媒体库的来源目录，请添加媒体库或配置路径映射。",
     qbittorrentFailures: (count) => `${count} 个种子未能刮削，MDCz 每分钟重试：`,
-    addressHint: "以下地址取自当前浏览器。若下载器运行在其他容器中，请换成该容器能访问到的地址。",
+    addressHint:
+      "下方命令和地址默认使用当前浏览器访问的地址。若下载器运行在其他容器或设备上，请替换为对方能访问到的 MDCz 地址。",
     sendTest: "发送测试消息",
     sendingTest: "发送中...",
     testSent: "测试消息已发送到所有已启用的渠道",

@@ -66,16 +66,17 @@ export const libraries: Messages["libraries"] = {
     cloudPath: "CloudDrive2 路径",
     cloudPathHint: "这个库的根目录在 CloudDrive2 中的路径，例如 /115/Downloads。",
     scanIntervalMinutes: "完整重扫间隔（分钟）",
-    scanIntervalHint: "补上变更事件遗漏的文件，例如不发送事件的网络挂载。",
+    scanIntervalHint: "定时全量扫描作为兜底，避免漏掉未触发文件系统事件的新文件（如部分网盘或网络挂载目录）。",
     directWrite: "网盘直写",
-    directWriteHint: "先在本地暂存，再直接写入最终文件名，跳过在网盘挂载上容易报 EIO 的临时文件重命名。",
+    directWriteHint: "先在本地缓存再直接写入目标文件，避免在网盘挂载目录中因临时文件重命名导致写入报错（如 EIO）。",
   },
   assetNamings: { fixed: "固定命名", followVideo: "跟随影片文件名" },
   nfoNamings: { both: "两者均生成 (movie.nfo 与 <文件名>.nfo)", movie: "仅 movie.nfo", filename: "仅 文件名.nfo" },
   placements: {
     move: {
       label: "移动",
-      description: "把视频移动到输出目录，按模板重命名。轮询的 qBittorrent 分类中的视频改为硬链接，以便继续做种。",
+      description:
+        "将视频移动到输出目录并按模板重命名。来自 qBittorrent 轮询分类的视频会自动改用硬链接，以便继续做种。",
     },
     hardlink: {
       label: "硬链接",
@@ -86,7 +87,7 @@ export const libraries: Messages["libraries"] = {
     strm: {
       label: "STRM 虚拟文件 (.strm)",
       description:
-        "视频留在原处（本地或网盘均可），在输出目录的元数据旁为每个视频写入指向它的 .strm 存根文件。媒体服务器需能以与 MDCz 相同的路径访问视频。",
+        "保留原视频不动（本地或网盘均可），仅在输出目录的元数据旁生成指向原视频的 .strm 文件。媒体服务器访问原视频的路径需与 MDCz 一致。",
     },
     metadataOnly: {
       label: "仅元数据",
