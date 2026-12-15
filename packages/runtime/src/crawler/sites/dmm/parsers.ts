@@ -1,9 +1,10 @@
 import { normalizeText, uniqueStrings } from "@mdcz/runtime/shared";
+import { parseRating } from "@mdcz/shared/rating";
 import type { CrawlerData } from "@mdcz/shared/types";
 import type { CheerioAPI } from "cheerio";
 
 import { extractAttr, extractList, extractText, parseDate } from "../../base/parser";
-import { readFirstJsonLdRecord } from "../jsonLd";
+import { readFirstJsonLdRecord, readJsonLdRating } from "../jsonLd";
 
 export enum DmmCategory {
   DIGITAL = "digital",
@@ -103,7 +104,7 @@ const extractDmmPrimaryImage = ($: CheerioAPI): string | undefined => {
 };
 
 export interface DmmJsonLd {
-  aggregateRating?: { ratingValue?: number };
+  aggregateRating?: unknown;
   brand?: { name?: string };
   description?: string;
   image?: string[];
@@ -181,9 +182,6 @@ export const parseMonoLikeDetail = ($: CheerioAPI): Partial<CrawlerData> | null 
     extractText($, ".clear p") ??
     extractText($, "meta[name='description']");
 
-  const ratingText = extractText($, "p.d-review__average strong");
-  const rating = ratingText ? Number.parseFloat(ratingText.replace("点", "")) : undefined;
-
   return {
     title,
     number: extractDmmTableValue($, ["メーカー品番", "品番", "商品番号"]),
@@ -195,7 +193,7 @@ export const parseMonoLikeDetail = ($: CheerioAPI): Partial<CrawlerData> | null 
     series,
     plot,
     release_date: release,
-    rating: Number.isFinite(rating) ? rating : undefined,
+    rating: parseRating(extractText($, "p.d-review__average strong")?.replace(/点$/u, "")),
     thumb_url: thumbUrl,
     scene_images: sceneImages,
   };
@@ -214,7 +212,6 @@ export const parseDigitalDetail = ($: CheerioAPI): Partial<CrawlerData> | null =
   const genresFromJson = normalizeDmmGenres(jsonLd?.subjectOf?.genre ?? []);
   const releaseFromJson = parseDate(jsonLd?.subjectOf?.uploadDate) ?? undefined;
   const trailerFromJson = jsonLd?.subjectOf?.contentUrl;
-  const ratingFromJson = jsonLd?.aggregateRating?.ratingValue;
 
   const thumbFromJson = images[0];
   const thumbUrl = thumbFromJson ?? base?.thumb_url;
@@ -232,7 +229,7 @@ export const parseDigitalDetail = ($: CheerioAPI): Partial<CrawlerData> | null =
     genres: normalizeDmmGenres([...(base?.genres ?? []), ...genresFromJson]),
     studio: jsonLd?.brand?.name ?? base?.studio,
     release_date: releaseFromJson ?? base?.release_date,
-    rating: Number.isFinite(ratingFromJson) ? ratingFromJson : base?.rating,
+    rating: readJsonLdRating(jsonLd?.aggregateRating) ?? base?.rating,
     thumb_url: thumbUrl,
     scene_images: mergedSamples.length > 0 ? mergedSamples : base?.scene_images,
     trailer_url: trailerFromJson ?? base?.trailer_url,

@@ -334,7 +334,7 @@ export const nfoReadInputSchema = z.object({
 export type NfoReadInput = z.infer<typeof nfoReadInputSchema>;
 
 export const nfoWriteInputSchema = nfoReadInputSchema.extend({
-  data: crawlerDataSchema,
+  data: crawlerDataSchema.extend({ rating: z.number().positive().max(5).optional() }),
   changedFields: z.array(crawlerDataSchema.omit({ original_title: true }).keyof()),
 });
 

@@ -33,7 +33,9 @@ const manualChunk = (id: string): string | undefined => {
   return undefined;
 };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  // The demo is served from a subfolder of the Pages site.
+  base: mode === "demo" ? "./" : "/",
   resolve: {
     alias: [
       { find: /^@mdcz\/shared$/, replacement: workspaceResolve("packages/shared/browser.ts") },
@@ -65,4 +67,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

@@ -233,6 +233,7 @@ describe("parseNfo", () => {
       genres: ["Pantyhose/Tights", "Drama"],
       series: "Series",
       director: "Site Director",
+      rating: 4.67,
       plot: "Line one.<br>\n\nLine two.",
       scene_images: [],
       website: Website.DMM,
@@ -242,7 +243,10 @@ describe("parseNfo", () => {
 
     // Emby's rewrite: actor thumbs dropped, <set><name>, CDATA, and "A/B" genres split and moved.
     const published = generator.buildXml(site, options);
+    expect(published).toContain("<rating>9.34</rating>");
+    expect(parseNfoSnapshot(published).crawlerData.rating).toBe(4.67);
     const rewritten = published
+      .replace("<rating>9.34</rating>", "<rating>9.340000</rating>")
       .replace("<thumb>https://img.example.com/actor-a.jpg</thumb>", "")
       .replace("<set>Series</set>", "<set><name>Series</name></set>")
       .replace(/<plot>([\s\S]*?)<\/plot>/u, "<plot><![CDATA[Line one.\nLine two.]]></plot>")
@@ -253,16 +257,19 @@ describe("parseNfo", () => {
     expect(editsOf(rewritten)).toEqual([]);
 
     const edited = rewritten
+      .replace("<rating>9.340000</rating>", "<rating>4.2</rating>")
       .replace("<title>ABC-123 Source Title</title>", "<title>User Title</title>")
       .replace("<director>Site Director</director>", "<director>User Director</director>");
     const snapshot = parseNfoSnapshot(edited);
-    expect(editsOf(edited)).toEqual(["title", "director"]);
+    expect(editsOf(edited)).toEqual(["title", "director", "rating"]);
+    expect(snapshot.crawlerData.rating).toBe(2.1);
 
     const kept = generator.buildXml(snapshot.crawlerData, { ...options, localState: snapshot.localState });
     expect(kept).toContain("<title>User Title</title>");
-    expect(editsOf(kept)).toEqual(["title", "director"]);
+    expect(kept).toContain("<rating>4.2</rating>");
+    expect(editsOf(kept)).toEqual(["title", "director", "rating"]);
 
-    const siteDirector = { ...snapshot.crawlerData, director: "Site Director" };
+    const siteDirector = { ...snapshot.crawlerData, director: "Site Director", rating: site.rating };
     expect(editsOf(generator.buildXml(siteDirector, { ...options, localState: snapshot.localState }))).toEqual([
       "title",
     ]);

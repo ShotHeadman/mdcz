@@ -2,6 +2,7 @@ import { SiteError, type SiteRequestConfig } from "@mdcz/runtime/network";
 import { normalizeText, uniqueStrings } from "@mdcz/runtime/shared";
 import { OFFICIAL_SITE_URLS } from "@mdcz/shared/config";
 import { Website } from "@mdcz/shared/enums";
+import { parseRating } from "@mdcz/shared/rating";
 import type { CrawlerData } from "@mdcz/shared/types";
 import type { CheerioAPI } from "cheerio";
 import type { ContentType } from "../../scrape/utils/movieClassification";
@@ -129,16 +130,6 @@ export class JavdbCrawler extends BaseCrawler {
       .filter((href): href is string => Boolean(href));
 
     const ratingText = extractParentTextByLabelSelector($, "strong", ["評分:"]);
-    let ratingValue: number | undefined;
-    if (ratingText) {
-      const match = ratingText.match(/([\d.]+)/u);
-      if (match) {
-        const parsed = Number.parseFloat(match[1]);
-        if (Number.isFinite(parsed)) {
-          ratingValue = parsed;
-        }
-      }
-    }
 
     return {
       title,
@@ -151,7 +142,7 @@ export class JavdbCrawler extends BaseCrawler {
       series,
       plot: undefined,
       release_date: release,
-      rating: ratingValue,
+      rating: parseRating(ratingText?.match(/^[\d.]+/u)?.[0]),
       thumb_url: thumbUrlAbsolute,
       poster_url: undefined,
       fanart_url: undefined,

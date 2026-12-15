@@ -1,5 +1,6 @@
 import { normalizeActorName } from "@mdcz/shared/actorNames";
 import { Website } from "@mdcz/shared/enums";
+import { isRating } from "@mdcz/shared/rating";
 import type { ActorProfile, CrawlerData, NfoEditorField } from "@mdcz/shared/types";
 import { getT } from "../i18n";
 
@@ -165,7 +166,7 @@ export const validateEditableNfoData = (data: EditableNfoData): NfoValidationRes
   if (Number.isNaN(durationSeconds)) {
     errors.durationSeconds = getT().nfo.errors.durationInvalid;
   }
-  if (Number.isNaN(rating)) {
+  if (rating !== undefined && !isRating(rating)) {
     errors.rating = getT().nfo.errors.ratingInvalid;
   }
   if (actorProfiles.some((profile) => !profile.name.trim())) {

@@ -1,5 +1,6 @@
 import { SiteError } from "@mdcz/runtime/network";
 import type { Website } from "@mdcz/shared/enums";
+import { parseRating } from "@mdcz/shared/rating";
 import { toCrawlerErrorResult } from "../base/BaseCrawler";
 import { verifyMovieNumber } from "../base/identity";
 import { parseDate } from "../base/parser";
@@ -15,6 +16,7 @@ interface MovieDetails {
   Desc?: string;
   Release?: string;
   Duration?: number;
+  AvgRating?: number;
   Series?: string;
   ThumbHigh?: string;
   MovieThumb?: string;
@@ -60,6 +62,7 @@ export abstract class BaseD2PassCrawler implements SiteAdapter {
             plot: data.Desc,
             release_date: parseDate(data.Release),
             durationSeconds: data.Duration,
+            rating: parseRating(data.AvgRating),
             series: data.Series || undefined,
             thumb_url: data.ThumbHigh ?? data.MovieThumb,
             scene_images: [],

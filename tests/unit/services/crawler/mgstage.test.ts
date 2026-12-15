@@ -70,6 +70,6 @@ describe("MGStageCrawler", () => {
       "https://www.mgstage.com/images/sample1.jpg",
       "https://cdn.example.com/sample2.jpg",
     ]);
-    expect(response.result.data.rating).toBe(8.4);
+    expect(response.result.data.rating).toBe(4.2);
   });
 });

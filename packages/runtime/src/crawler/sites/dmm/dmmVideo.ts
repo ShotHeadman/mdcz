@@ -1,5 +1,6 @@
 import { uniqueStrings } from "@mdcz/runtime/shared";
 import type { Website } from "@mdcz/shared/enums";
+import { parseRating } from "@mdcz/shared/rating";
 import type { CrawlerData } from "@mdcz/shared/types";
 
 import type { FetchOptions, GraphQLOperation } from "../../FetchGateway";
@@ -283,7 +284,7 @@ export const parseDmmVideoData = (payload: unknown): Partial<CrawlerData> | null
     // GraphQL descriptions carry HTML line breaks; only <br> is converted since plots may contain literal angle brackets.
     plot: content.description?.replace(/<br\s*\/?>/giu, "\n"),
     release_date: releaseDate,
-    rating: data?.reviewSummary?.average,
+    rating: parseRating(data?.reviewSummary?.average),
     thumb_url: content.packageImage?.largeUrl,
     scene_images: (content.sampleImages ?? [])
       .map((item) => item.largeImageUrl)

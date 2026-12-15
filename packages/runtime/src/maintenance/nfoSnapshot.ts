@@ -1,5 +1,6 @@
 import { Website } from "@mdcz/shared/enums";
 import { normalizedCropRegionSchema } from "@mdcz/shared/posterCrop";
+import { parseRating } from "@mdcz/shared/rating";
 import type { ActorProfile, CrawlerData, NfoLocalState, PosterRecord } from "@mdcz/shared/types";
 import { XMLParser } from "fast-xml-parser";
 import { MDCZ_NFO_ELEMENTS } from "../scrape/nfo";
@@ -149,7 +150,6 @@ export const parseNfoSnapshot = (xml: string): ParsedNfoSnapshot => {
   const premiered = toStringValue(movieNode.premiered);
   const releasedate = toStringValue(movieNode.releasedate);
   const releaseDate = premiered ?? releasedate;
-  const ratingText = toStringValue(movieNode.rating);
   const identifier = resolveNfoIdentifier(movieNode);
   // Media servers write no number (Jellyfin keeps a plugin's id as <{provider}id>); the video's file name supplies it.
   const number = identifier.number ?? "";
@@ -207,7 +207,6 @@ export const parseNfoSnapshot = (xml: string): ParsedNfoSnapshot => {
   const sourceTitle = originaltitle ?? shownTitle;
   const shownPlot = plot ?? toStringValue(movieNode.outline);
   const sourcePlot = toStringValue(mdczNode?.original_plot) ?? shownPlot;
-  const rating = ratingText ? Number.parseFloat(ratingText) : undefined;
   const durationSeconds = parseDurationSeconds(movieNode);
 
   return {
@@ -227,7 +226,7 @@ export const parseNfoSnapshot = (xml: string): ParsedNfoSnapshot => {
       plot_zh: shownPlot !== sourcePlot ? shownPlot : undefined,
       release_date: releaseDate,
       durationSeconds,
-      rating: Number.isFinite(rating) ? rating : undefined,
+      rating: parseRating(Number(getNodeText(movieNode.rating)) / 2),
       content_type: managedMovieTags.content_type,
       thumb_url: thumbUrl,
       poster_url: posterUrl,

@@ -306,7 +306,7 @@ describe("NfoGenerator", () => {
       plot_zh: "中文简介",
       release_date: "2024-01-02",
       durationSeconds: 3600,
-      rating: 8.5,
+      rating: 4.25,
       studio: "Studio",
       director: "Director",
       publisher: "Publisher",

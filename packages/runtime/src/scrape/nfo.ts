@@ -6,6 +6,7 @@ import type { NfoNamingMode } from "@mdcz/shared/assetNaming";
 import { type Configuration, NFO_FIELD_OPTIONS, type NfoField } from "@mdcz/shared/config";
 import { Website } from "@mdcz/shared/enums";
 import type { LibraryEdit } from "@mdcz/shared/libraryEdit";
+import { isRating } from "@mdcz/shared/rating";
 import type {
   CrawlerData,
   DownloadedAssets,
@@ -313,7 +314,7 @@ export class NfoGenerator {
     movie.lockedfields = localState?.lockedFields?.length ? localState.lockedFields.join("|") : undefined;
     movie.year = isNfoFieldEnabled(enabledFields, "release") ? parseReleaseYear(data.release_date) : undefined;
     movie.runtime = isNfoFieldEnabled(enabledFields, "runtime") ? runtimeMinutes : undefined;
-    movie.rating = isNfoFieldEnabled(enabledFields, "rating") ? data.rating : undefined;
+    movie.rating = isNfoFieldEnabled(enabledFields, "rating") && isRating(data.rating) ? data.rating * 2 : undefined;
     movie.studio = isNfoFieldEnabled(enabledFields, "studio") ? data.studio : undefined;
     movie.director = isNfoFieldEnabled(enabledFields, "director") ? data.director : undefined;
     movie.publisher = isNfoFieldEnabled(enabledFields, "publisher") ? data.publisher : undefined;

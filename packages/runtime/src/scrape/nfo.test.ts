@@ -41,6 +41,7 @@ describe("NFO editor merge", () => {
     expect(refreshed.fileinfo.streamdetails).toEqual({ video: { height: "1080" }, audio: { codec: "AAC" } });
     expect(refreshed.runtime).toBeUndefined();
     const snapshot = parseNfoSnapshot(existingXml);
+    expect(snapshot.crawlerData.rating).toBe(3.55);
     const cases: { changes: Partial<CrawlerData>; movieFields: string[]; mdczFields?: string[] }[] = [
       {
         changes: { title: "New", title_zh: undefined },
@@ -67,6 +68,7 @@ describe("NFO editor merge", () => {
       },
       { changes: { release_date: "2026-11-10" }, movieFields: ["premiered", "releasedate", "year"] },
       { changes: { rating: undefined }, movieFields: ["rating"] },
+      { changes: { rating: 4.67 }, movieFields: ["rating"] },
       { changes: { content_type: "New type" }, movieFields: ["tag"] },
       { changes: { thumb_source_url: undefined }, movieFields: [], mdczFields: ["thumb_source_url"] },
       { changes: { scene_images: ["https://example.com/scene.jpg"] }, movieFields: [], mdczFields: ["scene_images"] },
@@ -85,6 +87,14 @@ describe("NFO editor merge", () => {
         enabledFields: NFO_FIELD_OPTIONS.filter((field) => field !== "director"),
       });
       const movie = parser.parse(merged).movie;
+      const parsed = parseNfoSnapshot(merged);
+      if (fields.includes("rating")) {
+        expect(movie.rating).toBe(changes.rating === undefined ? undefined : "9.34");
+        expect(parsed.crawlerData.rating).toBe(changes.rating);
+        expect(parsed.localState?.edits?.rating).toBeTruthy();
+      } else {
+        expect(parsed.localState?.edits?.rating).toBeUndefined();
+      }
       const editedNodes = [...movieFields, "mdcz"];
       const editedMetadata = [...mdczFields, "published"];
       expect(unchanged(movie, editedNodes), fields.join(",")).toEqual(unchanged(original, editedNodes));

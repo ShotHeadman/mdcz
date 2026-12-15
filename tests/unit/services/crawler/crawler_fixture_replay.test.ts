@@ -123,6 +123,7 @@ describe.skipIf(!hasNetworkFixtures)("Crawler actual fixture replay", () => {
     });
     if (!response.result.success) throw new Error(response.result.error);
     expect(response.result.data.title).toBeTruthy();
+    if (site !== Website.OFFICIAL) expect(response.result.data.rating).toBe(5);
     expect(response.result.data.thumb_url).toMatch(/^https:\/\//u);
     expect((await crawl("WRONG-999", true)).result).toMatchObject({ success: false, reason: "not_found" });
     expect(replay.missingInteractions).toEqual([]);

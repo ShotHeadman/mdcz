@@ -1,4 +1,5 @@
 import type { MaintenanceFieldSelectionSide } from "@mdcz/shared/maintenanceTasks";
+import { isRating } from "@mdcz/shared/rating";
 import type { FieldDiff, LocalScanEntry, MaintenanceItemResult, MaintenancePreviewItem } from "@mdcz/shared/types";
 import { Badge, Button, Dialog, DialogContent, DialogDescription, DialogTitle, ScrollArea } from "@mdcz/ui";
 import { FileText, FolderOpen, GitCompareArrows, ImageIcon, MousePointerClick, Play, Star, X } from "lucide-react";
@@ -278,7 +279,7 @@ export function DetailPanelView({
 
   const durationLabel = formatDuration(item.durationSeconds);
   const bitrateLabel = formatBitrate(item.bitrate);
-  const ratingLabel = typeof item.rating === "number" ? String(item.rating) : undefined;
+  const ratingLabel = isRating(item.rating) ? `${item.rating} / 5` : undefined;
   const titleLabel = item.title?.trim() || item.number;
   const topMetaNumber = item.title?.trim() ? item.number : undefined;
   const posterAlt = item.title?.trim() || item.number;

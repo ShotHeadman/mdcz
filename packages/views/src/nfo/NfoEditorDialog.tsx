@@ -74,6 +74,7 @@ function TextField({
       <Input
         id={inputId}
         type={type}
+        step={type === "number" ? "any" : undefined}
         value={value}
         disabled={disabled}
         aria-invalid={Boolean(error)}

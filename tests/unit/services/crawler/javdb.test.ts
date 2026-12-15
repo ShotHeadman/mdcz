@@ -33,6 +33,7 @@ describe("JavdbCrawler", () => {
             <div class="panel-block"><strong>導演:</strong><span><a>DirectorA</a></span></div>
             <div class="panel-block"><strong>日期:</strong><span>2021/02/03</span></div>
             <div class="panel-block"><strong>時長:</strong><span>135 minute(s)</span></div>
+            <div class="panel-block"><strong>評分:</strong><span>4.67分, 由120人評價</span></div>
             <div class="panel-block">
               <strong>演員:</strong>
               <span class="value">
@@ -55,6 +56,7 @@ describe("JavdbCrawler", () => {
           expect(data.result.data.website).toBe(Website.JAVDB);
           expect(data.result.data.number).toBe("SSIS-243");
           expect(data.result.data.title).toBe("The JavDB Title");
+          expect(data.result.data.rating).toBe(4.67);
           expect(data.result.data.actors).toEqual(["Actor1", "Actor2"]);
           expect(data.result.data.genres).toEqual(["TagA", "TagB"]);
           expect(data.result.data.studio).toBe("MakerA");

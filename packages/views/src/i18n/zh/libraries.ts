@@ -2,7 +2,7 @@ import type { Messages } from "../en";
 
 export const libraries: Messages["libraries"] = {
   title: "库配置",
-  description: "媒体库定义了新视频的来源目录、整理输出目录、命名模板及文件放置方式，刮削结果将归档到对应的媒体库中。",
+  description: "媒体库定义了新视频的来源目录、整理输出目录、命名模板及入库方式，刮削结果将归档到对应的媒体库中。",
   add: "新建库",
   createFirst: "创建第一个库",
   createFirstDescription: "配置视频来源与整理输出目录，刮削完成后将自动归档入库。",
@@ -52,7 +52,7 @@ export const libraries: Messages["libraries"] = {
     importSourcePathHint: "已经存放视频和 NFO 的目录。",
     outputPath: "输出目录",
     outputPathHint: "整理好的影片及元数据存放的位置，媒体服务器指向这个目录。",
-    placement: "放置方式",
+    placement: "入库方式",
     folderTemplate: "文件夹模板",
     fileTemplate: "文件名模板",
     assetNaming: "附属文件命名",
@@ -66,16 +66,17 @@ export const libraries: Messages["libraries"] = {
     cloudPath: "CloudDrive2 路径",
     cloudPathHint: "这个库的根目录在 CloudDrive2 中的路径，例如 /115/Downloads。",
     scanIntervalMinutes: "完整重扫间隔（分钟）",
-    scanIntervalHint: "补上变更事件遗漏的文件，例如不发送事件的网络挂载。",
+    scanIntervalHint: "定时全量扫描作为兜底，避免漏掉未触发文件系统事件的新文件（如部分网盘或网络挂载目录）。",
     directWrite: "网盘直写",
-    directWriteHint: "先在本地暂存，再直接写入最终文件名，跳过在网盘挂载上容易报 EIO 的临时文件重命名。",
+    directWriteHint: "先在本地缓存再直接写入目标文件，避免在网盘挂载目录中因临时文件重命名导致写入报错（如 EIO）。",
   },
   assetNamings: { fixed: "固定命名", followVideo: "跟随影片文件名" },
   nfoNamings: { both: "两者均生成 (movie.nfo 与 <文件名>.nfo)", movie: "仅 movie.nfo", filename: "仅 文件名.nfo" },
   placements: {
     move: {
       label: "移动",
-      description: "把视频移动到输出目录，按模板重命名。轮询的 qBittorrent 分类中的视频改为硬链接，以便继续做种。",
+      description:
+        "将视频移动到输出目录并按模板重命名。来自 qBittorrent 轮询分类的视频会自动改用硬链接，以便继续做种。",
     },
     hardlink: {
       label: "硬链接",
@@ -86,7 +87,7 @@ export const libraries: Messages["libraries"] = {
     strm: {
       label: "STRM 虚拟文件 (.strm)",
       description:
-        "视频留在原处（本地或网盘均可），在输出目录的元数据旁为每个视频写入指向它的 .strm 存根文件。媒体服务器需能以与 MDCz 相同的路径访问视频。",
+        "保留原视频不动（本地或网盘均可），仅在输出目录的元数据旁生成指向原视频的 .strm 文件。媒体服务器访问原视频的路径需与 MDCz 一致。",
     },
     metadataOnly: {
       label: "仅元数据",
@@ -109,7 +110,7 @@ export const libraries: Messages["libraries"] = {
   baselineNotice: "首次开启自动化时，来源目录中已有的文件不会自动刮削，请在工作台手动刮削。",
   issues: {
     libraryPathNotAbsolute: "请输入绝对路径",
-    libraryOutputRequired: "这种放置方式需要输出目录",
+    libraryOutputRequired: "这种入库方式需要输出目录",
     libraryOutputOverlapsSource: "输出目录与来源目录不能互相包含或重叠",
     libraryCloudPathInvalid: "请输入以 / 开头的 CloudDrive2 库根路径",
     optionalSegmentPathSeparator: "[] 可选段不能包含路径分隔符",

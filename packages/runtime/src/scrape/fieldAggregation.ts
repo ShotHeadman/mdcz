@@ -1,5 +1,6 @@
 import { normalizeActorName } from "@mdcz/shared/actorNames";
 import type { Website } from "@mdcz/shared/enums";
+import { isRating } from "@mdcz/shared/rating";
 import type { CrawlerData } from "@mdcz/shared/types";
 import type { ImageAlternatives, SiteCrawlResult, SourceMap } from "./aggregation";
 
@@ -196,6 +197,7 @@ export class FieldAggregator {
   private firstNonNull(field: keyof CrawlerData, entries: SourceEntry[]): ResolvedField {
     for (const entry of entries) {
       const value = entry.data[field];
+      if (field === "rating" && !isRating(value)) continue;
       if (
         value !== undefined &&
         value !== null &&

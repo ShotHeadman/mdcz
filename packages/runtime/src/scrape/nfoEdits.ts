@@ -37,6 +37,8 @@ export const fingerprintNfoField = (movie: Record<string, unknown>, field: NfoEd
     .flatMap((value) => {
       // Emby reads <genre>A/B</genre> as two genres and writes them back as separate elements.
       if (field === "genre") return value.split("/").map((part) => part.trim());
+      // Media servers may pad the same rating with trailing zeroes.
+      if (field === "rating" && value && Number.isFinite(Number(value))) return [String(Number(value))];
       // Jellyfin drops literal <br> from plots and reflows their whitespace; only the words identify an edit.
       if (field === "plot") return [value.replace(/<br\s*\/?>/giu, "").replace(/\s+/gu, "")];
       return [value];

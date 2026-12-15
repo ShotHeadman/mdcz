@@ -5,8 +5,10 @@ import type { ServerApiContract } from "@mdcz/shared/serverApi";
 import type { LibraryEntryDto } from "@mdcz/shared/serverDtos";
 import { getT } from "@mdcz/views/i18n";
 import { createTRPCUntypedClient, httpLink, TRPCClientError } from "@trpc/client";
+import { answerDemoCall, demoAssetPath } from "./demo";
 
 const FALLBACK_API_BASE = "http://127.0.0.1:3838";
+export const DEMO = import.meta.env.MODE === "demo";
 const TOKEN_KEY = "mdcz-admin-token";
 
 export const resolveDefaultApiBase = ({
@@ -76,6 +78,9 @@ export const getLibraryAssetSrc = (input: {
   const rootId = input.rootId?.trim();
   if (!rootId) {
     return "";
+  }
+  if (DEMO) {
+    return encodePathSegments(demoAssetPath({ format: input.format, path: assetPath, rootId, width: input.width }));
   }
   const url = new URL(
     `/api/library/assets/${encodeURIComponent(rootId)}/${encodePathSegments(assetPath)}`,
@@ -147,6 +152,7 @@ const localizeError = (error: unknown): unknown => {
 };
 
 const trpcQuery = async <TOutput>(path: string, input?: unknown): Promise<TOutput> => {
+  if (DEMO) return (await answerDemoCall(path, input, "query")) as TOutput;
   try {
     return (await getTrpc().query(path, input)) as TOutput;
   } catch (error) {
@@ -155,6 +161,7 @@ const trpcQuery = async <TOutput>(path: string, input?: unknown): Promise<TOutpu
 };
 
 const trpcMutation = async <TOutput>(path: string, input?: unknown): Promise<TOutput> => {
+  if (DEMO) return (await answerDemoCall(path, input, "mutation")) as TOutput;
   try {
     return (await getTrpc().mutation(path, input)) as TOutput;
   } catch (error) {
@@ -362,6 +369,10 @@ export const subscribeTaskNotifications = (handlers: {
   onHeartbeat?: () => void;
   onOpen?: () => void;
 }): (() => void) => {
+  if (DEMO) {
+    handlers.onOpen?.();
+    return () => {};
+  }
   const eventSource = new EventSource(taskEventsUrl());
   eventSource.addEventListener("open", () => {
     handlers.onOpen?.();

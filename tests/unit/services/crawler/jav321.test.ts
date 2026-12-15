@@ -36,10 +36,11 @@ describe("Jav321Crawler", () => {
             <div class="panel-body">
               <div class="row">
                 <div class="col-md-9">
-                  <b>出演者</b>: 瀧本雫葉 &nbsp; <br>
+                  <b>出演者</b>: 瀧本雫葉 &nbsp; 瀧本雫葉 &nbsp; 八掛 うみ &nbsp; <br>
                   <b>メーカー</b>: <a href="/company/prestige/1">プレステージ</a><br>
                   <b>品番</b>: abf-075<br>
                   <b>配信開始日</b>: 2024-02-08<br>
+                  <b>お気に入り登録数</b>: 3<br>
                 </div>
               </div>
             </div>
@@ -54,7 +55,7 @@ describe("Jav321Crawler", () => {
               <div class="panel-body">
                 <div class="row">
                   <div class="col-md-9">
-                    <b>出演者</b>: 瀧本雫葉 &nbsp; <br>
+                    <b>出演者</b>: 瀧本雫葉 &nbsp; 瀧本雫葉 &nbsp; 八掛 うみ &nbsp; <br>
                     <b>メーカー</b>: <a href="/company/prestige/1">プレステージ</a><br>
                     <b>品番</b>: abf-075<br>
                     <b>配信開始日</b>: 2024-02-08<br>
@@ -66,7 +67,8 @@ describe("Jav321Crawler", () => {
           ],
         ]),
         expectedNumber: "ABF-075",
-        expectedActors: ["瀧本雫葉"],
+        expectedActors: ["瀧本雫葉", "八掛 うみ"],
+        expectedRating: undefined,
         expectedThumb: undefined,
       },
       {
@@ -92,6 +94,7 @@ describe("Jav321Crawler", () => {
                     <b>メーカー</b>: <a href="/company/ebody/1">E-BODY</a><br>
                     <b>品番</b>: EBWH-241<br>
                     <b>配信開始日</b>: 2024-01-01<br>
+                    <b>お気に入り登録数</b>: 2220<br><b>平均評価</b>: 4<br>
                   </div>
                 </div>
               </div>
@@ -101,6 +104,7 @@ describe("Jav321Crawler", () => {
         ]),
         expectedNumber: "EBWH-241",
         expectedActors: ["千咲ちな"],
+        expectedRating: 4,
         expectedThumb: "https://pics.dmm.co.jp/digital/video/ebwh00241/ebwh00241pl.jpg",
       },
       {
@@ -123,6 +127,7 @@ describe("Jav321Crawler", () => {
                     <b>出演者</b>: <a href="/star/1">Actor A</a><br>
                     <b>メーカー</b>: <a href="/company/prestige/1">プレステージ</a><br>
                     <b>品番</b>: ABF-075<br>
+                    <b>平均評価</b>: 6<br>
                     <b>配信開始日</b>: 2024-02-08<br>
                   </div>
                 </div>
@@ -133,11 +138,20 @@ describe("Jav321Crawler", () => {
         ]),
         expectedNumber: "ABF-075",
         expectedActors: ["Actor A"],
+        expectedRating: undefined,
         expectedThumb: undefined,
       },
     ];
 
-    for (const { number, searchHtml, detailHtmlByUrl, expectedNumber, expectedActors, expectedThumb } of cases) {
+    for (const {
+      number,
+      searchHtml,
+      detailHtmlByUrl,
+      expectedNumber,
+      expectedActors,
+      expectedThumb,
+      expectedRating,
+    } of cases) {
       const crawler = new Jav321Crawler(withGateway(createNetworkClient(searchHtml, detailHtmlByUrl)));
 
       const response = await crawler.crawl({
@@ -152,6 +166,7 @@ describe("Jav321Crawler", () => {
 
       expect(response.result.data.number).toBe(expectedNumber);
       expect(response.result.data.actors).toEqual(expectedActors);
+      expect(response.result.data.rating).toBe(expectedRating);
       expect(response.result.data.thumb_url).toBe(expectedThumb);
     }
   });

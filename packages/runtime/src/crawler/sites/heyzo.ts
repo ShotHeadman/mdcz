@@ -6,7 +6,7 @@ import { parseDate } from "../base/parser";
 import type { Context, SearchPageResolution } from "../base/types";
 import type { CrawlerRegistration } from "../registration";
 import { pageIdentityUrl, toAbsoluteUrl } from "./helpers";
-import { parseIsoDurationToSeconds, readFirstJsonLdRecord, readJsonLdActors } from "./jsonLd";
+import { parseIsoDurationToSeconds, readFirstJsonLdRecord, readJsonLdActors, readJsonLdRating } from "./jsonLd";
 
 export class HeyzoCrawler extends BaseCrawler {
   static readonly numberPattern = /^HEYZO[-_]?\d+$/iu;
@@ -26,6 +26,7 @@ export class HeyzoCrawler extends BaseCrawler {
   protected async parseDetailPage(_context: Context, $: CheerioAPI, detailUrl: string): Promise<CrawlerData | null> {
     const movie = readFirstJsonLdRecord($);
     if (!movie || typeof movie.name !== "string") return null;
+    const rating = $('[itemprop="aggregateRating"]').first();
     const id = pageIdentityUrl($).match(/\/moviepages\/(\d+)\//u)?.[1];
     return {
       number: id ? `HEYZO-${id}` : "",
@@ -37,6 +38,12 @@ export class HeyzoCrawler extends BaseCrawler {
       plot: typeof movie.description === "string" ? movie.description : undefined,
       release_date: parseDate(typeof movie.dateCreated === "string" ? movie.dateCreated : undefined),
       durationSeconds: parseIsoDurationToSeconds(movie.duration),
+      rating:
+        readJsonLdRating(movie.aggregateRating) ??
+        readJsonLdRating({
+          ratingValue: rating.find('[itemprop="ratingValue"]').first().text(),
+          ratingCount: rating.find('[itemprop="ratingCount"]').first().text().trim() || undefined,
+        }),
       thumb_url: toAbsoluteUrl(detailUrl, typeof movie.image === "string" ? movie.image : undefined),
       scene_images: [],
       website: Website.HEYZO,

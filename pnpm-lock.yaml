@@ -80,9 +80,15 @@ importers:
       react-hook-form:
         specifier: ^7.71.1
         version: 7.74.0(react@19.2.5)
+      sharp:
+        specifier: ^0.35.5
+        version: 0.35.5(@types/node@24.12.2)
       simple-git-hooks:
         specifier: ^2.13.1
         version: 2.13.1
+      tsx:
+        specifier: ^4.21.0
+        version: 4.21.0
       typescript:
         specifier: ~5.9.0
         version: 5.9.3
@@ -8244,7 +8250,7 @@ snapshots:
 
   node-abi@4.40.0:
     dependencies:
-      semver: 7.7.4
+      semver: 7.8.6
 
   node-addon-api@1.7.2:
     optional: true
@@ -8273,7 +8279,7 @@ snapshots:
       graceful-fs: 4.2.11
       nopt: 9.0.0
       proc-log: 6.1.0
-      semver: 7.7.4
+      semver: 7.8.6
       tar: 7.5.22
       tinyglobby: 0.2.17
       undici: 6.29.1

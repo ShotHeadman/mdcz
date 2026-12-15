@@ -80,8 +80,7 @@ const fields: Record<FieldKey, FieldText> = {
   "paths.sceneImagesFolder": { label: "Scene image folder name" },
   "scrape.sites": {
     label: "Enabled sites & priority",
-    description:
-      "Sites are grouped into the DMM/FANZA family, official studio sites and common aggregators; the saved value stays a concrete site order.",
+    description: "Choose which sites to scrape and set their priority order; earlier sites take precedence.",
     aliases: [
       "site priority",
       "order",
@@ -249,7 +248,7 @@ const fields: Record<FieldKey, FieldText> = {
   "download.tagBadges": {
     label: "Poster badges",
     description:
-      "Add badges to posters based on the movie's tags. When tags or badge settings change, maintenance writes (Re-merge, Refresh in place, Organize locally) redraw the badges on kept posters.",
+      "Automatically add corner badges to posters based on movie tags. After changing tags or badge settings, maintenance tasks (Re-merge, Refresh in place, Organize locally) redraw badges on existing posters.",
     aliases: [
       "badge",
       "badges",
@@ -372,25 +371,25 @@ const fields: Record<FieldKey, FieldText> = {
   "naming.cnwordStyle": {
     label: "Chinese subtitle marker",
     description:
-      "Suffix appended when organizing; the words that recognize file names are under Scrape › File name markers.",
+      "Suffix appended when organizing; recognition words for file names are set under Scraping › File name markers.",
     aliases: ["Chinese subtitles", "version suffix"],
   },
   "naming.umrStyle": {
     label: "UMR marker",
     description:
-      "Suffix appended when organizing; the words that recognize file names are under Scrape › File name markers.",
+      "Suffix appended when organizing; recognition words for file names are set under Scraping › File name markers.",
     aliases: ["version suffix"],
   },
   "naming.leakStyle": {
     label: "Leak marker",
     description:
-      "Suffix appended when organizing; the words that recognize file names are under Scrape › File name markers.",
+      "Suffix appended when organizing; recognition words for file names are set under Scraping › File name markers.",
     aliases: ["version suffix"],
   },
   "naming.uncensoredStyle": {
     label: "Uncensored marker",
     description:
-      "Suffix appended when organizing; the words that recognize file names are under Scrape › File name markers.",
+      "Suffix appended when organizing; recognition words for file names are set under Scraping › File name markers.",
     aliases: ["version suffix"],
   },
   "naming.censoredStyle": { label: "Censored marker", aliases: ["version suffix"] },
@@ -497,7 +496,7 @@ const fields: Record<FieldKey, FieldText> = {
   },
   "jellyfin.lockOverviewAfterSync": {
     label: "Lock person overview after sync",
-    description: "Adds Overview to LockedFields so Jellyfin metadata refreshes are less likely to overwrite it.",
+    description: "Locks the biography field in Jellyfin after syncing so metadata refreshes won't overwrite it.",
   },
   "emby.url": { label: "Emby server URL", aliases: ["media server", "emby", "server"] },
   "emby.apiKey": { label: "Emby API Key" },
@@ -545,12 +544,12 @@ const fields: Record<FieldKey, FieldText> = {
   },
   "notifications.webhookUrl": {
     label: "Webhook URL",
-    description: "Receives every task start and finish as JSON.",
+    description: "Sends a JSON callback to this URL when each task starts and finishes.",
     aliases: ["webhook"],
   },
   "notifications.webhookSecret": {
     label: "Webhook secret",
-    description: "Sent in the x-mdcz-webhook-secret header.",
+    description: "Used to verify requests; sent in the x-mdcz-webhook-secret header.",
   },
   "notifications.channels": {
     label: "Notification channels",
@@ -599,11 +598,11 @@ export const settingsFields = {
   fields,
   llmReasoningDescription: {
     google:
-      "Reasoning fields are omitted by default. Gemini 2.5 Pro and the Gemini 3 series cannot disable reasoning; other models are validated by the server.",
+      "Server default lets the model decide. Gemini 2.5 Pro and the Gemini 3 series cannot disable reasoning; support for other models depends on the server.",
     deepseek:
-      "The toggle and effort are omitted by default; enable to use the server's default effort, or pick low / high / max. Temperature has no effect in thinking mode.",
+      "Server default lets the model decide; enable to use default effort or pick low / high / max. Temperature has no effect in thinking mode.",
     default:
-      "Reasoning fields are omitted by default; whether disabling or a specific effort is available is validated by the model and server.",
+      "Server default lets the model decide; whether disabling or specific effort levels are supported depends on the model and server.",
   },
   search: {
     filterByGroup: (group: string) => `Filter by group: ${group}`,

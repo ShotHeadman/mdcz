@@ -53,13 +53,13 @@ export const settingsFields: Messages["settingsFields"] = {
     "paths.sceneImagesFolder": { label: "剧照目录名" },
     "scrape.sites": {
       label: "启用站点与优先级",
-      description: "按分组显示 DMM/FANZA 系、厂商官网和常用聚合站点，并保持保存值仍为具体站点顺序。",
+      description: "选择启用的刮削站点并调整优先级，排在前面的站点优先采用。",
       aliases: ["网站优先级", "站点优先级", "排序"],
     },
     "scrape.r18MetadataLanguage": { label: "R18.dev 元数据语言" },
     "scrape.filenameIgnoreTokens": {
       label: "番号识别忽略词",
-      description: "番号识别前忽略这些文字，不修改文件名。支持 Enter、逗号或空格分割添加。",
+      description: "识别番号前自动忽略这些文字（不会修改原文件名）。输入后按回车、逗号或空格添加。",
     },
     "scrape.aiNumberFallback": {
       label: "AI 兜底识别番号",
@@ -68,7 +68,7 @@ export const settingsFields: Messages["settingsFields"] = {
     },
     "scrape.filenameBlacklistTokens": {
       label: "自动扫描黑名单词",
-      description: "自动扫描时排除名称包含这些文字的文件和文件夹，不区分大小写。支持 Enter、逗号或空格分割添加。",
+      description: "自动扫描时跳过名称包含这些词的文件和文件夹（不区分大小写）。输入后按回车、逗号或空格添加。",
     },
     "scrape.filenameSubtitleTokens": {
       label: "中文字幕识别词",
@@ -196,7 +196,7 @@ export const settingsFields: Messages["settingsFields"] = {
     "download.tagBadges": {
       label: "海报角标",
       description:
-        "按影片标签自动在海报上添加角标。标签或角标设置变化后，维护写入（重新合并、原地更新、本地整理）会为保留的海报重绘角标。",
+        "根据影片标签自动在海报角落添加角标。修改标签或角标设置后，执行维护任务（重新合并、原地更新或本地整理）时会自动重新绘制。",
       aliases: ["角标", "标签角标", "封面角标", "角标类型", "左上", "右上", "左下", "右下"],
     },
     "download.tagBadgeCorners.subtitle": { label: "中字角标位置" },
@@ -224,7 +224,7 @@ export const settingsFields: Messages["settingsFields"] = {
     "download.tagBadgeImageOverrides": {
       label: "覆盖角标图片",
       description:
-        "开启后，使用用户数据目录 watermark 文件夹中的匹配图片替换内建角标；无匹配图片的角标仍使用内建样式。",
+        "开启后，用用户数据目录 watermark 文件夹中的同名自定义图片替换内置角标；未提供图片的角标仍使用内置样式。",
       aliases: ["覆盖角标", "角标图片", "水印"],
     },
     "download.downloadFanart": { label: "下载背景图" },
@@ -299,22 +299,22 @@ export const settingsFields: Messages["settingsFields"] = {
     "naming.fileNameMax": { label: "文件名最大长度", aliases: ["长度上限"] },
     "naming.cnwordStyle": {
       label: "中文字幕标记",
-      description: "整理命名时追加的后缀；识别文件名用的词在「刮削 › 文件名标记识别」中设置。",
+      description: "整理命名时追加的后缀；识别文件名用的词在「刮削设置 › 文件名标记识别」中设置。",
       aliases: ["中字", "版本后缀"],
     },
     "naming.umrStyle": {
       label: "无码破解标记 (UMR)",
-      description: "整理命名时追加的后缀；识别文件名用的词在「刮削 › 文件名标记识别」中设置。",
+      description: "整理命名时追加的后缀；识别文件名用的词在「刮削设置 › 文件名标记识别」中设置。",
       aliases: ["版本后缀"],
     },
     "naming.leakStyle": {
       label: "流出标记",
-      description: "整理命名时追加的后缀；识别文件名用的词在「刮削 › 文件名标记识别」中设置。",
+      description: "整理命名时追加的后缀；识别文件名用的词在「刮削设置 › 文件名标记识别」中设置。",
       aliases: ["版本后缀"],
     },
     "naming.uncensoredStyle": {
       label: "无码标记",
-      description: "整理命名时追加的后缀；识别文件名用的词在「刮削 › 文件名标记识别」中设置。",
+      description: "整理命名时追加的后缀；识别文件名用的词在「刮削设置 › 文件名标记识别」中设置。",
       aliases: ["版本后缀"],
     },
     "naming.censoredStyle": { label: "有码标记", aliases: ["版本后缀"] },
@@ -371,7 +371,7 @@ export const settingsFields: Messages["settingsFields"] = {
     "llm.apiFormat": { label: "接口协议" },
     "llm.serviceType": {
       label: "服务类型",
-      description: "使用自定义中转地址时需手动指定。",
+      description: "使用自定义中转地址时，请手动选择对应的服务类型（如 Google 或 DeepSeek）。",
     },
     "translate.llmPrompt": { label: "LLM 翻译提示词", aliases: ["提示词"] },
     "llm.temperature": {
@@ -382,7 +382,7 @@ export const settingsFields: Messages["settingsFields"] = {
     "llm.outputFormat": {
       label: "输出格式",
       description:
-        "要求服务按指定格式返回结果。不指定适用于所有服务；模型支持时，严格 JSON 结构的结果最可靠。服务不支持所选格式时请求会报错。",
+        "限制模型返回的数据格式。「不指定」兼容性最好；若模型支持，「严格 JSON 结构」最稳定。如服务不支持所选格式，请求会报错。",
     },
     "llm.timeout": { label: "请求超时(秒)" },
     "llm.maxRetries": { label: "最大重试次数" },
@@ -399,7 +399,7 @@ export const settingsFields: Messages["settingsFields"] = {
     "personSync.syncAfterPublish": {
       label: "刮削后同步人物",
       description:
-        "等待媒体服务器入库新影片后，同步关联的人物简介与头像。本次新增的人物优先使用 MDCz 的数据并锁定；已有的人物仅补全缺失资料。需在上方开启“入库后增量刷新目录”。",
+        "新影片入库媒体服务器后，自动同步关联演员的简介与头像：新出现的演员直接写入 MDCz 资料并锁定，已有演员仅补全缺失项。需先开启上方的「入库后增量刷新目录」。",
     },
     "personSync.bioLabelLanguage": {
       label: "人物简介标签语言",
@@ -418,7 +418,7 @@ export const settingsFields: Messages["settingsFields"] = {
     },
     "jellyfin.lockOverviewAfterSync": {
       label: "同步后锁定人物简介",
-      description: "把 Overview 加入 LockedFields，降低简介被 Jellyfin 元数据刷新覆盖的概率。",
+      description: "同步后在 Jellyfin 中锁定人物简介字段，防止后续刷新元数据时被覆盖。",
     },
     "emby.url": { label: "Emby 服务器地址" },
     "emby.apiKey": { label: "Emby API Key" },
@@ -438,7 +438,8 @@ export const settingsFields: Messages["settingsFields"] = {
     },
     "automation.pathMappings": {
       label: "下载器路径映射",
-      description: "下载器运行在其他容器或主机时，把它报告的路径换成 MDCz 能访问的路径；按最长前缀匹配。",
+      description:
+        "下载器与 MDCz 不在同一容器或主机时，将下载器里的路径转换为 MDCz 可访问的路径（多条规则时优先匹配更长的路径前缀）。",
       aliases: ["远程路径", "Docker"],
     },
     "automation.qbittorrent.url": {
@@ -452,7 +453,7 @@ export const settingsFields: Messages["settingsFields"] = {
     },
     "automation.qbittorrent.username": {
       label: "qBittorrent 用户名",
-      description: "用于旧版本。若 qBittorrent 对 MDCz 所在地址免认证，可留空。",
+      description: "适用于 qBittorrent 5.2 以下版本；若已对 MDCz 所在 IP 设置跳过验证，可留空。",
     },
     "automation.qbittorrent.password": { label: "qBittorrent 密码" },
     "automation.qbittorrent.category": {
@@ -460,8 +461,14 @@ export const settingsFields: Messages["settingsFields"] = {
       description:
         "MDCz 仅处理该分类中下载完成的种子。分类的保存路径必须位于某个媒体库的来源目录内；若同时使用了 MoviePilot 等工具，请避免监控同一分类或路径以防止文件冲突。",
     },
-    "notifications.webhookUrl": { label: "Webhook 地址", description: "以 JSON 接收每个任务的开始与结束。" },
-    "notifications.webhookSecret": { label: "Webhook 密钥", description: "通过 x-mdcz-webhook-secret 请求头发送。" },
+    "notifications.webhookUrl": {
+      label: "Webhook 地址",
+      description: "任务开始和结束时，向此地址发送 JSON 格式的回调通知。",
+    },
+    "notifications.webhookSecret": {
+      label: "Webhook 密钥",
+      description: "用于校验请求来源，将随请求通过 x-mdcz-webhook-secret 请求头发送。",
+    },
     "notifications.channels": {
       label: "通知渠道",
       description: "刮削完成时发送通知消息；开启每日摘要后也通过这些渠道发送。",
@@ -497,9 +504,11 @@ export const settingsFields: Messages["settingsFields"] = {
     "ui.hideWindowButtons": { label: "隐藏窗口按钮" },
   },
   llmReasoningDescription: {
-    google: "默认省略推理字段。Gemini 2.5 Pro 和 Gemini 3 系列不能关闭推理；其他模型由服务端校验。",
-    deepseek: "默认省略开关和强度；开启可使用服务端默认强度，或选择 low / high / max。思考模式下 temperature 不生效。",
-    default: "默认省略推理字段；关闭与指定强度是否可用由模型和服务端校验。",
+    google:
+      "选「服务端默认」时由模型自行决定。Gemini 2.5 Pro 与 Gemini 3 系列不支持关闭推理，其余模型是否支持取决于服务端。",
+    deepseek:
+      "选「服务端默认」时由模型自行决定；开启后可用默认强度或指定 low / high / max。开启思考模式时，温度设置不会生效。",
+    default: "选「服务端默认」时由模型自行决定；具体支持哪些挡位或能否关闭，取决于所用模型和服务端。",
   },
   search: {
     filterByGroup: (group: string) => `按分组筛选: ${group}`,

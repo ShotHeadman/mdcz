@@ -1,6 +1,7 @@
 export const web = {
   // Browser file
   fileUnavailable: "The selected file is unavailable. Please select again.",
+  demoUnavailable: "The demo only browses a sample library, so this isn't available here.",
 
   // Auth / Login
   adminLogin: "Admin Login",
