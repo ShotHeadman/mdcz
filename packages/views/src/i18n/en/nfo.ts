@@ -5,7 +5,7 @@ export const nfo = {
     websiteRequired: "Please select a source site",
     releaseDateInvalid: "Release date must be a valid date in YYYY-MM-DD format",
     durationInvalid: "Duration must be a valid number",
-    ratingInvalid: "Rating must be a valid number",
+    ratingInvalid: "Enter a rating above 0 and up to 5, or leave it blank",
     actorNameRequired: "Actor name cannot be empty",
   },
   editor: {
@@ -34,7 +34,7 @@ export const nfo = {
       selectSite: "Select site",
       releaseDate: "Release Date",
       durationSeconds: "Duration (seconds)",
-      rating: "Rating",
+      rating: "Rating (out of 5)",
       contentType: "Content Type",
       studio: "Studio",
       director: "Director",

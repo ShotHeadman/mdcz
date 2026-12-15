@@ -64,7 +64,11 @@ describe("detail panel adapter contract", () => {
         actor_profiles: [{ name: "AI" }, { name: "ジューンラブジョイ" }],
       }),
     );
-    const edited = { ...initial, studio: "Edited Studio", rating: "8.5", scene_images: [] };
+    const edited = { ...initial, studio: "Edited Studio", rating: "4.67", scene_images: [] };
+    expect(validateEditableNfoData(edited).data?.rating).toBe(4.67);
+    for (const rating of ["0", "-1", "5.01", "NaN"]) {
+      expect(validateEditableNfoData({ ...initial, rating }).errors.rating).toBeTruthy();
+    }
     expect(getNfoChangedFields(initial, edited)).toEqual(["studio", "rating", "scene_images"]);
     expect(getNfoChangedFields(initial, initial)).toEqual([]);
     expect(getNfoChangedFields(initial, { ...edited, studio: initial.studio })).not.toContain("studio");

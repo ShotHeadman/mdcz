@@ -10,6 +10,7 @@ import { parseDate } from "../base/parser";
 import type { Context, SearchPageResolution } from "../base/types";
 import type { CrawlerRegistration } from "../registration";
 import { toAbsoluteUrl } from "./helpers";
+import { readFirstJsonLdRecord, readJsonLdRating } from "./jsonLd";
 
 const SOKMIL_BASE_URL = "https://www.sokmil.com";
 
@@ -140,6 +141,7 @@ export class SokmilCrawler extends BaseCrawler {
       return null;
     }
 
+    const product = readFirstJsonLdRecord($, (record) => String(record["@id"]).endsWith("#main-entity"));
     const title = h1;
     const release = parseDate(extractDtDdValue($, "発売日")?.replace(/\//gu, "-")) ?? undefined;
     const studio = extractDtDdValue($, "メーカー");
@@ -186,7 +188,7 @@ export class SokmilCrawler extends BaseCrawler {
       series,
       plot: undefined,
       release_date: release,
-      rating: undefined,
+      rating: readJsonLdRating(product?.aggregateRating),
       thumb_url: jacketImg,
       poster_url: undefined,
       fanart_url: undefined,

@@ -57,6 +57,7 @@ export interface CrawlerData {
   plot_zh?: string;
   release_date?: string;
   durationSeconds?: number;
+  /** Five-point community average. Unrated titles have no value. */
   rating?: number;
   thumb_url?: string;
   poster_url?: string;

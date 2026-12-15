@@ -1,5 +1,5 @@
 import { SiteError } from "@mdcz/runtime/network";
-import { normalizeCode, normalizeText, uniqueStrings } from "@mdcz/runtime/shared";
+import { isRecord, normalizeCode, normalizeText, uniqueStrings } from "@mdcz/runtime/shared";
 import { Website } from "@mdcz/shared/enums";
 import type { CrawlerData } from "@mdcz/shared/types";
 import { type CheerioAPI, load } from "cheerio";
@@ -9,11 +9,9 @@ import type { Context, SearchPageResolution } from "../base/types";
 import type { CrawlerRegistration } from "../registration";
 import { BaseFc2Crawler } from "./BaseFc2Crawler";
 import { pageIdentityUrl, pickSearchResultDetailUrl, toAbsoluteUrl } from "./helpers";
-import { parseIsoDurationToSeconds } from "./jsonLd";
+import { type JsonLdRecord, parseIsoDurationToSeconds, readFirstJsonLdRecord, readJsonLdRating } from "./jsonLd";
 
 const BASE_URL = "https://javten.com";
-
-type JsonLdRecord = Record<string, unknown>;
 
 type Fc2HubMovieJsonLd = JsonLdRecord & {
   name?: string;
@@ -25,59 +23,6 @@ type Fc2HubMovieJsonLd = JsonLdRecord & {
   actor?: Array<string | { name?: string }>;
   genre?: string | string[];
   director?: string | { name?: string };
-  aggregateRating?: {
-    ratingValue?: number | string;
-  };
-};
-
-const isRecord = (value: unknown): value is JsonLdRecord => {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-};
-
-const unpackJsonLdRecord = (value: unknown): JsonLdRecord[] => {
-  if (!isRecord(value)) {
-    return [];
-  }
-
-  const graph = value["@graph"];
-  if (!Array.isArray(graph)) {
-    return [value];
-  }
-
-  return graph.filter((entry): entry is JsonLdRecord => isRecord(entry));
-};
-
-const hasJsonLdType = (record: JsonLdRecord, type: string): boolean => {
-  const rawType = record["@type"];
-  if (typeof rawType === "string") {
-    return rawType === type;
-  }
-
-  return Array.isArray(rawType) && rawType.includes(type);
-};
-
-const readMovieJsonLd = ($: CheerioAPI): Fc2HubMovieJsonLd | null => {
-  const scripts = $("script[type='application/ld+json']").toArray();
-
-  for (const script of scripts) {
-    const text = $(script).text().trim();
-    if (!text) {
-      continue;
-    }
-
-    try {
-      const parsed = JSON.parse(text) as unknown;
-      const records = Array.isArray(parsed) ? parsed : [parsed];
-
-      for (const record of records.flatMap(unpackJsonLdRecord)) {
-        if (hasJsonLdType(record, "Movie")) {
-          return record as Fc2HubMovieJsonLd;
-        }
-      }
-    } catch {}
-  }
-
-  return null;
 };
 
 const toHttpsUrl = (value: string | undefined): string | undefined => {
@@ -114,11 +59,6 @@ const toJsonLdActorNames = (value: unknown): string[] => {
       return isRecord(entry) && typeof entry.name === "string" ? entry.name : undefined;
     }),
   );
-};
-
-const toRating = (value: unknown): number | undefined => {
-  const numeric = typeof value === "number" ? value : typeof value === "string" ? Number.parseFloat(value) : Number.NaN;
-  return Number.isFinite(numeric) ? numeric : undefined;
 };
 
 const readDescriptionText = ($: CheerioAPI): string | undefined => {
@@ -257,7 +197,10 @@ export class Fc2HubCrawler extends BaseFc2Crawler {
   }
 
   protected async parseDetailPage(_context: Context, $: CheerioAPI, _detailUrl: string): Promise<CrawlerData | null> {
-    const movie = readMovieJsonLd($);
+    const movie = readFirstJsonLdRecord<Fc2HubMovieJsonLd>($, (record) => {
+      const type = record["@type"];
+      return type === "Movie" || (Array.isArray(type) && type.includes("Movie"));
+    });
     const title = normalizeText($("h1.card-text.fc2-title").first().text()) || normalizeText(movie?.name);
     if (!title) {
       return null;
@@ -303,7 +246,7 @@ export class Fc2HubCrawler extends BaseFc2Crawler {
       plot,
       releaseDate: parseDate(movie?.datePublished) ?? undefined,
       durationSeconds: parseIsoDurationToSeconds(movie?.duration),
-      rating: toRating(movie?.aggregateRating?.ratingValue),
+      rating: readJsonLdRating(movie?.aggregateRating),
       sceneImageUrls: extractSceneImageUrls($, BASE_URL),
     });
   }

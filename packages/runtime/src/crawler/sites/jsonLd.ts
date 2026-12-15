@@ -1,4 +1,5 @@
 import { isRecord, normalizeText, uniqueStrings } from "@mdcz/runtime/shared";
+import { parseRating } from "@mdcz/shared/rating";
 import type { CheerioAPI } from "cheerio";
 
 export type JsonLdRecord = Record<string, unknown>;
@@ -13,7 +14,10 @@ const unpackGraphRecords = (record: JsonLdRecord): JsonLdRecord[] => {
   return fromGraph.length > 0 ? fromGraph : [record];
 };
 
-export const readFirstJsonLdRecord = <T extends JsonLdRecord = JsonLdRecord>($: CheerioAPI): T | null => {
+export const readFirstJsonLdRecord = <T extends JsonLdRecord = JsonLdRecord>(
+  $: CheerioAPI,
+  matches?: (record: JsonLdRecord) => boolean,
+): T | null => {
   const scripts = $("script[type='application/ld+json']").toArray();
 
   for (const script of scripts) {
@@ -22,24 +26,30 @@ export const readFirstJsonLdRecord = <T extends JsonLdRecord = JsonLdRecord>($: 
       continue;
     }
 
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(text) as unknown;
-      const records = Array.isArray(parsed) ? parsed : [parsed];
-
-      for (const record of records) {
-        if (!isRecord(record)) {
-          continue;
-        }
-
-        const candidate = unpackGraphRecords(record)[0];
-        if (candidate) {
-          return candidate as T;
-        }
-      }
-    } catch {}
+      parsed = JSON.parse(text);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      // A malformed script can precede the movie metadata.
+      continue;
+    }
+    for (const record of Array.isArray(parsed) ? parsed : [parsed]) {
+      if (!isRecord(record)) continue;
+      const graph = unpackGraphRecords(record);
+      const candidate = matches ? graph.find(matches) : graph[0];
+      if (candidate) return candidate as T;
+    }
   }
 
   return null;
+};
+
+export const readJsonLdRating = (value: unknown): number | undefined => {
+  if (!isRecord(value)) return undefined;
+  const count = value.ratingCount ?? value.reviewCount;
+  if (count != null && Number(count) === 0) return undefined;
+  return parseRating(value.ratingValue);
 };
 
 export const parseIsoDurationToSeconds = (value: unknown): number | undefined => {

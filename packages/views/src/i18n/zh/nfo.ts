@@ -7,7 +7,7 @@ export const nfo: Messages["nfo"] = {
     websiteRequired: "请选择来源站点",
     releaseDateInvalid: "发行日期需为有效日期，格式 YYYY-MM-DD",
     durationInvalid: "时长必须是有效数字",
-    ratingInvalid: "评分必须是有效数字",
+    ratingInvalid: "评分须大于 0 且不超过 5，无评分请留空",
     actorNameRequired: "演员资料的姓名不能为空",
   },
   editor: {
@@ -36,7 +36,7 @@ export const nfo: Messages["nfo"] = {
       selectSite: "选择站点",
       releaseDate: "发行日期",
       durationSeconds: "时长（秒）",
-      rating: "评分",
+      rating: "评分（满分 5 分）",
       contentType: "内容类型",
       studio: "制作商",
       director: "导演",

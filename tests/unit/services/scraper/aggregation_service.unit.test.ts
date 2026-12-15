@@ -2,6 +2,7 @@ import { CrawlerProvider, FetchGateway } from "@mdcz/runtime/crawler";
 import type { CrawlerInput, CrawlerResponse } from "@mdcz/runtime/crawler/base/types";
 import { getCrawlerExecutionSource, NetworkClient, runWithScrapeItem } from "@mdcz/runtime/network";
 import { AggregationService } from "@mdcz/runtime/scrape";
+import { mergeSiteData } from "@mdcz/runtime/scrape/aggregation";
 import { configurationSchema, defaultConfiguration } from "@mdcz/shared/config";
 import { Website } from "@mdcz/shared/enums";
 import type { FailureReason } from "@mdcz/shared/siteResults";
@@ -433,6 +434,16 @@ describe("AggregationService", () => {
     expect(result?.sources.durationSeconds).toBe(Website.DMM);
     expect(result?.sources.rating).toBe(Website.DMM);
     expect(result?.sources.trailer_url).toBe(Website.DMM);
+
+    const stored = makeSiteResults(
+      [Website.JAV321, { rating: 5 }],
+      [Website.MGSTAGE, { rating: 4.2 }],
+      [Website.DMM_TV, { rating: 0 }],
+      [Website.DMM, { rating: 8.4 }],
+    );
+    const merged = mergeSiteData(stored, defaultConfiguration);
+    expect(merged.data.rating).toBe(4.2);
+    expect(merged.sources.rating).toBe(Website.MGSTAGE);
   });
 
   it("uses PPVDATABANK as an FC2 fallback when higher-priority sources miss seller and image fields", async () => {

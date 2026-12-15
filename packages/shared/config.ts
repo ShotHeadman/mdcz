@@ -483,7 +483,20 @@ const fieldPrioritiesSchema = z.object({
   durationSeconds: z
     .array(z.enum(Website))
     .default([Website.AVBASE, Website.DMM_TV, Website.AVWIKIDB, Website.FC2HUB, Website.FC2CMADB]),
-  rating: z.array(z.enum(Website)).default([Website.DMM_TV, Website.DMM, Website.FC2HUB, Website.JAVDB]),
+  rating: z
+    .array(z.enum(Website))
+    .default([
+      Website.DMM_TV,
+      Website.DMM,
+      Website.FC2HUB,
+      Website.JAVDB,
+      Website.MGSTAGE,
+      Website.HEYZO,
+      Website.JAV321,
+      Website.SOKMIL,
+      Website.ONEPONDO,
+      Website.TENMUSUME,
+    ]),
   trailer_url: z.array(z.enum(Website)).default([Website.DMM_TV, Website.DMM, Website.JAVBUS, Website.AVWIKIDB]),
 });
 

@@ -1,5 +1,6 @@
 import { uniqueStrings } from "@mdcz/runtime/shared";
 import { Website } from "@mdcz/shared/enums";
+import { parseRating } from "@mdcz/shared/rating";
 import type { CrawlerData } from "@mdcz/shared/types";
 import type { CheerioAPI } from "cheerio";
 
@@ -90,8 +91,6 @@ export class MGStageCrawler extends BaseCrawler {
       .filter((url): url is string => Boolean(url));
 
     const ratingText = extractText($, "span.review_average") ?? extractByLabel($, "評価");
-    const ratingValue = ratingText ? Number.parseFloat(ratingText) : undefined;
-    const rating = Number.isFinite(ratingValue) ? (ratingValue as number) * 2 : undefined;
 
     return {
       title,
@@ -104,7 +103,7 @@ export class MGStageCrawler extends BaseCrawler {
       series,
       plot,
       release_date: releaseDate,
-      rating,
+      rating: parseRating(ratingText?.match(/^[\d.]+/u)?.[0]),
       thumb_url: thumbUrlAbsolute,
       poster_url: undefined,
       fanart_url: undefined,

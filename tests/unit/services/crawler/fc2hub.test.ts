@@ -121,7 +121,7 @@ describe("Fc2HubCrawler", () => {
               "actor": [],
               "genre": [],
               "director": "千本桜",
-              "aggregateRating": { "ratingValue": 4.7 }
+              "aggregateRating": { "ratingValue": 4.7, "ratingCount": "0" }
             }
           </script>
         </head>
@@ -169,6 +169,7 @@ describe("Fc2HubCrawler", () => {
     }
 
     expect(response.result.data.actors).toEqual(["ゆうな"]);
+    expect(response.result.data.rating).toBeUndefined();
     expect(response.result.data.studio).toBe("千本桜");
     expect(response.result.data.release_date).toBe("2024-08-10");
     expect(response.result.data.durationSeconds).toBe(8068);

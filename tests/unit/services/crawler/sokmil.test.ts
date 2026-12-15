@@ -22,6 +22,12 @@ const createSearchHtml = (items: Array<{ href: string; pid: string; title: strin
 const detailHtml = `
   <html class="sk-nonmember"><body>
     <h1>甘えたいカラダ 真田まこと</h1>
+    <script type="application/ld+json">
+      {"@graph":[
+        {"@type":"WebPage","@id":"#webpage"},
+        {"@type":["VideoObject","Product"],"@id":"#main-entity","aggregateRating":{"ratingValue":"4.25","ratingCount":4}}
+      ]}
+    </script>
     <dl>
       <dt>発売日</dt><dd>2026/03/21</dd>
       <dt>メーカー</dt><dd>ラインコミュニケーションズ</dd>
@@ -80,6 +86,7 @@ describe("SokmilCrawler", () => {
     expect(response.result.data.title).toBe("甘えたいカラダ 真田まこと");
     expect(response.result.data.actors).toEqual(["真田まこと"]);
     expect(response.result.data.release_date).toBe("2026-03-21");
+    expect(response.result.data.rating).toBe(4.25);
     expect(response.result.data.thumb_url).toBe("https://www.sokmil.com/images/item536132.jpg");
   });
 

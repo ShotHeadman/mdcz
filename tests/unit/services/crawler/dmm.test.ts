@@ -299,6 +299,7 @@ describe("DmmCrawler", () => {
 
     expect(response.result.data.website).toBe(Website.DMM);
     expect(response.result.data.title).toBe("DMM Video From TV List");
+    expect(response.result.data.rating).toBe(4.1);
     expect(response.result.data.number).toBe("SSNI-103");
     expect(response.result.data.plot).toBe("Recovered from tv.dmm.co.jp list content");
     expect(response.result.data.thumb_url).toBe("https://cdn.example.com/ssni-cover.jpg");

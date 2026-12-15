@@ -1,5 +1,6 @@
 import { uniqueStrings } from "@mdcz/runtime/shared";
 import { Website } from "@mdcz/shared/enums";
+import { parseRating } from "@mdcz/shared/rating";
 import type { CrawlerData } from "@mdcz/shared/types";
 import type { CheerioAPI } from "cheerio";
 import type { ContentType } from "../../scrape/utils/movieClassification";
@@ -239,7 +240,7 @@ export class Jav321Crawler extends BaseCrawler {
       series: undefined,
       plot,
       release_date: releaseDate,
-      rating: undefined,
+      rating: parseRating(extractField("平均評価")),
       thumb_url: thumbUrlAbsolute,
       poster_url: undefined,
       fanart_url: undefined,
