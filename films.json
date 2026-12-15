@@ -2,7 +2,6 @@
   {
     "number": "THE-ODYSSEY",
     "title": "オデュッセイア",
-    "originalTitle": "The Odyssey",
     "plot": "トロイア戦争を終えたイタケの王オデュッセウスは、妻ペネロペと息子テレマコスの待つ故郷へ船を出す。単眼の巨人キュクロプスや魔女キルケなど、神々の怒りが招く試練が長い帰路に次々と立ちはだかる。",
     "genres": [
       "アクション",
@@ -25,12 +24,12 @@
     "publisher": "Syncopy",
     "releaseDate": "2026-09-11",
     "minutes": 172,
+    "rating": 4,
     "bytes": 19971597926
   },
   {
     "number": "OPPENHEIMER",
     "title": "オッペンハイマー",
-    "originalTitle": "Oppenheimer",
     "plot": "第二次世界大戦下、物理学者J・ロバート・オッペンハイマーはロスアラモスでマンハッタン計画を率い、原子爆弾を完成させる。戦後、その成果と責任は聴聞会の場で彼自身に問い返されていく。",
     "genres": [
       "ドラマ",
@@ -51,12 +50,12 @@
     "publisher": "Syncopy",
     "releaseDate": "2024-03-29",
     "minutes": 180,
+    "rating": 4,
     "bytes": 22870656819
   },
   {
     "number": "INTERSTELLAR",
     "title": "インターステラー",
-    "originalTitle": "Interstellar",
     "plot": "砂嵐と作物の枯死で人類が滅びかけた近未来。元宇宙飛行士のクーパーは幼い娘マーフを地球に残し、土星の近くに現れたワームホールの先へ、人類の新たな居住地を探す旅に出る。",
     "genres": [
       "SF",
@@ -77,12 +76,12 @@
     "publisher": "Syncopy",
     "releaseDate": "2014-11-22",
     "minutes": 169,
+    "rating": 4.2,
     "bytes": 18146356838
   },
   {
     "number": "INCEPTION",
     "title": "インセプション",
-    "originalTitle": "Inception",
     "plot": "他人の夢に潜り込んでアイデアを盗む産業スパイのコブは、実業家サイトーから、逆に考えを植え付ける「インセプション」を依頼される。仲間と三層の夢へ潜る作戦に、亡き妻の影がつきまとう。",
     "genres": [
       "アクション",
@@ -105,12 +104,12 @@
     "publisher": "Syncopy",
     "releaseDate": "2010-07-23",
     "minutes": 148,
+    "rating": 4.2,
     "bytes": 12025908019
   },
   {
     "number": "THE-DARK-KNIGHT",
     "title": "ダークナイト",
-    "originalTitle": "The Dark Knight",
     "plot": "ゴッサム・シティの犯罪組織を追い詰めるバットマンの前に、街の混沌だけを望む男ジョーカーが現れる。希望の象徴である地方検事デントをも巻き込み、ヒーローの正義そのものが試される。",
     "genres": [
       "アクション",
@@ -132,6 +131,7 @@
     "publisher": "Syncopy",
     "releaseDate": "2008-08-09",
     "minutes": 152,
+    "rating": 4.3,
     "bytes": 11166914969
   }
 ]
