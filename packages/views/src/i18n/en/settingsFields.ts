@@ -248,28 +248,20 @@ const fields: Record<FieldKey, FieldText> = {
   "download.tagBadges": {
     label: "Poster badges",
     description:
-      "Automatically add corner badges to posters based on movie tags. After changing tags or badge settings, maintenance tasks (Re-merge, Refresh in place, Organize locally) redraw badges on existing posters.",
+      "Add badges to poster corners for the conditions you set. After changing tags or badge settings, maintenance tasks (Re-merge, Refresh in place, Organize locally) redraw badges on existing posters.",
+    aliases: ["badge", "badges", "mark", "corner", "top left", "top right", "bottom left", "bottom right"],
+  },
+  "download.tagBadgeLook": {
+    label: "Badge look",
+    aliases: ["arrow", "pill", "tag", "badge images", "custom images", "watermark"],
+  },
+  "download.tagBadgeItems": {
+    label: "Badges",
     aliases: [
-      "badge",
-      "badges",
-      "mark",
-      "corner",
-      "badge types",
-      "badge position",
-      "top left",
-      "top right",
-      "bottom left",
-      "bottom right",
+      ...["Chinese subtitles", "censored", "UMR", "leak", "uncensored", "1080P", "fullhd", "4K", "2160p", "8K"],
+      ...["low quality", "runtime", "rating", "multi-part", "genre", "tag", "VR", "badge text", "badge color"],
     ],
   },
-  "download.tagBadgeCorners.subtitle": { label: "Subtitle badge corner", aliases: ["Chinese subtitles"] },
-  "download.tagBadgeCorners.censored": { label: "Censored badge corner" },
-  "download.tagBadgeCorners.umr": { label: "UMR badge corner" },
-  "download.tagBadgeCorners.leak": { label: "Leak badge corner" },
-  "download.tagBadgeCorners.uncensored": { label: "Uncensored badge corner" },
-  "download.tagBadgeCorners.fullHd": { label: "1080P badge corner", aliases: ["fullhd"] },
-  "download.tagBadgeCorners.fourK": { label: "4K badge corner", aliases: ["2160p"] },
-  "download.tagBadgeCorners.eightK": { label: "8K badge corner" },
   "download.tagBadgeSizePercent": {
     label: "Badge size (%)",
     description: "Relative to the default size (8% of the poster's short side).",
@@ -284,12 +276,6 @@ const fields: Record<FieldKey, FieldText> = {
     description:
       "A percentage of the poster's short side. Media servers that round poster corners clip badges placed flush in the corner; a margin keeps them clear.",
     aliases: ["badge margin", "badge inset", "rounded corners", "offset"],
-  },
-  "download.tagBadgeImageOverrides": {
-    label: "Custom badge images",
-    description:
-      "When on, matching images from the watermark folder in the user data directory replace built-in badges; badges without a matching image keep the built-in style.",
-    aliases: ["watermark", "badge image", "custom badge", "poster badge image"],
   },
   "download.downloadFanart": { label: "Download fanart" },
   "download.downloadSceneImages": {

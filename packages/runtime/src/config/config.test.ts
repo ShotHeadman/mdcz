@@ -174,7 +174,7 @@ describe("runtime config helpers", () => {
       naming: { assetNaming: "followVideo", nfoNaming: "both" },
     });
 
-    // A 0.22 configuration only moves sections, its LLM connection, actor aliases, badge corner and proxy switch;
+    // A 0.22 configuration only moves sections, its LLM connection, actor aliases, badges and proxy switch;
     // libraries take nothing, but the file is still saved back.
     const llmDir = await createTempDir();
     await writeFile(
@@ -193,17 +193,34 @@ describe("runtime config helpers", () => {
     expect(llmLoaded.nameMappings.actors).toEqual([{ name: "河北彩花", aliases: ["河北彩伽"] }]);
     expect(llmLoaded.network).toMatchObject({ proxyType: "none", proxy: "127.0.0.1:7890" });
     expect(llmLoaded.network).not.toHaveProperty("useProxy");
-    expect(llmLoaded.download.tagBadgeCorners).toEqual({
-      subtitle: "bottomLeft",
-      censored: "off",
-      umr: "off",
-      leak: "off",
-      uncensored: "off",
-      fullHd: "bottomLeft",
-      fourK: "off",
-      eightK: "off",
-    });
+    expect(llmLoaded.download.tagBadgeItems).toEqual([
+      { condition: "subtitle", corner: "bottomLeft" },
+      { condition: "fullHd", corner: "bottomLeft" },
+    ]);
     expect(llmService.takeLegacyConversion()).toEqual({});
+
+    // A 0.24 configuration gives each badge a corner or off; unset badges keep 0.24's corners, in 0.24's order.
+    const badgeDir = await createTempDir();
+    await writeFile(
+      join(badgeDir, "default.toml"),
+      '[download]\ntagBadgeImageOverrides = true\n[download.tagBadgeCorners]\nsubtitle = "bottomRight"\numr = "off"\nfullHd = "topLeft"\n',
+      "utf8",
+    );
+    const badgeLoaded = await new RuntimeConfigService({
+      store: new RuntimeConfigProfileStore({ configDir: badgeDir }),
+    }).load();
+    expect(badgeLoaded.download).toMatchObject({
+      tagBadgeLook: "image",
+      tagBadgeItems: [
+        { condition: "subtitle", corner: "bottomRight" },
+        { condition: "leak", corner: "topRight" },
+        { condition: "uncensored", corner: "topRight" },
+        { condition: "fullHd", corner: "topLeft" },
+        { condition: "fourK", corner: "bottomRight" },
+        { condition: "eightK", corner: "bottomRight" },
+      ],
+    });
+    expect(badgeLoaded.download).not.toHaveProperty("tagBadgeCorners");
   });
 
   it("removes library naming from inactive profiles but keeps a single-directory profile whole", async () => {

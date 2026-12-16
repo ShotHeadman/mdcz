@@ -74,7 +74,7 @@ export function ScrapeSection({ siteOptions }: { siteOptions: string[] }) {
             <ChipArrayFieldWrapper
               key={version}
               name={MARKER_KEYS[version]}
-              caption={t.domain.posterBadgeTypes[version]}
+              caption={t.domain.posterBadgeConditions[version]}
             />
           ))}
         </SettingValues>

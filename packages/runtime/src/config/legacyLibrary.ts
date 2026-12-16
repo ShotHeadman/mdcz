@@ -1,11 +1,7 @@
 import path from "node:path";
 import { ASSET_NAMING_MODES, NFO_NAMING_MODES } from "@mdcz/shared/assetNaming";
 import type { MediaLibrarySettings } from "@mdcz/shared/mediaLibrary";
-import {
-  DEFAULT_POSTER_TAG_BADGE_PLACEMENTS,
-  POSTER_TAG_BADGE_CORNERS,
-  POSTER_TAG_BADGE_TYPE_OPTIONS,
-} from "@mdcz/shared/posterBadges";
+import { POSTER_BADGE_CORNERS, POSTER_BADGE_TYPES_0_24 } from "@mdcz/shared/posterBadges";
 
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -89,19 +85,49 @@ const moveActorAliases = (document: Record<string, unknown>): boolean => {
   return true;
 };
 
-/** Until 0.24 a list said which poster badges to draw and one corner held them all; each badge has its own corner now. */
-const splitBadgeCorners = (document: Record<string, unknown>): boolean => {
+const BADGE_PLACEMENTS_0_24 = ["off", ...POSTER_BADGE_CORNERS] as const;
+const DEFAULT_BADGE_PLACEMENTS_0_24: Record<
+  (typeof POSTER_BADGE_TYPES_0_24)[number],
+  (typeof BADGE_PLACEMENTS_0_24)[number]
+> = {
+  subtitle: "topLeft",
+  censored: "off",
+  umr: "topRight",
+  leak: "topRight",
+  uncensored: "topRight",
+  fullHd: "off",
+  fourK: "bottomRight",
+  eightK: "bottomRight",
+};
+
+/**
+ * Badges are a list of rows now. 0.24 gave each badge a corner or off, and a switch took images from the badge folder;
+ * until 0.23 a list said which badges to draw and one corner held them all.
+ */
+const convertPosterBadges = (document: Record<string, unknown>): boolean => {
   const download = record(document.download);
-  const { tagBadgeTypes, tagBadgePosition } = download;
-  if (tagBadgeTypes === undefined && tagBadgePosition === undefined) return false;
-  const drawn = (type: (typeof POSTER_TAG_BADGE_TYPE_OPTIONS)[number]) =>
-    Array.isArray(tagBadgeTypes) ? tagBadgeTypes.includes(type) : DEFAULT_POSTER_TAG_BADGE_PLACEMENTS[type] !== "off";
-  const corner = option(tagBadgePosition, POSTER_TAG_BADGE_CORNERS, "topLeft");
-  download.tagBadgeCorners = Object.fromEntries(
-    POSTER_TAG_BADGE_TYPE_OPTIONS.map((type) => [type, drawn(type) ? corner : "off"]),
-  );
+  const { tagBadgeTypes, tagBadgePosition, tagBadgeCorners, tagBadgeImageOverrides } = download;
+  if ([tagBadgeTypes, tagBadgePosition, tagBadgeCorners, tagBadgeImageOverrides].every((value) => value === undefined))
+    return false;
+  const corners = record(tagBadgeCorners);
+  const sharedCorner = option(tagBadgePosition, POSTER_BADGE_CORNERS, "topLeft");
+  const placement = (type: (typeof POSTER_BADGE_TYPES_0_24)[number]) => {
+    if (tagBadgeTypes === undefined && tagBadgePosition === undefined)
+      return option(corners[type], BADGE_PLACEMENTS_0_24, DEFAULT_BADGE_PLACEMENTS_0_24[type]);
+    const drawn = Array.isArray(tagBadgeTypes)
+      ? tagBadgeTypes.includes(type)
+      : DEFAULT_BADGE_PLACEMENTS_0_24[type] !== "off";
+    return drawn ? sharedCorner : "off";
+  };
+  download.tagBadgeItems = POSTER_BADGE_TYPES_0_24.flatMap((condition) => {
+    const corner = placement(condition);
+    return corner === "off" ? [] : [{ condition, corner }];
+  });
+  if (tagBadgeImageOverrides === true) download.tagBadgeLook = "image";
   delete download.tagBadgeTypes;
   delete download.tagBadgePosition;
+  delete download.tagBadgeCorners;
+  delete download.tagBadgeImageOverrides;
   return true;
 };
 
@@ -127,7 +153,7 @@ export const convertLegacyConfiguration = (raw: unknown): LegacyConfigurationCon
   const movedSection = [
     moveLlmSettings(document),
     moveActorAliases(document),
-    splitBadgeCorners(document),
+    convertPosterBadges(document),
     mergeProxySwitch(document),
   ].some(Boolean);
   const naming = readLibraryNaming(document);

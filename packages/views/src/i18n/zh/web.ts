@@ -40,7 +40,6 @@ export const web: Messages["web"] = {
 
   copiedWatermarkDir: "已复制服务器角标图片目录路径。",
   browserCannotOpenFolder: "浏览器无法打开服务器文件夹，请复制上方服务器路径。",
-  copyServerPath: "复制服务器路径",
 
   openWorkbench: "打开工作台",
   personInfoMissing: "仅补全缺失的演员简介与基础资料。",

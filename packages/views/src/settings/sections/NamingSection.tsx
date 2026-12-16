@@ -95,7 +95,7 @@ export function NamingSection() {
               key={version}
               name={VERSION_SUFFIX_KEYS[version]}
               description={null}
-              caption={t.domain.posterBadgeTypes[version]}
+              caption={t.domain.posterBadgeConditions[version]}
               placeholder={text.suffixPlaceholder}
             />
           ))}

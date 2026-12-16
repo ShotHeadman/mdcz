@@ -97,6 +97,7 @@ export interface FileScraperDependencies {
     localState?: NfoLocalState;
     signal?: AbortSignal;
     signalService: Pick<RuntimeScrapeSignalService, "showLogText" | "setProgress">;
+    videoMeta?: VideoMeta;
   }): Promise<DownloadedAssets>;
   probeVideoMetadata?(sourcePath: string): Promise<VideoMeta | undefined>;
   readFileNumber?: TranslateService["readFileNumber"];
@@ -588,6 +589,7 @@ export class FileScraper {
                 localState: first.localState,
                 signal,
                 signalService,
+                videoMeta: first.videoMeta,
               })
           : undefined,
       });

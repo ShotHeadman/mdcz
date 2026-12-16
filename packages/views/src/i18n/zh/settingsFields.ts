@@ -196,17 +196,20 @@ export const settingsFields: Messages["settingsFields"] = {
     "download.tagBadges": {
       label: "海报角标",
       description:
-        "根据影片标签自动在海报角落添加角标。修改标签或角标设置后，执行维护任务（重新合并、原地更新或本地整理）时会自动重新绘制。",
-      aliases: ["角标", "标签角标", "封面角标", "角标类型", "左上", "右上", "左下", "右下"],
+        "按设定的条件在海报角落添加角标。修改标签或角标设置后，执行维护任务（重新合并、原地更新或本地整理）时会自动重新绘制。",
+      aliases: ["角标", "标签角标", "封面角标", "左上", "右上", "左下", "右下"],
     },
-    "download.tagBadgeCorners.subtitle": { label: "中字角标位置" },
-    "download.tagBadgeCorners.censored": { label: "有码角标位置" },
-    "download.tagBadgeCorners.umr": { label: "破解角标位置" },
-    "download.tagBadgeCorners.leak": { label: "流出角标位置" },
-    "download.tagBadgeCorners.uncensored": { label: "无码角标位置" },
-    "download.tagBadgeCorners.fullHd": { label: "1080P 角标位置" },
-    "download.tagBadgeCorners.fourK": { label: "4K 角标位置" },
-    "download.tagBadgeCorners.eightK": { label: "8K 角标位置" },
+    "download.tagBadgeLook": {
+      label: "角标外观",
+      aliases: ["箭头", "胶囊", "方签", "角标图片", "自定义图片", "水印"],
+    },
+    "download.tagBadgeItems": {
+      label: "角标",
+      aliases: [
+        ...["中字", "中文字幕", "有码", "破解", "流出", "无码", "1080P", "4K", "8K", "低画质", "低清"],
+        ...["时长", "长片", "评分", "高分", "分段", "类别", "标签", "VR", "角标文字", "角标颜色"],
+      ],
+    },
     "download.tagBadgeSizePercent": {
       label: "角标大小 (%)",
       description: "相对默认大小（海报短边的 8%）的比例。",
@@ -220,12 +223,6 @@ export const settingsFields: Messages["settingsFields"] = {
       label: "角标边距 (%)",
       description: "按海报短边的百分比计算；媒体库圆角海报会遮挡贴边的角标，可用此项避开。",
       aliases: ["角标边距", "角标偏移", "圆角", "margin"],
-    },
-    "download.tagBadgeImageOverrides": {
-      label: "覆盖角标图片",
-      description:
-        "开启后，用用户数据目录 watermark 文件夹中的同名自定义图片替换内置角标；未提供图片的角标仍使用内置样式。",
-      aliases: ["覆盖角标", "角标图片", "水印"],
     },
     "download.downloadFanart": { label: "下载背景图" },
     "download.downloadSceneImages": {

@@ -1,6 +1,6 @@
 import type { Configuration } from "@mdcz/shared/config";
 import { toErrorMessage } from "@mdcz/shared/error";
-import type { CrawlerData, DownloadedAssets, FileInfo, NfoLocalState } from "@mdcz/shared/types";
+import type { CrawlerData, DownloadedAssets, FileInfo, NfoLocalState, VideoMeta } from "@mdcz/shared/types";
 import type { RuntimeScrapeSignalService } from "../FileScraper";
 import { PosterWatermarkService } from "../PosterWatermarkService";
 import { hashPosterFile, resolvePosterBadgeStamp } from "../posterBadges";
@@ -17,6 +17,8 @@ export const applyPosterTagBadgesIfNeeded = async (input: {
   logger: { warn(message: string): void };
   signal?: AbortSignal;
   signalService?: Pick<RuntimeScrapeSignalService, "showLogText">;
+  /** What a scrape measured; maintenance leaves it out and the NFO's record stands in. */
+  videoMeta?: VideoMeta;
   watermarkService?: Pick<PosterWatermarkService, "applyTagBadges">;
 }): Promise<DownloadedAssets> => {
   const posterPath = input.assets.poster;
@@ -29,6 +31,7 @@ export const applyPosterTagBadgesIfNeeded = async (input: {
     input.fileInfo,
     input.localState,
     input.config.download,
+    input.videoMeta,
   );
   let drawn = "";
   if (badges.length > 0) {
@@ -37,14 +40,9 @@ export const applyPosterTagBadgesIfNeeded = async (input: {
 
     try {
       const watermarkService = input.watermarkService ?? new PosterWatermarkService({ dataDir: input.dataDir });
-      await watermarkService.applyTagBadges(posterPath, badges, {
-        corners: input.config.download.tagBadgeCorners,
-        imageOverrides: input.config.download.tagBadgeImageOverrides,
-        insetPercent: input.config.download.tagBadgeInsetPercent,
-        onWarn: (message) => input.logger.warn(message),
-        opacity: input.config.download.tagBadgeOpacity,
-        sizePercent: input.config.download.tagBadgeSizePercent,
-      });
+      await watermarkService.applyTagBadges(posterPath, badges, input.config.download, (message) =>
+        input.logger.warn(message),
+      );
       drawn = stamp;
     } catch (error) {
       input.logger.warn(`Failed to apply poster tag badges for ${posterPath}: ${toErrorMessage(error)}`);

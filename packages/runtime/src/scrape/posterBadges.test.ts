@@ -1,8 +1,14 @@
+import { defaultConfiguration } from "@mdcz/shared/config";
 import { Website } from "@mdcz/shared/enums";
-import { POSTER_TAG_BADGE_TYPE_OPTIONS } from "@mdcz/shared/posterBadges";
-import type { CrawlerData, FileInfo, NfoLocalState } from "@mdcz/shared/types";
+import {
+  DEFAULT_POSTER_BADGE_ITEMS,
+  newPosterBadgeItem,
+  type PosterBadgeCondition,
+  type PosterBadgeItem,
+} from "@mdcz/shared/posterBadges";
+import type { CrawlerData, FileInfo, NfoLocalState, VideoMeta } from "@mdcz/shared/types";
 import { describe, expect, it } from "vitest";
-import { resolvePosterBadgeDefinitions } from "./posterBadges";
+import { resolvePosterBadgeStamp } from "./posterBadges";
 
 const createCrawlerData = (overrides: Partial<CrawlerData> = {}): CrawlerData => ({
   title: "Sample",
@@ -23,46 +29,102 @@ const createFileInfo = (overrides: Partial<FileInfo> = {}): FileInfo => ({
   ...overrides,
 });
 
-const badgeIds = (data: CrawlerData, fileInfo?: FileInfo, localState?: NfoLocalState): string[] =>
-  resolvePosterBadgeDefinitions(data, fileInfo, localState, POSTER_TAG_BADGE_TYPE_OPTIONS).map(
-    (definition) => definition.id,
+const allConditions = (): PosterBadgeItem[] => [
+  ...(
+    ["subtitle", "censored", "umr", "leak", "uncensored", "fullHd", "fourK", "eightK", "lowQuality", "part"] as const
+  ).map((condition) => newPosterBadgeItem(condition, "topLeft")),
+  { condition: "duration", corner: "topLeft", hours: 4 },
+  { condition: "rating", corner: "topLeft", rating: 4.5 },
+  { condition: "tag", corner: "topLeft", words: ["ｖｒ", "BEST"] },
+];
+
+const resolve = (
+  input: {
+    data?: Partial<CrawlerData>;
+    fileInfo?: Partial<FileInfo>;
+    localState?: NfoLocalState;
+    videoMeta?: VideoMeta;
+    download?: Partial<typeof defaultConfiguration.download>;
+  } = {},
+) =>
+  resolvePosterBadgeStamp(
+    createCrawlerData(input.data),
+    createFileInfo(input.fileInfo),
+    input.localState,
+    { ...defaultConfiguration.download, tagBadges: true, tagBadgeItems: allConditions(), ...input.download },
+    input.videoMeta,
   );
 
-describe("resolvePosterBadgeDefinitions", () => {
-  it("resolves subtitle, censored, and 4K badges in stable definition order", () => {
-    expect(
-      badgeIds(
-        createCrawlerData(),
-        createFileInfo({ isSubtitled: true, subtitleTag: "中文字幕", resolution: " 2160p " }),
-      ),
-    ).toEqual(["subtitle", "censored", "fourK"]);
+const recorded = (width: number, durationinseconds: number): NfoLocalState => ({
+  fileinfo: { streamdetails: { video: { width, height: width / 2, durationinseconds } } },
+});
+
+describe("resolvePosterBadgeStamp", () => {
+  it.each<[string, Parameters<typeof resolve>[0], PosterBadgeCondition[]]>([
+    [
+      "a subtitled censored file named 4K",
+      { fileInfo: { isSubtitled: true, subtitleTag: "中文字幕", resolution: " 2160p " } },
+      ["subtitle", "censored", "fourK"],
+    ],
+    ["a local UMR choice, without also counting as censored", { localState: { uncensoredChoice: "umr" } }, ["umr"]],
+    ["a leak genre", { data: { genres: ["流出"] } }, ["leak"]],
+    ["an uncensored number", { data: { number: "FC2-12345" } }, ["uncensored"]],
+    // VR frames are wide and short: the measured width, not the file name or the height, decides.
+    [
+      "a measured VR video named 1080P",
+      { fileInfo: { resolution: "1080P" }, videoMeta: { width: 3840, height: 1920 } },
+      ["censored", "fourK"],
+    ],
+    ["a measured width under 1280", { videoMeta: { width: 960, height: 540 } }, ["censored", "lowQuality"]],
+    [
+      "measurements while the NFO leaves out fileinfo",
+      {
+        fileInfo: { resolution: "8K" },
+        videoMeta: { width: 960, durationSeconds: 5 * 3600 },
+        download: { nfoIgnoreFields: ["fileinfo"] },
+      },
+      ["censored", "eightK"],
+    ],
+    [
+      "the size and length the NFO records",
+      { localState: recorded(1920, 4 * 3600) },
+      ["censored", "fullHd", "duration"],
+    ],
+    ["a site runtime under the threshold", { data: { durationSeconds: 3.5 * 3600 } }, ["censored"]],
+    ["a rating at the threshold", { data: { rating: 4.5 } }, ["censored", "rating"]],
+    ["a rating under the threshold", { data: { rating: 4.4 } }, ["censored"]],
+    ["one part of a movie", { fileInfo: { part: { number: 1, suffix: "-CD1" } } }, ["censored", "part"]],
+    // Words match whole genres or tags, ignoring case and full-width forms.
+    ["a genre word in another form", { data: { genres: ["VR", "VR専用作品"] } }, ["censored", "tag"]],
+    ["a word inside a longer genre", { data: { genres: ["BEST版"] } }, ["censored"]],
+    ["a word among the NFO's own tags", { localState: { tags: ["best"] } }, ["censored", "tag"]],
+  ])("matches %s", (_name, input, expected) => {
+    expect(resolve(input).badges.map((badge) => badge.condition)).toEqual(expected);
   });
 
-  it("resolves local uncensored choices without also classifying the movie as censored", () => {
-    expect(badgeIds(createCrawlerData(), createFileInfo(), { uncensoredChoice: "umr" })).toEqual(["umr"]);
-    expect(badgeIds(createCrawlerData(), createFileInfo(), { uncensoredChoice: "leak" })).toEqual(["leak"]);
-    expect(badgeIds(createCrawlerData(), createFileInfo(), { uncensoredChoice: "uncensored" })).toEqual(["uncensored"]);
-  });
+  it("stamps default badges as 0.24 did and adds to the stamp only for a restyled badge", () => {
+    const stamp = (items: PosterBadgeItem[], download: Partial<typeof defaultConfiguration.download> = {}) =>
+      resolve({
+        fileInfo: { isSubtitled: true, subtitleTag: "中文字幕", resolution: "4K" },
+        localState: { uncensoredChoice: "leak" },
+        download: { tagBadgeItems: items, ...download },
+      }).stamp;
 
-  it("resolves metadata classifications and supported display resolutions", () => {
-    expect(badgeIds(createCrawlerData({ genres: ["流出"] }), createFileInfo({ resolution: "1080P" }))).toEqual([
-      "leak",
-      "fullHd",
-    ]);
-    expect(badgeIds(createCrawlerData({ number: "FC2-12345" }), createFileInfo({ resolution: "8k" }))).toEqual([
-      "uncensored",
-      "eightK",
-    ]);
-    expect(badgeIds(createCrawlerData(), createFileInfo({ resolution: "4K" }))).toEqual(["censored", "fourK"]);
-  });
-
-  it("uses local tags without file information and honors the enabled type filter", () => {
-    const data = createCrawlerData();
-    const localState = { tags: ["中字", "破解"] };
-
-    expect(resolvePosterBadgeDefinitions(data, undefined, localState, ["subtitle", "uncensored"])).toEqual([
-      expect.objectContaining({ id: "subtitle", label: "中字" }),
-    ]);
-    expect(resolvePosterBadgeDefinitions(data, undefined, undefined, [])).toEqual([]);
+    expect(stamp(DEFAULT_POSTER_BADGE_ITEMS)).toBe("subtitle,leak,fourK|topLeft,topRight,bottomRight|100|100|3|drawn");
+    expect(stamp(DEFAULT_POSTER_BADGE_ITEMS, { tagBadgeLook: "image" })).toBe(
+      "subtitle,leak,fourK|topLeft,topRight,bottomRight|100|100|3|images",
+    );
+    // An unmatched row never changes the stamp, however it is styled.
+    expect(stamp([...DEFAULT_POSTER_BADGE_ITEMS, { condition: "eightK", corner: "topLeft", text: "8K+" }])).toBe(
+      stamp(DEFAULT_POSTER_BADGE_ITEMS),
+    );
+    // Picking a badge's own default colour is no restyle.
+    expect(stamp([{ condition: "subtitle", corner: "topLeft", color: "#f04a3a" }])).toBe(
+      "subtitle|topLeft|100|100|3|drawn",
+    );
+    expect(stamp([{ condition: "subtitle", corner: "topLeft", text: "CH" }])).toBe(
+      'subtitle|topLeft|100|100|3|drawn|[["CH","#F04A3A"]]',
+    );
+    expect(stamp(DEFAULT_POSTER_BADGE_ITEMS, { tagBadgeLook: "pill", tagBadges: false })).toBe("");
   });
 });

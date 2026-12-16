@@ -12,15 +12,9 @@ import {
   validateSettingsValues,
 } from "@mdcz/shared/briefSettings";
 import type { Configuration } from "@mdcz/shared/config";
-import { POSTER_TAG_BADGE_TYPE_OPTIONS } from "@mdcz/shared/posterBadges";
+import { posterBadgeItemSchema, posterBadgeLabel } from "@mdcz/shared/posterBadges";
 import { appPreviewPosterBadgesInputSchema } from "@mdcz/shared/serverDtos";
-import {
-  badgeCornerKey,
-  FIELD_REGISTRY_BY_KEY,
-  type FieldKey,
-  getNestedValue,
-  unflattenConfig,
-} from "@mdcz/shared/settingsRegistry";
+import { FIELD_REGISTRY_BY_KEY, type FieldKey, getNestedValue, unflattenConfig } from "@mdcz/shared/settingsRegistry";
 import {
   Button,
   Command,
@@ -65,9 +59,7 @@ const optionLabels = (t: Messages, key: FieldKey): Record<string, string> | unde
     "llm.briefSendKey": t.settings.options.briefSendKey,
     "naming.partStyle": t.settings.options.partStyle,
     "personSync.bioLabelLanguage": t.settings.options.bioLabelLanguage,
-    ...Object.fromEntries(
-      POSTER_TAG_BADGE_TYPE_OPTIONS.map((type) => [badgeCornerKey(type), t.domain.posterBadgePlacements]),
-    ),
+    "download.tagBadgeLook": t.settings.downloadTopics.badgeLooks,
     "download.nfoIgnoreFields": t.settings.nfoFields,
     "notifications.channels": t.settings.notificationChannels,
   };
@@ -85,6 +77,11 @@ const describeEntry = (t: Messages, key: FieldKey, entry: unknown): string => {
   if (!entry || typeof entry !== "object") return optionLabel(t, key, entry);
   const record = entry as Record<string, unknown>;
   if (key === "automation.pathMappings") return `${record.from} → ${record.to}`;
+  if (key === "download.tagBadgeItems") {
+    const badge = posterBadgeItemSchema.safeParse(entry);
+    if (badge.success)
+      return `${posterBadgeLabel(badge.data) || t.domain.posterBadgeConditions[badge.data.condition]} (${t.domain.posterBadgeCorners[badge.data.corner]})`;
+  }
   return JSON.stringify(entry);
 };
 

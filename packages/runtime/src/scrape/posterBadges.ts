@@ -2,143 +2,137 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { Configuration } from "@mdcz/shared/config";
 import {
-  POSTER_TAG_BADGE_COLORS,
-  POSTER_TAG_BADGE_TYPE_OPTIONS,
-  type PosterTagBadgeType,
+  POSTER_BADGE_DEFAULTS,
+  type PosterBadgeItem,
+  type PosterBadgeLook,
+  posterBadgeColor,
+  posterBadgeLabel,
 } from "@mdcz/shared/posterBadges";
-import type { CrawlerData, FileInfo, NfoLocalState, PosterRebuild, PosterRecord } from "@mdcz/shared/types";
+import type { CrawlerData, FileInfo, NfoLocalState, PosterRebuild, PosterRecord, VideoMeta } from "@mdcz/shared/types";
 import sharp from "sharp";
 import { buildMovieTags, normalizeNfoLocalState } from "../maintenance/movieTags";
 import type { ImageDimensions } from "./utils/image";
 import { classifyMovie, type MovieClassification } from "./utils/movieClassification";
 
-export interface PosterBadgeDefinition {
-  id: PosterTagBadgeType;
-  label: string;
-  colorStart: string;
-  colorEnd: string;
-  accentColor: string;
-}
-
-interface PosterBadgeMatchContext {
-  classification: MovieClassification | undefined;
-  fileInfo: FileInfo | undefined;
+interface MovieFacts {
+  data: CrawlerData;
+  fileInfo: FileInfo;
+  classification: MovieClassification;
   tags: ReadonlySet<string>;
+  /** Genres and tags, compared ignoring case and full-width forms. */
+  words: ReadonlySet<string>;
+  width?: number;
+  durationSeconds?: number;
 }
-const matchesResolution = (fileInfo: FileInfo | undefined, candidates: readonly string[]): boolean => {
-  const resolution = fileInfo?.resolution?.trim().toUpperCase();
-  if (!resolution) {
-    return false;
+
+const RESOLUTION_WIDTHS = { fullHd: [1920, 3840], fourK: [3840, 7680], eightK: [7680, Number.POSITIVE_INFINITY] };
+const RESOLUTION_FILE_NAME_TOKENS = { fullHd: ["1080P"], fourK: ["4K", "2160P"], eightK: ["8K"] };
+const LOW_QUALITY_MAX_WIDTH = 1280;
+const SUBTITLE_TAGS = ["中文字幕", "字幕", "中字"];
+const LOOK_STAMPS: Record<PosterBadgeLook, string> = { arrow: "drawn", image: "images", pill: "pill", tag: "tag" };
+
+const normalizeWord = (word: string): string => word.normalize("NFKC").trim().toLowerCase();
+
+const positive = (value: unknown): number | undefined => {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : undefined;
+};
+
+/** The video's size and length as its NFO records them; maintenance never opens the video, so both paths read this. */
+const recordedVideoMeta = (fileinfo: Record<string, unknown> | undefined): VideoMeta | undefined => {
+  const streams = fileinfo?.streamdetails as Record<string, unknown> | undefined;
+  const video = [streams?.video].flat()[0] as Record<string, unknown> | undefined;
+  if (!video) return undefined;
+  return {
+    width: positive(video.width),
+    height: positive(video.height),
+    durationSeconds: positive(video.durationinseconds),
+  };
+};
+
+const matches = (item: PosterBadgeItem, facts: MovieFacts): boolean => {
+  const { classification, tags, width } = facts;
+  switch (item.condition) {
+    case "subtitle":
+      return SUBTITLE_TAGS.some((tag) => tags.has(tag));
+    case "censored":
+      return !classification.uncensored && !classification.umr && !classification.leak;
+    case "umr":
+      return tags.has("破解");
+    case "leak":
+      return tags.has("流出");
+    case "uncensored":
+      return tags.has("无码");
+    case "fullHd":
+    case "fourK":
+    case "eightK": {
+      // VR frames are wide and short, so the width decides; a video never measured falls back to its file name.
+      if (width === undefined)
+        return RESOLUTION_FILE_NAME_TOKENS[item.condition].includes(
+          facts.fileInfo.resolution?.trim().toUpperCase() ?? "",
+        );
+      const [min, max] = RESOLUTION_WIDTHS[item.condition];
+      return width >= min && width < max;
+    }
+    case "lowQuality":
+      return width !== undefined && width < LOW_QUALITY_MAX_WIDTH;
+    case "duration":
+      return facts.durationSeconds !== undefined && facts.durationSeconds >= item.hours * 3600;
+    case "rating":
+      return facts.data.rating !== undefined && facts.data.rating >= item.rating;
+    case "part":
+      return facts.fileInfo.part !== undefined;
+    case "tag":
+      return item.words.some((word) => facts.words.has(normalizeWord(word)));
   }
-
-  return candidates.includes(resolution);
 };
 
-const POSTER_BADGE_DEFINITIONS: Array<
-  PosterBadgeDefinition & { matches: (context: PosterBadgeMatchContext) => boolean }
-> = [
-  {
-    id: "subtitle",
-    label: "中字",
-    ...POSTER_TAG_BADGE_COLORS.subtitle,
-    matches: ({ tags }) => ["中文字幕", "字幕", "中字"].some((candidate) => tags.has(candidate)),
-  },
-  {
-    id: "censored",
-    label: "有码",
-    ...POSTER_TAG_BADGE_COLORS.censored,
-    matches: ({ classification, fileInfo }) =>
-      fileInfo !== undefined &&
-      classification !== undefined &&
-      !classification.uncensored &&
-      !classification.umr &&
-      !classification.leak,
-  },
-  {
-    id: "umr",
-    label: "破解",
-    ...POSTER_TAG_BADGE_COLORS.umr,
-    matches: ({ tags }) => tags.has("破解"),
-  },
-  {
-    id: "leak",
-    label: "流出",
-    ...POSTER_TAG_BADGE_COLORS.leak,
-    matches: ({ tags }) => tags.has("流出"),
-  },
-  {
-    id: "uncensored",
-    label: "无码",
-    ...POSTER_TAG_BADGE_COLORS.uncensored,
-    matches: ({ tags }) => tags.has("无码"),
-  },
-  {
-    id: "fullHd",
-    label: "1080P",
-    ...POSTER_TAG_BADGE_COLORS.fullHd,
-    matches: ({ fileInfo }) => matchesResolution(fileInfo, ["1080P"]),
-  },
-  {
-    id: "fourK",
-    label: "4K",
-    ...POSTER_TAG_BADGE_COLORS.fourK,
-    matches: ({ fileInfo }) => matchesResolution(fileInfo, ["4K", "2160P"]),
-  },
-  {
-    id: "eightK",
-    label: "8K",
-    ...POSTER_TAG_BADGE_COLORS.eightK,
-    matches: ({ fileInfo }) => matchesResolution(fileInfo, ["8K"]),
-  },
-];
-
-const toBadgeDefinition = ({ matches: _matches, ...definition }: (typeof POSTER_BADGE_DEFINITIONS)[number]) =>
-  definition;
-
-export const listPosterBadgeDefinitions = (types: readonly PosterTagBadgeType[]): PosterBadgeDefinition[] =>
-  POSTER_BADGE_DEFINITIONS.filter(({ id }) => types.includes(id)).map(toBadgeDefinition);
-
-export const resolvePosterBadgeDefinitions = (
-  data: CrawlerData,
-  fileInfo: FileInfo | undefined,
-  localState: NfoLocalState | undefined,
-  enabledTypes: readonly PosterTagBadgeType[] = POSTER_TAG_BADGE_TYPE_OPTIONS,
-): PosterBadgeDefinition[] => {
-  const tags = new Set(buildMovieTags(data, fileInfo, localState));
-  const enabledTypeSet = new Set(enabledTypes);
-  const normalizedLocalState = normalizeNfoLocalState(localState);
-  const classification = fileInfo ? classifyMovie(fileInfo, data, normalizedLocalState) : undefined;
-
-  return POSTER_BADGE_DEFINITIONS.filter(
-    (definition) => enabledTypeSet.has(definition.id) && definition.matches({ tags, fileInfo, classification }),
-  ).map(toBadgeDefinition);
-};
-
-export const listDrawnBadgeTypes = (corners: Configuration["download"]["tagBadgeCorners"]): PosterTagBadgeType[] =>
-  POSTER_TAG_BADGE_TYPE_OPTIONS.filter((type) => corners[type] !== "off");
-
-/** The badges a poster should carry now, and a stamp of everything that decides how they look. */
+/**
+ * The badges a poster should carry now, and a stamp of everything that decides how they look. The measured size and
+ * length count only where the NFO records them, so a scrape and a later maintenance write decide alike.
+ */
 export const resolvePosterBadgeStamp = (
   data: CrawlerData,
-  fileInfo: FileInfo | undefined,
+  fileInfo: FileInfo,
   localState: NfoLocalState | undefined,
   download: Configuration["download"],
-): { badges: PosterBadgeDefinition[]; stamp: string } => {
-  const badges = download.tagBadges
-    ? resolvePosterBadgeDefinitions(data, fileInfo, localState, listDrawnBadgeTypes(download.tagBadgeCorners))
-    : [];
-  const corners = badges.map((badge) => download.tagBadgeCorners[badge.id]);
-  const stamp = badges.length
-    ? [
-        badges.map((badge) => badge.id).join(","),
-        // One shared corner is stamped once, as 0.23 stamped every poster; those posters keep their badges.
-        new Set(corners).size === 1 ? corners[0] : corners.join(","),
-        download.tagBadgeSizePercent,
-        download.tagBadgeOpacity,
-        download.tagBadgeInsetPercent,
-        download.tagBadgeImageOverrides ? "images" : "drawn",
-      ].join("|")
-    : "";
+  videoMeta?: VideoMeta,
+): { badges: PosterBadgeItem[]; stamp: string } => {
+  if (!download.tagBadges) return { badges: [], stamp: "" };
+  const measured = download.nfoIgnoreFields.includes("fileinfo")
+    ? undefined
+    : (videoMeta ?? recordedVideoMeta(localState?.fileinfo));
+  const normalizedLocalState = normalizeNfoLocalState(localState);
+  const tags = new Set(buildMovieTags(data, fileInfo, localState));
+  const facts: MovieFacts = {
+    data,
+    fileInfo,
+    classification: classifyMovie(fileInfo, data, normalizedLocalState),
+    tags,
+    words: new Set([...data.genres, ...tags].map(normalizeWord)),
+    width: measured?.width,
+    durationSeconds: measured?.durationSeconds ?? data.durationSeconds,
+  };
+  const badges = download.tagBadgeItems.filter((item) => posterBadgeLabel(item) && matches(item, facts));
+  if (badges.length === 0) return { badges, stamp: "" };
+
+  const corners = badges.map((badge) => badge.corner);
+  const restyled = badges.some(
+    (badge) =>
+      posterBadgeLabel(badge) !== POSTER_BADGE_DEFAULTS[badge.condition].text ||
+      posterBadgeColor(badge) !== POSTER_BADGE_DEFAULTS[badge.condition].color,
+  );
+  const stamp = [
+    badges.map((badge) => badge.condition).join(","),
+    // One shared corner is stamped once, as 0.23 stamped every poster; those posters keep their badges.
+    new Set(corners).size === 1 ? corners[0] : corners.join(","),
+    download.tagBadgeSizePercent,
+    download.tagBadgeOpacity,
+    download.tagBadgeInsetPercent,
+    LOOK_STAMPS[download.tagBadgeLook],
+    // 0.24 drew every badge in its default text and colour, so only a restyled badge adds to the stamp.
+    ...(restyled ? [JSON.stringify(badges.map((badge) => [posterBadgeLabel(badge), posterBadgeColor(badge)]))] : []),
+  ].join("|");
   return { badges, stamp };
 };
 

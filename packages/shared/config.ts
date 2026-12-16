@@ -10,11 +10,7 @@ import {
 } from "./llm";
 import { localPathStyle } from "./localPath";
 import { nameMappingsSchema } from "./nameMappings";
-import {
-  DEFAULT_POSTER_TAG_BADGE_PLACEMENTS,
-  POSTER_TAG_BADGE_PLACEMENT_OPTIONS,
-  type PosterTagBadgeType,
-} from "./posterBadges";
+import { DEFAULT_POSTER_BADGE_ITEMS, POSTER_BADGE_LOOKS, posterBadgeItemSchema } from "./posterBadges";
 import { DEFAULT_R18_METADATA_LANGUAGE, R18_METADATA_LANGUAGE_OPTIONS } from "./r18";
 
 const DEFAULT_SITES: Website[] = [
@@ -177,28 +173,15 @@ export type LlmSettingsInput = z.input<typeof llmSchema>;
 
 export const resolveBriefLlmSettings = (llm: LlmSettings): LlmConnectionSettings => llm.briefModel ?? llm;
 
-const badgePlacementSchema = (type: PosterTagBadgeType) =>
-  z.enum(POSTER_TAG_BADGE_PLACEMENT_OPTIONS).default(DEFAULT_POSTER_TAG_BADGE_PLACEMENTS[type]);
-const badgeCornersSchema = z.object({
-  subtitle: badgePlacementSchema("subtitle"),
-  censored: badgePlacementSchema("censored"),
-  umr: badgePlacementSchema("umr"),
-  leak: badgePlacementSchema("leak"),
-  uncensored: badgePlacementSchema("uncensored"),
-  fullHd: badgePlacementSchema("fullHd"),
-  fourK: badgePlacementSchema("fourK"),
-  eightK: badgePlacementSchema("eightK"),
-} satisfies Record<PosterTagBadgeType, z.ZodType>);
-
 export const downloadSchema = z.object({
   downloadThumb: z.boolean().default(true),
   downloadPoster: z.boolean().default(true),
   tagBadges: z.boolean().default(false),
-  tagBadgeCorners: badgeCornersSchema.default(() => badgeCornersSchema.parse({})),
+  tagBadgeLook: z.enum(POSTER_BADGE_LOOKS).default("arrow"),
+  tagBadgeItems: z.array(posterBadgeItemSchema).default(() => structuredClone(DEFAULT_POSTER_BADGE_ITEMS)),
   tagBadgeSizePercent: z.number().int().min(25).max(300).default(100),
   tagBadgeOpacity: z.number().int().min(10).max(100).default(100),
   tagBadgeInsetPercent: z.number().int().min(0).max(20).default(3),
-  tagBadgeImageOverrides: z.boolean().default(false),
   downloadFanart: z.boolean().default(true),
   downloadSceneImages: z.boolean().default(true),
   downloadTrailer: z.boolean().default(true),

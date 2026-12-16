@@ -63,7 +63,6 @@ export interface SettingsServices {
   /** Desktop shows its window and shortcut settings, the server its automation. */
   settingsTarget: "desktop" | "server";
   suggestDirectoryPath?: (path: string) => Promise<PathAutocompleteResult>;
-  watermarkDirectoryActionLabel?: string;
   /** Plans a fixed request with the AI model as edited; the Brief switch saves only when this passes. */
   checkBrief: (settings: LlmConnectionSettings) => Promise<BriefCheckResponse>;
   checkCookies: () => Promise<NetworkCheckCookiesResponse>;

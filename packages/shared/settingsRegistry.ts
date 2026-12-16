@@ -1,5 +1,4 @@
 import { NAME_MAPPING_FIELDS } from "./nameMappings";
-import { POSTER_TAG_BADGE_TYPE_OPTIONS, type PosterTagBadgeType } from "./posterBadges";
 
 export const SECTION_ORDER = [
   "scrape",
@@ -39,8 +38,6 @@ export const AGGREGATION_PRIORITY_KEYS = [
 ] as const;
 
 export type AggregationPriorityKey = (typeof AGGREGATION_PRIORITY_KEYS)[number];
-
-export const badgeCornerKey = <T extends PosterTagBadgeType>(type: T) => `download.tagBadgeCorners.${type}` as const;
 
 const ADVANCED_FIELD_KEYS = new Set<string>([
   "download.sceneImageConcurrency",
@@ -96,11 +93,11 @@ const RAW_FIELD_REGISTRY = [
   { key: "download.downloadThumb", anchor: "download" },
   { key: "download.downloadPoster", anchor: "download" },
   { key: "download.tagBadges", anchor: "download" },
-  ...POSTER_TAG_BADGE_TYPE_OPTIONS.map((type) => ({ key: badgeCornerKey(type), anchor: "download" as const })),
+  { key: "download.tagBadgeLook", anchor: "download" },
+  { key: "download.tagBadgeItems", anchor: "download" },
   { key: "download.tagBadgeSizePercent", anchor: "download" },
   { key: "download.tagBadgeOpacity", anchor: "download" },
   { key: "download.tagBadgeInsetPercent", anchor: "download" },
-  { key: "download.tagBadgeImageOverrides", anchor: "download" },
   { key: "download.downloadFanart", anchor: "download" },
   { key: "download.downloadSceneImages", anchor: "download" },
   { key: "download.downloadTrailer", anchor: "download" },

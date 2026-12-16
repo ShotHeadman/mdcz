@@ -1085,11 +1085,11 @@ export const appEnsureWatermarkDirectoryResponseSchema = z.object({
 export type AppEnsureWatermarkDirectoryResponse = z.infer<typeof appEnsureWatermarkDirectoryResponseSchema>;
 
 export const appPreviewPosterBadgesInputSchema = downloadSchema.pick({
-  tagBadgeCorners: true,
+  tagBadgeLook: true,
+  tagBadgeItems: true,
   tagBadgeSizePercent: true,
   tagBadgeOpacity: true,
   tagBadgeInsetPercent: true,
-  tagBadgeImageOverrides: true,
 });
 
 export type AppPreviewPosterBadgesInput = z.input<typeof appPreviewPosterBadgesInputSchema>;

@@ -17,7 +17,7 @@ describe("settings editor metadata and filtering", () => {
   it("keeps the settings search surface explicit and hides unrelated config keys", () => {
     expect(entry("translate.engine")?.anchor).toBe("translate");
     expect(entry("download.sceneImageConcurrency")?.visibility).toBe("advanced");
-    expect(entry("download.tagBadgeCorners.subtitle")).toMatchObject({ anchor: "download", visibility: "public" });
+    expect(entry("download.tagBadgeItems")).toMatchObject({ anchor: "download", visibility: "public" });
     expect(entry("download.nfoIgnoreFields")).toMatchObject({ anchor: "download", visibility: "public" });
     expect(entry("paths.defaultScanExcludeDirs")).toMatchObject({ anchor: "scrape", visibility: "public" });
     expect(entry("scrape.r18MetadataLanguage")).toMatchObject({ anchor: "scrape", visibility: "hidden" });
@@ -41,7 +41,7 @@ describe("settings editor metadata and filtering", () => {
   it("round-trips registered settings, including scrape order and aggregation paths", () => {
     const flat = flattenConfig({
       download: {
-        tagBadgeCorners: { subtitle: "topLeft", leak: "off" },
+        tagBadgeItems: [{ condition: "tag", corner: "topLeft", words: ["VR"] }],
         nfoIgnoreFields: ["director"],
       },
       scrape: {
@@ -60,8 +60,7 @@ describe("settings editor metadata and filtering", () => {
     });
 
     expect(flat).toMatchObject({
-      "download.tagBadgeCorners.subtitle": "topLeft",
-      "download.tagBadgeCorners.leak": "off",
+      "download.tagBadgeItems": [{ condition: "tag", corner: "topLeft", words: ["VR"] }],
       "download.nfoIgnoreFields": ["director"],
       "scrape.sites": ["javdb"],
       "scrape.filenameIgnoreTokens": ["[7SIS-001]+"],
@@ -70,7 +69,10 @@ describe("settings editor metadata and filtering", () => {
       "aggregation.fieldPriorities.durationSeconds": ["dmm_tv", "avbase"],
     });
     expect(unflattenConfig(flat)).toMatchObject({
-      download: { nfoIgnoreFields: ["director"], tagBadgeCorners: { subtitle: "topLeft", leak: "off" } },
+      download: {
+        nfoIgnoreFields: ["director"],
+        tagBadgeItems: [{ condition: "tag", corner: "topLeft", words: ["VR"] }],
+      },
       scrape: {
         sites: ["javdb"],
         filenameIgnoreTokens: ["[7SIS-001]+"],
@@ -166,16 +168,12 @@ describe("settings editor metadata and filtering", () => {
       modifiedKeys: new Set<string>(),
     });
 
-    expect(badgeTypeAliasSearch.visibleEntries.map((candidate) => candidate.key)).toContain(
-      "download.tagBadgeCorners.subtitle",
-    );
+    expect(badgeTypeAliasSearch.visibleEntries.map((candidate) => candidate.key)).toContain("download.tagBadgeItems");
     expect(badgeResolutionAliasSearch.visibleEntries.map((candidate) => candidate.key)).toContain(
-      "download.tagBadgeCorners.fourK",
+      "download.tagBadgeItems",
     );
     expect(badgePositionAliasSearch.visibleEntries.map((candidate) => candidate.key)).toContain("download.tagBadges");
-    expect(badgeImageAliasSearch.visibleEntries.map((candidate) => candidate.key)).toContain(
-      "download.tagBadgeImageOverrides",
-    );
+    expect(badgeImageAliasSearch.visibleEntries.map((candidate) => candidate.key)).toContain("download.tagBadgeLook");
     expect(siteAliasSearch.visibleEntries.map((candidate) => candidate.key)).toEqual(["scrape.sites"]);
   });
 });

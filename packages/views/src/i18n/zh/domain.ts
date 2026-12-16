@@ -41,8 +41,8 @@ export const domain: Messages["domain"] = {
     },
     rebuild_all: { label: "全量重整", description: "重新获取数据并按现有设置修改目录结构" },
   },
-  posterBadgeTypes: {
-    subtitle: "中字",
+  posterBadgeConditions: {
+    subtitle: "中文字幕",
     censored: "有码",
     umr: "破解",
     leak: "流出",
@@ -50,9 +50,13 @@ export const domain: Messages["domain"] = {
     fullHd: "1080P",
     fourK: "4K",
     eightK: "8K",
+    lowQuality: "低画质",
+    duration: "时长至少 N 小时",
+    rating: "评分至少 N 分",
+    part: "分段",
+    tag: "类别或标签包含",
   },
-  posterBadgePlacements: {
-    off: "不显示",
+  posterBadgeCorners: {
     topLeft: "左上",
     topRight: "右上",
     bottomLeft: "左下",

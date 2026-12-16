@@ -66,7 +66,8 @@ const matchSidecarBase = (
 export interface SubtitleSidecarMatch {
   path: string;
   suffix: string;
-  subtitleTag: SubtitleTag;
+  /** Absent for subtitles labelled with another language, which still move with the video. */
+  subtitleTag?: SubtitleTag;
 }
 
 export const findSubtitleSidecars = async (

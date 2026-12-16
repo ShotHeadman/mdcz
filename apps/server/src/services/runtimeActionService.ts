@@ -1,8 +1,7 @@
 import { type CrawlerProvider, probeSiteConnectivity } from "@mdcz/runtime/crawler";
 import { checkConfiguredSiteCookies, type NetworkClient } from "@mdcz/runtime/network";
-import { ensureWatermarkDirectory, listDrawnBadgeTypes, PosterWatermarkService } from "@mdcz/runtime/scrape";
+import { ensureWatermarkDirectory, type PosterBadgePreviewInput, PosterWatermarkService } from "@mdcz/runtime/scrape";
 import { type TranslateTestInput, testTranslation } from "@mdcz/runtime/translate";
-import type { Configuration } from "@mdcz/shared/config";
 import type {
   AppEnsureWatermarkDirectoryResponse,
   AppPreviewPosterBadgesResponse,
@@ -27,22 +26,8 @@ export class RuntimeActionService {
     };
   }
 
-  async previewPosterBadges(
-    input: Pick<
-      Configuration["download"],
-      "tagBadgeCorners" | "tagBadgeSizePercent" | "tagBadgeOpacity" | "tagBadgeInsetPercent" | "tagBadgeImageOverrides"
-    >,
-  ): Promise<AppPreviewPosterBadgesResponse> {
-    const image = await new PosterWatermarkService({ dataDir: this.config.runtimePaths.dataDir }).renderPreview(
-      listDrawnBadgeTypes(input.tagBadgeCorners),
-      {
-        corners: input.tagBadgeCorners,
-        imageOverrides: input.tagBadgeImageOverrides,
-        insetPercent: input.tagBadgeInsetPercent,
-        opacity: input.tagBadgeOpacity,
-        sizePercent: input.tagBadgeSizePercent,
-      },
-    );
+  async previewPosterBadges(input: PosterBadgePreviewInput): Promise<AppPreviewPosterBadgesResponse> {
+    const image = await new PosterWatermarkService({ dataDir: this.config.runtimePaths.dataDir }).renderPreview(input);
     return { imageDataUrl: `data:image/png;base64,${image.toString("base64")}` };
   }
 

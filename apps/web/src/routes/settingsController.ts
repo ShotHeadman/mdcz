@@ -76,9 +76,6 @@ export const createSettingsServices = (queryClient: QueryClient): SettingsServic
       },
   settingsTarget: desktop ? "desktop" : "server",
   subscribeInFlightSaves: useSettingsSavingStore.subscribe,
-  get watermarkDirectoryActionLabel() {
-    return desktop ? undefined : getT().web.copyServerPath;
-  },
   testTranslation: async (input) => await api.translate.test(input),
   checkBrief: async (settings) => await api.brief.check(settings),
   updateCurrentConfigCache: (flatPayload: Record<string, unknown>) => {

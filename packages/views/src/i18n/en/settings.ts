@@ -87,22 +87,15 @@ export const settings = {
     roundedCorners: "Rounded poster",
     failed: (error: string) => `Failed to render the badge preview: ${error}`,
   },
-  badgeOverrides: {
+  badgeImages: {
     openFolder: "Open folder",
-    createDirFailed: (error: string) => `Failed to create the badge image directory: ${error}`,
-    openDirFailed: (error: string) => `Failed to open the badge image directory: ${error}`,
-    title: "Override badge images",
-    description:
-      "Put custom images in the directory below. Images with a matching file name take priority; otherwise, or when an image can't be read, the built-in badge is used.",
-    directory: "Directory",
-    badge: "Badge",
-    fileNames: "Accepted file names",
-    formats: (formats: string) => `Supported formats: ${formats}.`,
-    ratio: (ratio: string) =>
-      `Recommended ratio: ${ratio}. Badge height defaults to about 8% of the poster's short side (minimum 28px) and follows the “Badge size” setting.`,
-    scaling:
-      "Images are scaled proportionally to fit the badge slot; square images are placed left-aligned with sides equal to the slot height.",
-    advice: "Transparent PNG or WebP is recommended; oversized images are scaled down.",
+    copyServerPath: "Copy server path",
+    createDirFailed: (error: string) => `Failed to create the badge image folder: ${error}`,
+    openDirFailed: (error: string) => `Failed to open the badge image folder: ${error}`,
+    directory: "Image folder",
+    naming: (formats: string) =>
+      `Name each image after its badge's text, such as 中字.png or VR.png (${formats}). A badge without an image is drawn as an arrow.`,
+    advice: "Images are scaled to the badge height. Transparent PNG or WebP works best.",
   },
   gotIt: "Got it",
   namingPreview: {
@@ -296,8 +289,23 @@ export const settings = {
     sceneImages: "Scene images",
     trailer: "Trailer",
     badges: "Poster badges",
-    badgeHint:
-      "Click a corner of a small poster to place the badge; click again to remove it. Badges in the same corner are stacked in order.",
+    badgeLook: "Look",
+    badgeLooks: { arrow: "Arrow", pill: "Pill", tag: "Tag", image: "Image" },
+    badgeRows: {
+      hint: "Click a corner of the small poster to place a badge. Badges in the same corner stack in list order.",
+      add: "Add badge",
+      remove: (badge: string) => `Remove ${badge}`,
+      corner: (badge: string) => `Corner of ${badge}`,
+      text: "Badge text",
+      color: "Badge color",
+      duration: { before: "Runtime ≥", after: "h" },
+      rating: { before: "Rating ≥", after: "/ 5" },
+      addWord: "Add a word, then Enter",
+      removeWord: (word: string) => `Remove ${word}`,
+      groups: { subtitle: "Subtitles", classification: "Classification", quality: "Quality", other: "Other" },
+      subtitleHint: "File-name markers or Chinese subtitle files",
+      qualityHint: "By measured width, else the file name",
+    },
     badgeSize: "Size",
     badgeOpacity: "Opacity",
     badgeInset: "Margin",

@@ -8,7 +8,6 @@ import type { AggregationService } from "@mdcz/runtime/scrape";
 import {
   DownloadManager,
   FileOrganizer,
-  listPosterBadgeDefinitions,
   MemoryImageHostCooldownStore,
   NfoGenerator,
   PosterWatermarkService,
@@ -448,7 +447,7 @@ describe("buildServer maintenance integration", () => {
       ]);
     await services.config.update({
       translate: { enableTranslation: false },
-      download: { tagBadges: true, tagBadgeCorners: { censored: "topLeft" } },
+      download: { tagBadges: true, tagBadgeItems: [{ condition: "censored", corner: "topLeft" }] },
     });
     const preview = async () => {
       const previewed = await startMaintenancePreview(
@@ -489,8 +488,8 @@ describe("buildServer maintenance integration", () => {
       await writeFile(expectedPath, row.plain);
       await new PosterWatermarkService({ dataDir: root }).applyTagBadges(
         expectedPath,
-        listPosterBadgeDefinitions(["censored"]),
-        { sizePercent: 100, insetPercent: 3, opacity: 100 },
+        [{ condition: "censored", corner: "topLeft" }],
+        (await services.config.get()).download,
       );
       expect(await sharp(posterPath).raw().toBuffer(), row.name).toEqual(await sharp(expectedPath).raw().toBuffer());
       expect(record?.sha256, row.name).toBe(sha256(poster));
@@ -537,7 +536,7 @@ describe("buildServer maintenance integration", () => {
     await onlineServer.services.config.update({
       scrape: { sites: [Website.DMM] },
       translate: { enableTranslation: false },
-      download: { tagBadges: true, tagBadgeCorners: { censored: "topLeft" } },
+      download: { tagBadges: true, tagBadgeItems: [{ condition: "censored", corner: "topLeft" }] },
     });
     const onlineRefresh = await startMaintenancePreview(
       onlineServer.fastify,

@@ -471,20 +471,20 @@ test("poster badge controls follow the download and badge switches", async () =>
     </FormHarness>,
   );
   await expect.element(badgeOff.getByRole("switch", { name: "海报角标" })).toBeVisible();
-  await expect.element(badgeOff.getByRole("group", { name: "中字角标位置" })).not.toBeInTheDocument();
+  await expect.element(badgeOff.getByRole("radiogroup", { name: "中字的位置" })).not.toBeInTheDocument();
   await expect.element(badgeOff.getByAltText("角标预览")).not.toBeInTheDocument();
   await badgeOff.unmount();
 
   const searchWithBadgesOff = await render(<SettingsSurfaceHarness tagBadges={false} />);
-  await searchWithBadgesOff.getByPlaceholder("搜索设置").fill("角标位置");
-  await expect.element(searchWithBadgesOff.getByRole("group", { name: "中字角标位置" })).toBeVisible();
+  await searchWithBadgesOff.getByPlaceholder("搜索设置").fill("角标文字");
+  await expect.element(searchWithBadgesOff.getByRole("radiogroup", { name: "中字的位置" })).toBeVisible();
   await expect.element(searchWithBadgesOff.getByAltText("角标预览")).not.toBeInTheDocument();
   await searchWithBadgesOff.getByPlaceholder("搜索设置").fill("下载剧照");
   await expect.element(searchWithBadgesOff.getByRole("group", { name: "剧照" })).toBeVisible();
   await expect.element(searchWithBadgesOff.getByRole("group", { name: "海报角标" })).not.toBeInTheDocument();
 });
 
-test("download choices and badge corners save each click, and a topic resets with one undo", async () => {
+test("download choices and badge rows save each change, and a topic resets with one undo", async () => {
   const saveConfig = vi.fn(async (_config?: unknown) => undefined);
   const resetConfig = vi.fn(async (_path?: string) => undefined);
   const screen = await render(
@@ -509,20 +509,22 @@ test("download choices and badge corners save each click, and a topic resets wit
   await trailer.getByText("不下载").click();
   await expect.poll(saved).toMatchObject({ "download.downloadTrailer": false });
 
-  const corner = screen.getByRole("group", { name: "中字角标位置" }).getByTitle("左下");
-  await corner.click();
-  await expect.poll(saved).toMatchObject({ "download.tagBadgeCorners.subtitle": "bottomLeft" });
-  await corner.click();
-  await expect.poll(saved).toMatchObject({ "download.tagBadgeCorners.subtitle": "off" });
+  const [subtitle, ...others] = defaultConfiguration.download.tagBadgeItems;
+  await screen.getByRole("radiogroup", { name: "中字的位置" }).getByTitle("左下").click();
+  await expect
+    .poll(saved)
+    .toMatchObject({ "download.tagBadgeItems": [{ ...subtitle, corner: "bottomLeft" }, ...others] });
+  await screen.getByRole("button", { name: "移除中字" }).click();
+  await expect.poll(saved).toMatchObject({ "download.tagBadgeItems": others });
 
   saveConfig.mockClear();
   await screen.getByRole("button", { name: "将 海报角标 恢复为默认值" }).click();
   await expect
     .poll(() => resetConfig.mock.calls.map(([path]) => path))
-    .toEqual(["download.tagBadges", "download.tagBadgeCorners.subtitle"]);
+    .toEqual(["download.tagBadges", "download.tagBadgeItems"]);
   expect(saveConfig).not.toHaveBeenCalled();
   await screen.getByRole("button", { name: "撤销" }).click();
-  await expect.poll(saved).toEqual({ "download.tagBadges": true, "download.tagBadgeCorners.subtitle": "off" });
+  await expect.poll(saved).toEqual({ "download.tagBadges": true, "download.tagBadgeItems": others });
 });
 
 test("brief model dialog configures a dedicated connection, verifies on demand, and saves without blocking", async () => {
