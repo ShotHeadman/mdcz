@@ -27,8 +27,8 @@ export const SUBTITLE_EXTENSIONS = new Set([
   ".ttml",
 ]);
 
-const CHINESE_SUBTITLE_SIDECAR_TOKEN_HINTS = new Set(["zh", "cn", "chs", "sc", "uc", "c"]);
-const CHINESE_SUBTITLE_SUFFIX_TEXT_HINTS = [...CHINESE_SUBTITLE_STRONG_HINTS, "中文"] as const;
+const CHINESE_SUBTITLE_SIDECAR_TOKEN_HINTS = new Set(["zh", "cn", "chs", "cht", "sc", "tc", "chi", "zho", "uc", "c"]);
+const CHINESE_SUBTITLE_SUFFIX_TEXT_HINTS = [...CHINESE_SUBTITLE_STRONG_HINTS, "中文", "繁中", "繁体", "繁體"] as const;
 const OTHER_LANGUAGE_SIDECAR_TOKENS = new Set([
   ...["en", "eng", "english", "ja", "jp", "jpn", "japanese", "ko", "kor", "korean"],
   ...["fr", "fra", "fre", "de", "deu", "ger", "es", "spa", "it", "ita", "ru", "rus", "pt", "por"],

@@ -81,8 +81,12 @@ const measureText = async (label: string, fontSize: number, letterSpacing: numbe
   const text = { label, fontSize, letterSpacing, width: 0 };
   const canvasWidth = Math.ceil(fontSize * (label.length + 2) * 1.2);
   const svg = `<svg width="${canvasWidth}" height="${fontSize * 2}" xmlns="http://www.w3.org/2000/svg">${textElement(text, canvasWidth / 2, Math.round(fontSize * 1.4), "white")}</svg>`;
-  const { info } = await sharp(Buffer.from(svg)).trim({ threshold: 0 }).toBuffer({ resolveWithObject: true });
-  return { ...text, width: info.width };
+  try {
+    const { info } = await sharp(Buffer.from(svg)).trim({ threshold: 0 }).toBuffer({ resolveWithObject: true });
+    return { ...text, width: info.width };
+  } catch {
+    return { ...text, width: Math.round(fontSize * label.length) };
+  }
 };
 
 /** A drawn badge at the given height, as wide as its text needs and never wider than `maxWidth`. */
@@ -96,23 +100,28 @@ const drawnBadgeSvg = async (
   const { end, accent } = BUILT_IN_GRADIENTS[color] ?? { end: mix(color, 0, 0.22), accent: mix(color, 255, 0.75) };
   const ink = luminance(color) > 0.45 ? "#111827" : "white";
   const arrow = look === "arrow";
-  const fontSize = arrow ? Math.max(18, Math.round(height * 0.46)) : Math.round(height * 0.5);
+  const fontSize = Math.max(
+    1,
+    arrow ? Math.min(Math.round(height * 0.65), Math.max(18, Math.round(height * 0.46))) : Math.round(height * 0.5),
+  );
   const text = await measureText(posterBadgeLabel(badge), fontSize, arrow ? Math.round(fontSize * 0.06) : 0);
   // An arrow widens only past 0.24's fixed 2:1 shape, so its two-character badges keep their size.
   const padding = Math.round(height * (arrow ? 0.15 : look === "pill" ? 0.5 : 0.35));
-  const tail = arrow ? Math.max(14, Math.round(height * 0.3)) : 0;
+  const tail = arrow
+    ? Math.min(Math.floor(maxWidth / 3), Math.round(height * 0.5), Math.max(14, Math.round(height * 0.3)))
+    : 0;
   const width = Math.min(
     maxWidth,
     Math.max(arrow ? height * MIN_ARROW_ASPECT : height, text.width + 2 * padding + tail),
   );
-  const body = width - tail;
-  const squeeze =
-    text.width > body - 2 * padding ? ` textLength="${body - 2 * padding}" lengthAdjust="spacingAndGlyphs"` : "";
+  const body = Math.max(1, width - tail);
+  const textWidth = Math.max(1, body - 2 * padding);
+  const squeeze = text.width > textWidth ? ` textLength="${textWidth}" lengthAdjust="spacingAndGlyphs"` : "";
   const halfHeight = Math.round(height / 2);
   const shape = arrow
     ? `<path d="M0 0H${body}L${width} ${halfHeight}L${body} ${height}H0V0Z" fill="url(#fill)" />
     <path d="M${body} 0L${width} ${halfHeight}L${body} ${height}" stroke="${accent}" stroke-opacity="0.5" stroke-width="2" />
-    <path d="M0 0H${body}L${width} ${halfHeight}H${Math.max(12, Math.round(body * 0.18))}L0 0Z" fill="white" fill-opacity="0.12" />`
+    <path d="M0 0H${body}L${width} ${halfHeight}H${Math.min(body, Math.max(12, Math.round(body * 0.18)))}L0 0Z" fill="white" fill-opacity="0.12" />`
     : `<rect width="${width}" height="${height}" rx="${look === "pill" ? halfHeight : Math.round(height * 0.16)}" fill="url(#fill)" />`;
   return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" xmlns="http://www.w3.org/2000/svg">
     <defs>
@@ -126,13 +135,35 @@ const drawnBadgeSvg = async (
   </svg>`;
 };
 
-const listWatermarkFiles = async (directory: string): Promise<Set<string>> => {
+interface WatermarkFiles {
+  exact: Set<string>;
+  lower: Map<string, string>;
+}
+
+const listWatermarkFiles = async (directory: string): Promise<WatermarkFiles> => {
   try {
-    return new Set(await readdir(directory));
+    const exact = new Set<string>();
+    const lower = new Map<string, string>();
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      if (!entry.isFile() && !entry.isSymbolicLink()) continue;
+      exact.add(entry.name);
+      const key = entry.name.toLowerCase();
+      if (!lower.has(key)) lower.set(key, entry.name);
+    }
+    return { exact, lower };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Set();
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { exact: new Set(), lower: new Map() };
     throw error;
   }
+};
+
+const findWatermarkFile = (files: WatermarkFiles, candidates: readonly string[]): string | undefined => {
+  for (const name of candidates) {
+    if (files.exact.has(name)) return name;
+    const matched = files.lower.get(name.toLowerCase());
+    if (matched) return matched;
+  }
+  return undefined;
 };
 
 // Light and dark blocks at every corner make the badge's opacity and the poster edge visible.
@@ -214,7 +245,7 @@ export class PosterWatermarkService {
     );
     const gap = Math.round(badgeHeight * BADGE_GAP_RATIO);
     const directory = resolveWatermarkDirectory(this.options.dataDir);
-    const files = settings.tagBadgeLook === "image" ? await listWatermarkFiles(directory) : new Set<string>();
+    const files = settings.tagBadgeLook === "image" ? await listWatermarkFiles(directory) : undefined;
     const finish = async (image: Sharp) =>
       await image
         .ensureAlpha()
@@ -224,7 +255,7 @@ export class PosterWatermarkService {
 
     const rendered = await Promise.all(
       badges.map(async (badge) => {
-        const file = posterBadgeImageNames(badge).find((candidate) => files.has(candidate));
+        const file = files ? findWatermarkFile(files, posterBadgeImageNames(badge)) : undefined;
         if (file) {
           const path = join(directory, file);
           // A custom image keeps its own shape, so its visible edge, not a fixed box, meets the poster's inset.

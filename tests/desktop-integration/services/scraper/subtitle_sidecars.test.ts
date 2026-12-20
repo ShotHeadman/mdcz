@@ -26,6 +26,8 @@ describe("sidecar inventory", () => {
       ["ABC-002", [".chs.ass"], { isSubtitled: true, subtitleTag: "中文字幕" }],
       ["ABC-003", [".en.srt"], { isSubtitled: false, subtitleTag: undefined }],
       ["ABC-004", [".eng.srt", ".zh.srt"], { isSubtitled: true, subtitleTag: "中文字幕" }],
+      ["ABC-005", [".cht.en.srt"], { isSubtitled: true, subtitleTag: "中文字幕" }],
+      ["ABC-006", [".chi.jpn.ass"], { isSubtitled: true, subtitleTag: "中文字幕" }],
     ] as const;
     for (const [number, suffixes] of cases)
       for (const name of [`${number}.mp4`, ...suffixes.map((suffix) => `${number}${suffix}`)])

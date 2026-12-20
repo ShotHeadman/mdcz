@@ -6,8 +6,8 @@ import {
   isSecretField,
   resolveSettingsRow,
   SECRET_MASK,
-  SETTINGS_ENTRY_KEYS,
   type SettingsRowResult,
+  settingsEntryKey,
   settingsFieldShape,
   validateSettingsValues,
 } from "@mdcz/shared/briefSettings";
@@ -79,8 +79,20 @@ const describeEntry = (t: Messages, key: FieldKey, entry: unknown): string => {
   if (key === "automation.pathMappings") return `${record.from} → ${record.to}`;
   if (key === "download.tagBadgeItems") {
     const badge = posterBadgeItemSchema.safeParse(entry);
-    if (badge.success)
-      return `${posterBadgeLabel(badge.data) || t.domain.posterBadgeConditions[badge.data.condition]} (${t.domain.posterBadgeCorners[badge.data.corner]})`;
+    if (badge.success) {
+      const item = badge.data;
+      const label = posterBadgeLabel(item) || t.domain.posterBadgeConditions[item.condition];
+      const detail =
+        item.condition === "duration"
+          ? `≥${item.hours}h`
+          : item.condition === "rating"
+            ? `≥${item.rating}`
+            : item.condition === "tag" && item.words.length > 0
+              ? item.words.join("/")
+              : "";
+      const parts = [t.domain.posterBadgeCorners[item.corner], detail, item.color?.toUpperCase()].filter(Boolean);
+      return `${label} (${parts.join(", ")})`;
+    }
   }
   return JSON.stringify(entry);
 };
@@ -120,13 +132,6 @@ export const describeSettingChanges = (
 
 type DiffEntry = { entry: string } & ({ sign: "+" | "−" } | { sign: "↕"; from: number; to: number });
 
-const entryKey = (key: FieldKey, entry: unknown): string => {
-  const field = SETTINGS_ENTRY_KEYS[key];
-  return field && entry && typeof entry === "object"
-    ? String((entry as Record<string, unknown>)[field])
-    : JSON.stringify(entry);
-};
-
 /** The kept entries whose order the change broke: those outside the longest run that kept its order. */
 const movedEntries = (beforeKeys: readonly string[], keptAfter: readonly string[]): Set<string> => {
   const order = keptAfter.map((entry) => beforeKeys.indexOf(entry));
@@ -148,8 +153,8 @@ const movedEntries = (beforeKeys: readonly string[], keptAfter: readonly string[
 const describeListDiff = (t: Messages, key: FieldKey, saved: unknown, value: unknown): DiffEntry[] => {
   const before = Array.isArray(saved) ? saved : [];
   const after = Array.isArray(value) ? value : [];
-  const beforeKeys = before.map((entry) => entryKey(key, entry));
-  const afterKeys = after.map((entry) => entryKey(key, entry));
+  const beforeKeys = before.map((entry) => settingsEntryKey(key, entry));
+  const afterKeys = after.map((entry) => settingsEntryKey(key, entry));
   const moved = movedEntries(
     beforeKeys,
     afterKeys.filter((entry) => beforeKeys.includes(entry)),
@@ -170,11 +175,11 @@ const describeListDiff = (t: Messages, key: FieldKey, saved: unknown, value: unk
 };
 
 /** How many entries a replace drops; removing one entry by name is what the request asked for. */
-const dropsEntries = (row: SettingsRowResult, changes: readonly BriefSettingsChange[]): number => {
+const dropsEntries = (key: FieldKey, row: SettingsRowResult, changes: readonly BriefSettingsChange[]): number => {
   if (!row.ok || !changes.some((change) => change.op === "replace")) return 0;
   if (!Array.isArray(row.saved) || !Array.isArray(row.value)) return 0;
-  const after = new Set(row.value.map((entry) => JSON.stringify(entry)));
-  return row.saved.filter((entry) => !after.has(JSON.stringify(entry))).length;
+  const after = new Set(row.value.map((entry) => settingsEntryKey(key, entry)));
+  return row.saved.filter((entry) => !after.has(settingsEntryKey(key, entry))).length;
 };
 
 /**
@@ -194,9 +199,10 @@ export function SettingsCard({ cell, port, onChange, onConfirmed }: BriefCardPro
 
   const rows = groupSettingsChanges(changes).map(({ key, changes: fieldChanges }) => {
     const result = configuration ? resolveSettingsRow(configuration, key, fieldChanges) : null;
+    const dropped = result ? dropsEntries(key, result, fieldChanges) : 0;
     // A replace that drops entries starts unticked: retyping a list is how a model loses entries.
-    const ticked = ticks.get(key) ?? !(result && dropsEntries(result, fieldChanges) > 0);
-    return { key, changes: fieldChanges, result, ticked };
+    const ticked = ticks.get(key) ?? dropped === 0;
+    return { key, changes: fieldChanges, result, dropped, ticked };
   });
   const ready = rows.filter((row) => row.ticked && row.result?.ok);
   const values = new Map(ready.map((row) => [row.key, row.result?.ok ? row.result.value : undefined]));
@@ -253,14 +259,13 @@ export function SettingsCard({ cell, port, onChange, onConfirmed }: BriefCardPro
         const secret = isSecretField(key);
         const list = isListField(key);
         const drop = cell.dropped.find((entry) => entry.param === key);
-        const dropped = result && dropsEntries(result, row.changes);
         const notes = [
           ...(drop ? [{ text: describeDrop(t, drop) }] : []),
           ...(result && !result.ok && result.reason !== "empty"
             ? [{ text: text.reasons[result.reason], tone: "error" as const }]
             : []),
           ...(problems.has(key) ? [{ text: issueText(t, problems.get(key) ?? ""), tone: "error" as const }] : []),
-          ...(dropped ? [{ text: text.dropsEntries(dropped) }] : []),
+          ...(row.dropped ? [{ text: text.dropsEntries(row.dropped) }] : []),
           ...(secret
             ? [
                 {
@@ -338,8 +343,8 @@ function ListDiff({
   if (!lines.length) return <p className="text-sm leading-5 text-muted-foreground sm:pt-2.5">{t.brief.empty}</p>;
   return (
     <ul className="divide-y divide-border/50 rounded-quiet border border-border/70 text-sm">
-      {lines.map((line) => (
-        <li key={`${line.sign}${line.entry}`} className="flex items-baseline gap-3 px-3.5 py-2">
+      {lines.map((line, index) => (
+        <li key={`${line.sign}${line.entry}-${index}`} className="flex items-baseline gap-3 px-3.5 py-2">
           <span aria-hidden="true" className="w-3 shrink-0 text-center font-mono text-muted-foreground">
             {line.sign}
           </span>

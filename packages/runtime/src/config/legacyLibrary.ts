@@ -119,11 +119,11 @@ const convertPosterBadges = (document: Record<string, unknown>): boolean => {
       : DEFAULT_BADGE_PLACEMENTS_0_24[type] !== "off";
     return drawn ? sharedCorner : "off";
   };
-  download.tagBadgeItems = POSTER_BADGE_TYPES_0_24.flatMap((condition) => {
+  download.tagBadgeItems ??= POSTER_BADGE_TYPES_0_24.flatMap((condition) => {
     const corner = placement(condition);
     return corner === "off" ? [] : [{ condition, corner }];
   });
-  if (tagBadgeImageOverrides === true) download.tagBadgeLook = "image";
+  if (tagBadgeImageOverrides === true) download.tagBadgeLook ??= "image";
   delete download.tagBadgeTypes;
   delete download.tagBadgePosition;
   delete download.tagBadgeCorners;

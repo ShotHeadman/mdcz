@@ -28,6 +28,7 @@ interface MovieFacts {
 const RESOLUTION_WIDTHS = { fullHd: [1920, 3840], fourK: [3840, 7680], eightK: [7680, Number.POSITIVE_INFINITY] };
 const RESOLUTION_FILE_NAME_TOKENS = { fullHd: ["1080P"], fourK: ["4K", "2160P"], eightK: ["8K"] };
 const LOW_QUALITY_MAX_WIDTH = 1280;
+const LOW_QUALITY_MAX_HEIGHT = 720;
 const SUBTITLE_TAGS = ["中文字幕", "字幕", "中字"];
 const LOOK_STAMPS: Record<PosterBadgeLook, string> = { arrow: "drawn", image: "images", pill: "pill", tag: "tag" };
 
@@ -39,13 +40,14 @@ const positive = (value: unknown): number | undefined => {
 };
 
 /** The video's size and length as its NFO records them; maintenance never opens the video, so both paths read this. */
-const recordedVideoMeta = (fileinfo: Record<string, unknown> | undefined): VideoMeta | undefined => {
+const recordedVideoMeta = (
+  fileinfo: Record<string, unknown> | undefined,
+): Pick<VideoMeta, "width" | "durationSeconds"> | undefined => {
   const streams = fileinfo?.streamdetails as Record<string, unknown> | undefined;
   const video = [streams?.video].flat()[0] as Record<string, unknown> | undefined;
   if (!video) return undefined;
   return {
     width: positive(video.width),
-    height: positive(video.height),
     durationSeconds: positive(video.durationinseconds),
   };
 };
@@ -74,8 +76,11 @@ const matches = (item: PosterBadgeItem, facts: MovieFacts): boolean => {
       const [min, max] = RESOLUTION_WIDTHS[item.condition];
       return width >= min && width < max;
     }
-    case "lowQuality":
-      return width !== undefined && width < LOW_QUALITY_MAX_WIDTH;
+    case "lowQuality": {
+      if (width !== undefined) return width < LOW_QUALITY_MAX_WIDTH;
+      const height = /^(\d{3,4})P$/u.exec(facts.fileInfo.resolution?.trim().toUpperCase() ?? "");
+      return height !== null && Number(height[1]) < LOW_QUALITY_MAX_HEIGHT;
+    }
     case "duration":
       return facts.durationSeconds !== undefined && facts.durationSeconds >= item.hours * 3600;
     case "rating":
@@ -99,9 +104,9 @@ export const resolvePosterBadgeStamp = (
   videoMeta?: VideoMeta,
 ): { badges: PosterBadgeItem[]; stamp: string } => {
   if (!download.tagBadges) return { badges: [], stamp: "" };
-  const measured = download.nfoIgnoreFields.includes("fileinfo")
-    ? undefined
-    : (videoMeta ?? recordedVideoMeta(localState?.fileinfo));
+  const ignoreFileinfo = download.nfoIgnoreFields.includes("fileinfo");
+  const ignoreRuntime = download.nfoIgnoreFields.includes("runtime");
+  const recorded = ignoreFileinfo ? undefined : recordedVideoMeta(localState?.fileinfo);
   const normalizedLocalState = normalizeNfoLocalState(localState);
   const tags = new Set(buildMovieTags(data, fileInfo, localState));
   const facts: MovieFacts = {
@@ -110,8 +115,11 @@ export const resolvePosterBadgeStamp = (
     classification: classifyMovie(fileInfo, data, normalizedLocalState),
     tags,
     words: new Set([...data.genres, ...tags].map(normalizeWord)),
-    width: measured?.width,
-    durationSeconds: measured?.durationSeconds ?? data.durationSeconds,
+    width: ignoreFileinfo ? undefined : (videoMeta?.width ?? recorded?.width),
+    durationSeconds:
+      (!ignoreFileinfo || !ignoreRuntime ? videoMeta?.durationSeconds : undefined) ??
+      recorded?.durationSeconds ??
+      data.durationSeconds,
   };
   const badges = download.tagBadgeItems.filter((item) => posterBadgeLabel(item) && matches(item, facts));
   if (badges.length === 0) return { badges, stamp: "" };

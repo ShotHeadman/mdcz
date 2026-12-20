@@ -129,6 +129,10 @@ function BadgeRow({
             maxLength={12}
             value={item.text ?? ""}
             onChange={(event) => onChange({ ...item, text: event.target.value || undefined })}
+            onBlur={() => {
+              const trimmed = item.text?.trim() || undefined;
+              if (trimmed !== item.text) onChange({ ...item, text: trimmed });
+            }}
           />
           <input
             type="color"
@@ -170,10 +174,11 @@ function BadgeRow({
             className="h-6 w-40 rounded-full bg-background/50 px-2.5 text-xs"
             aria-label={text.addWord}
             placeholder={text.addWord}
+            maxLength={40}
             onKeyDown={(event) => {
               if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
               event.preventDefault();
-              const word = event.currentTarget.value.trim();
+              const word = event.currentTarget.value.trim().slice(0, 40);
               event.currentTarget.value = "";
               if (word && !item.words.includes(word)) onChange({ ...item, words: [...item.words, word] });
             }}

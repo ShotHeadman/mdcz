@@ -304,6 +304,7 @@ describe("Brief settings operations", () => {
         { key: "scrape.sites", op: "remove", value: "heyzo" },
         { key: "scrape.sites", op: "remove", value: "fc2ppv" },
         { key: "scrape.sites", op: "add", value: "avwikidb" },
+        { key: "download.tagBadgeItems", op: "remove", value: { corner: "topLeft", condition: "subtitle" } },
       ],
       plan: {
         params: {
@@ -311,6 +312,7 @@ describe("Brief settings operations", () => {
             { key: "scrape.sites", op: "move", value: "javdb", to: 0 },
             { key: "scrape.sites", op: "remove", value: "heyzo" },
             { key: "scrape.sites", op: "add", value: "avwikidb" },
+            { key: "download.tagBadgeItems", op: "remove", value: { corner: "topLeft", condition: "subtitle" } },
           ],
         },
         workedOut: [],

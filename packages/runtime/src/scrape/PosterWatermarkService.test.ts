@@ -166,6 +166,9 @@ describe("PosterWatermarkService", () => {
       expect((await drawn(look, long)).width).toBeGreaterThan((await drawn(look, badge("subtitle"))).width);
     expect((await drawn("pill", badge("subtitle"))).darkPixels).toBe(0);
     expect((await drawn("pill", badge("subtitle", "topLeft", { color: "#FACC15" }))).darkPixels).toBeGreaterThan(20);
+    // Invisible text and very narrow posters still render valid SVGs without failing the poster.
+    const tiny = await setup(12, 12);
+    await tiny.service.applyTagBadges(tiny.posterPath, [badge("subtitle", "topLeft", { text: "\u200B" })], settings());
   });
 
   it("previews every row with text on a sample poster", async () => {
@@ -181,7 +184,8 @@ describe("PosterWatermarkService", () => {
 
   it("uses images named after a badge's text only in the image look, and draws one that can't be read with a warning", async () => {
     const { dataDir, posterPath, service } = await setup();
-    await writeCustomImage(dataDir, "VR.png", 120, 60);
+    await writeCustomImage(dataDir, "vr.png", 120, 60);
+    await mkdir(join(dataDir, "watermark", "中字.png"), { recursive: true });
     const vr: PosterBadgeItem[] = [{ condition: "tag", corner: "topLeft", words: ["VR"] }];
     const onWarn = vi.fn();
     const blueAtInset = async () => {
@@ -191,11 +195,16 @@ describe("PosterWatermarkService", () => {
 
     await service.applyTagBadges(posterPath, vr, settings(), onWarn);
     expect(await blueAtInset()).not.toBe(30);
-    await service.applyTagBadges(posterPath, vr, settings({ tagBadgeLook: "image" }), onWarn);
+    await service.applyTagBadges(
+      posterPath,
+      [...vr, badge("subtitle", "bottomLeft")],
+      settings({ tagBadgeLook: "image" }),
+      onWarn,
+    );
     expect(await blueAtInset()).toBe(30);
     expect(onWarn).not.toHaveBeenCalled();
 
-    await writeFile(join(dataDir, "watermark", "VR.png"), "invalid image");
+    await writeFile(join(dataDir, "watermark", "vr.png"), "invalid image");
     await service.applyTagBadges(posterPath, vr, settings({ tagBadgeLook: "image" }), onWarn);
     expect(onWarn).toHaveBeenCalledWith(expect.stringContaining("Failed to apply custom poster badge image for VR"));
   });

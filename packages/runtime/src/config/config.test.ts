@@ -221,6 +221,20 @@ describe("runtime config helpers", () => {
       ],
     });
     expect(badgeLoaded.download).not.toHaveProperty("tagBadgeCorners");
+
+    const mixedDir = await createTempDir();
+    await writeFile(
+      join(mixedDir, "default.toml"),
+      '[download]\ntagBadgeLook = "pill"\ntagBadgeImageOverrides = true\n[[download.tagBadgeItems]]\ncondition = "part"\ncorner = "bottomLeft"\n',
+      "utf8",
+    );
+    const mixedLoaded = await new RuntimeConfigService({
+      store: new RuntimeConfigProfileStore({ configDir: mixedDir }),
+    }).load();
+    expect(mixedLoaded.download).toMatchObject({
+      tagBadgeLook: "pill",
+      tagBadgeItems: [{ condition: "part", corner: "bottomLeft" }],
+    });
   });
 
   it("removes library naming from inactive profiles but keeps a single-directory profile whole", async () => {

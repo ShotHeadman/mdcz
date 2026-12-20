@@ -59,7 +59,12 @@ const PLAIN_CONDITIONS = POSTER_BADGE_CONDITIONS.filter(
 
 const itemLook = {
   corner: z.enum(POSTER_BADGE_CORNERS),
-  text: z.string().trim().max(12).optional(),
+  text: z
+    .string()
+    .trim()
+    .max(12)
+    .transform((value) => value || undefined)
+    .optional(),
   color: z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/u)
@@ -96,7 +101,7 @@ export const newPosterBadgeItem = (condition: PosterBadgeCondition, corner: Post
 
 /** The text a row draws; empty only for a tag row with no text and no words yet. */
 export const posterBadgeLabel = (item: PosterBadgeItem): string =>
-  item.text || (item.condition === "tag" ? (item.words[0] ?? "") : POSTER_BADGE_DEFAULTS[item.condition].text);
+  item.text?.trim() || (item.condition === "tag" ? (item.words[0] ?? "") : POSTER_BADGE_DEFAULTS[item.condition].text);
 
 export const posterBadgeColor = (item: PosterBadgeItem): string =>
   (item.color ?? POSTER_BADGE_DEFAULTS[item.condition].color).toUpperCase();
