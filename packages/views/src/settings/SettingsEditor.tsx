@@ -30,7 +30,7 @@ interface SettingsEditorProps {
   onCreateProfile: () => void;
   onDeleteProfile: (name: string) => void;
   onResetConfig: () => void;
-  onExportProfile: (options?: { redactSecrets?: boolean }) => void;
+  onExportProfile: () => void;
   onImportProfile: () => void;
   extraContent?: ReactNode;
   initialSection?: FieldAnchor;

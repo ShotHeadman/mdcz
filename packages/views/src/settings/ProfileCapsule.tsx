@@ -1,15 +1,5 @@
 import { cn, Popover, PopoverContent, PopoverTrigger } from "@mdcz/ui";
-import {
-  Check,
-  ChevronDown,
-  Download,
-  type LucideIcon,
-  Plus,
-  RotateCcw,
-  ShieldCheck,
-  Trash2,
-  Upload,
-} from "lucide-react";
+import { Check, ChevronDown, Download, type LucideIcon, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useT } from "../i18n";
 import { useSettingsInFlightSaves } from "./SettingsServices";
@@ -23,7 +13,7 @@ interface ProfileCapsuleProps {
   onCreateProfile: () => void;
   onDeleteProfile: (name: string) => void;
   onResetConfig: () => void;
-  onExportProfile: (options?: { redactSecrets?: boolean }) => void;
+  onExportProfile: () => void;
   onImportProfile: () => void;
   className?: string;
 }
@@ -144,12 +134,7 @@ export function ProfileCapsule({
             <MenuAction
               icon={Download}
               label={t.settings.profiles.exportMenu}
-              onClick={() => runAction(() => onExportProfile())}
-            />
-            <MenuAction
-              icon={ShieldCheck}
-              label={t.settings.profiles.exportRedactedMenu}
-              onClick={() => runAction(() => onExportProfile({ redactSecrets: true }))}
+              onClick={() => runAction(onExportProfile)}
             />
             <MenuAction
               icon={RotateCcw}

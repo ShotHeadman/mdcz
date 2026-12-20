@@ -6,14 +6,12 @@ export { valuesEqual } from "./autoSaveUtils";
 export interface ParsedSettingsQuery {
   raw: string;
   textTerms: string[];
-  modified: boolean;
   hasFilters: boolean;
 }
 
 export interface SettingsFilterState {
   parsedQuery: ParsedSettingsQuery;
   showAdvanced: boolean;
-  modifiedKeys: ReadonlySet<string>;
   target?: "desktop" | "server";
 }
 
@@ -31,18 +29,17 @@ function entrySearchText(entry: FieldEntry): string {
   );
 }
 
-export function parseSettingsQuery(query: string, onlyModified = false): ParsedSettingsQuery {
+export function parseSettingsQuery(query: string): ParsedSettingsQuery {
   const textTerms = query.trim().split(/\s+/u).map(normalize).filter(Boolean);
   return {
     raw: query,
     textTerms,
-    modified: onlyModified,
-    hasFilters: textTerms.length > 0 || onlyModified,
+    hasFilters: textTerms.length > 0,
   };
 }
 
 export function isFieldVisible(entry: FieldEntry, state: SettingsFilterState): boolean {
-  const { parsedQuery, showAdvanced, modifiedKeys } = state;
+  const { parsedQuery, showAdvanced } = state;
 
   if (entry.visibility === "hidden") {
     return false;
@@ -55,10 +52,6 @@ export function isFieldVisible(entry: FieldEntry, state: SettingsFilterState): b
   }
 
   if (entry.visibility === "advanced" && !showAdvanced) {
-    return false;
-  }
-
-  if (parsedQuery.modified && !modifiedKeys.has(entry.key)) {
     return false;
   }
 

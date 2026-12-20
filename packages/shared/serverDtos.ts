@@ -1302,12 +1302,6 @@ export const configProfileCreateInputSchema = configProfileNameInputSchema.exten
 
 export type ConfigProfileCreateInput = z.infer<typeof configProfileCreateInputSchema>;
 
-export const configProfileExportInputSchema = configProfileNameInputSchema.extend({
-  redactSecrets: z.boolean().optional(),
-});
-
-export type ConfigProfileExportInput = z.infer<typeof configProfileExportInputSchema>;
-
 export const configProfileImportInputSchema = z.object({
   name: profileNameSchema,
   content: z.string().min(1),

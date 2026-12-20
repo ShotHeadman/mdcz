@@ -31,11 +31,14 @@ export function DownloadSection() {
 
   return (
     <div className="space-y-9">
-      <div className="space-y-2">
-        <AssetTopic asset="Thumb" title={text.thumb} />
-        <AssetTopic asset="Poster" title={text.poster} />
-        <AssetTopic asset="Fanart" title={text.fanart} />
-        <AssetTopic asset="Trailer" title={text.trailer} />
+      <div className="space-y-5">
+        <div className="space-y-2">
+          <AssetTopic asset="Thumb" title={text.thumb} />
+          <AssetTopic asset="Poster" title={text.poster} />
+          <AssetTopic asset="Fanart" title={text.fanart} />
+          <AssetTopic asset="Trailer" title={text.trailer} />
+        </div>
+
         <AssetTopic asset="SceneImages" title={text.sceneImages} fields={["paths.sceneImagesFolder"]}>
           {(downloadSceneImages || searching) && (
             <TextField

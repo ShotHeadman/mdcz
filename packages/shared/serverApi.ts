@@ -41,7 +41,6 @@ import type {
   ConfigImportInput,
   ConfigPathInput,
   ConfigProfileCreateInput,
-  ConfigProfileExportInput,
   ConfigProfileExportResponse,
   ConfigProfileImportInput,
   ConfigProfileImportResponse,
@@ -180,7 +179,7 @@ export interface ServerApiContract {
       create(input: ConfigProfileCreateInput): Promise<ConfigProfileNameResponse>;
       switch(input: ConfigProfileNameInput): Promise<Configuration>;
       delete(input: ConfigProfileNameInput): Promise<ConfigProfileNameResponse>;
-      export(input: ConfigProfileExportInput): Promise<ConfigProfileExportResponse>;
+      export(input: ConfigProfileNameInput): Promise<ConfigProfileExportResponse>;
       import(input: ConfigProfileImportInput): Promise<ConfigProfileImportResponse>;
     };
   };

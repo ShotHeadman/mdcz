@@ -15,7 +15,7 @@ export interface SettingsProfileActions {
   switch: (name: string) => Promise<unknown>;
   delete: (name: string) => Promise<unknown>;
   /** Resolves to null when the user cancels the save dialog. */
-  export: (name: string, options?: { redactSecrets?: boolean }) => Promise<{ profileName: string } | null>;
+  export: (name: string) => Promise<{ profileName: string } | null>;
   /** Resolves to null when the user cancels the file picker. */
   pickImportFile: () => Promise<{ path: string; label: string } | null>;
   import: (input: {
@@ -155,16 +155,11 @@ export function SettingsPage({
     });
   };
 
-  const handleExportProfile = (options?: { redactSecrets?: boolean }) => {
+  const handleExportProfile = () => {
     if (!activeProfile || saveInFlight()) return;
     void runProfileAction(text.failed.export, async () => {
-      const result = await profileActions.export(activeProfile, options);
-      if (result) {
-        toast.success(
-          options?.redactSecrets ? text.exportedRedacted(result.profileName) : text.exported(result.profileName),
-          { id: "profile" },
-        );
-      }
+      const result = await profileActions.export(activeProfile);
+      if (result) toast.success(text.exported(result.profileName), { id: "profile" });
     });
   };
 

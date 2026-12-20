@@ -284,7 +284,7 @@ const fields: Record<FieldKey, FieldText> = {
   "download.downloadFanart": { label: "Download fanart" },
   "download.downloadSceneImages": {
     label: "Download scene images",
-    description: "Skipped when multiple movies share a folder (prevents mixing).",
+    description: "Scene images are skipped when multiple movies share a folder to avoid mixing.",
   },
   "download.downloadTrailer": { label: "Download trailer" },
   "download.generateNfo": {

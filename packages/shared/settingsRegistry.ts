@@ -308,23 +308,3 @@ export function unflattenConfig(flat: Record<string, unknown>): Record<string, u
   }
   return nested;
 }
-
-/** Returns a deep copy with all secret fields (API keys, cookies, tokens, passwords, Bark URL) cleared for sharing. */
-export function redactConfigurationSecrets<T extends Record<string, unknown>>(config: T): T {
-  const cloned = structuredClone(config);
-  for (const entry of FIELD_REGISTRY) {
-    if (!entry.secret) continue;
-    if (entry.key === "llm.briefModel") {
-      const briefModel = getNestedValue(cloned, entry.key);
-      if (isRecord(briefModel)) briefModel.apiKey = "";
-      continue;
-    }
-    if (getNestedValue(cloned, entry.key) !== undefined) {
-      setNestedValue(cloned, entry.key, "");
-    }
-  }
-  if (getNestedValue(cloned, "notifications.barkUrl") !== undefined) {
-    setNestedValue(cloned, "notifications.barkUrl", "");
-  }
-  return cloned;
-}

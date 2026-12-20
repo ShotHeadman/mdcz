@@ -38,7 +38,7 @@ export function SystemSection({ initialUseCustomTitleBar }: { initialUseCustomTi
       </SettingTopic>
 
       <SettingTopic title={text.shortcuts} fields={SHORTCUT_FIELDS}>
-        <SettingValues hint={text.shortcutsHint}>
+        <SettingValues>
           {SHORTCUT_FIELDS.map((name) => (
             <ShortcutField key={name} name={name} caption={fields[name].label} description={null} />
           ))}

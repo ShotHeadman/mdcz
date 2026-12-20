@@ -61,23 +61,14 @@ describe("settings editor metadata and filtering", () => {
     expect(unflattenConfig(flat)).toMatchObject(sample);
   });
 
-  it("filters by advanced gate, modified-only toggle, conditional fields, and search aliases", () => {
-    const normal = buildSettingsBrowseState({ query: "", showAdvanced: false, modifiedKeys: new Set() });
+  it("filters by advanced gate, conditional fields, and search aliases", () => {
+    const normal = buildSettingsBrowseState({ query: "", showAdvanced: false });
     expect(normal.visibleKeySet.has("paths.actorPhotoFolder")).toBe(true);
     expect(normal.visibleKeySet.has("scrape.javdbDelaySeconds")).toBe(false);
 
-    const advanced = buildSettingsBrowseState({ query: "", showAdvanced: true, modifiedKeys: new Set() });
+    const advanced = buildSettingsBrowseState({ query: "", showAdvanced: true });
     expect(advanced.visibleKeySet.has("scrape.javdbDelaySeconds")).toBe(true);
     expect(advanced.hasVisibleAdvancedEntries).toBe(true);
-
-    const modified = buildSettingsBrowseState({
-      query: "",
-      onlyModified: true,
-      showAdvanced: false,
-      modifiedKeys: new Set(["scrape.javdbDelaySeconds", "paths.actorPhotoFolder"]),
-    });
-    expect(modified.hasActiveFilters).toBe(true);
-    expect(modified.visibleEntries.map((candidate) => candidate.key)).toEqual(["paths.actorPhotoFolder"]);
 
     const cases: Array<[string, boolean, string[]]> = [
       ["保留已有横版缩略图", false, ["download.keepThumb"]],
@@ -87,7 +78,7 @@ describe("settings editor metadata and filtering", () => {
       ["fanza", false, ["scrape.sites"]],
     ];
     for (const [query, showAdvanced, expected] of cases) {
-      const state = buildSettingsBrowseState({ query, showAdvanced, modifiedKeys: new Set() });
+      const state = buildSettingsBrowseState({ query, showAdvanced });
       expect(state.visibleEntries.map((candidate) => candidate.key)).toEqual(expected);
     }
 
@@ -99,7 +90,7 @@ describe("settings editor metadata and filtering", () => {
       ["直连", "scrape.sites"],
     ];
     for (const [query, expectedKey] of aliasHits) {
-      const state = buildSettingsBrowseState({ query, showAdvanced: false, modifiedKeys: new Set() });
+      const state = buildSettingsBrowseState({ query, showAdvanced: false });
       expect(state.visibleEntries.map((candidate) => candidate.key)).toContain(expectedKey);
     }
   });

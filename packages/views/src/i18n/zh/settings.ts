@@ -206,7 +206,7 @@ export const settings: Messages["settings"] = {
     webUiAddress: "WebUI 地址",
     digestHour: { before: "每天", after: "点发送" },
   },
-  systemTopics: { window: "窗口", tray: "托盘", shortcuts: "快捷键", shortcutsHint: "仅在刮削工作台生效。" },
+  systemTopics: { window: "窗口", tray: "托盘", shortcuts: "工作台快捷键" },
   advancedTopics: {
     sources: "来源顺序",
     sourceNames: {
@@ -491,7 +491,6 @@ export const settings: Messages["settings"] = {
     create: "新建配置档案",
     importMenu: "导入配置档案...",
     exportMenu: "导出当前档案...",
-    exportRedactedMenu: "导出分享副本（不含密钥）...",
     deleteProfileAction: (name) => `删除配置档案 ${name}`,
     resetDefaults: "恢复默认设置",
     resetDescriptionLead: "这会将 ",
@@ -532,8 +531,7 @@ export const settings: Messages["settings"] = {
     switched: (name) => `已切换到配置档案 "${name}"`,
     deleted: (name) => `已删除配置档案 "${name}"`,
     resetSucceeded: (name) => `已恢复档案 "${name}" 的默认设置`,
-    exported: (name) => `配置档案 "${name}" 已导出（含密钥与 Cookie，请妥善保管）`,
-    exportedRedacted: (name) => `已导出分享副本 "${name}"（已清空密钥与 Cookie）`,
+    exported: (name) => `配置档案 "${name}" 已导出`,
     imported: (name) => `配置档案 "${name}" 已导入`,
     overwritten: (name) => `配置档案 "${name}" 已覆盖导入`,
     loadFailed: (error) => `加载设置失败：${error}`,
@@ -546,7 +544,6 @@ export const settings: Messages["settings"] = {
     hideAdvanced: "隐藏高级设置",
     searchPlaceholder: "搜索设置",
     clearSearch: "清空搜索",
-    modifiedOnly: "仅看已修改",
     noMatches: "没有匹配的设置",
   },
   crossField: {
