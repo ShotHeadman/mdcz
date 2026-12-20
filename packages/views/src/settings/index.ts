@@ -34,12 +34,7 @@ export * from "./sections/ScrapeSection";
 export * from "./sections/SystemSection";
 export * from "./sections/TranslateSection";
 export * from "./settingsBrowseState";
-export {
-  getSettingsSuggestions,
-  parseSettingsQuery,
-  replaceLastToken,
-  type SettingsSuggestion,
-} from "./settingsFilter";
+export { parseSettingsQuery } from "./settingsFilter";
 export * from "./settingsRegistry";
 export * from "./sitePriorityOptions";
 export * from "./TocContext";

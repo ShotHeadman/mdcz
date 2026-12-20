@@ -65,6 +65,19 @@ describe("extractNumber", () => {
       { input: "PACO-112426_1000-1PON-100524_001", expected: "1PON-100524_001" },
       { input: "XC0930-KI261027", expected: "XC-0930" },
       { input: "XNYOSHIN-N3424", expected: "N3424" },
+      { input: "getchu-4040000", expected: "GETCHU-4040000" },
+      { input: "getchu_123456", expected: "GETCHU-123456" },
+      { input: "getchu4040000", expected: "GETCHU-4040000" },
+      { input: "dlgetchu-4040000", expected: "GETCHU-4040000" },
+      { input: "dl_getchu-4040000", expected: "GETCHU-4040000" },
+      { input: "item4041234", expected: "GETCHU-4041234" },
+      { input: "[DL.Getchu][Circle] Title (item4041234)", expected: "GETCHU-4041234" },
+      { input: "[PNME-330][Getchu-4070490] title", expected: "GETCHU-4070490" },
+      { input: "[SHC-094][Getchu-item4056783] title", expected: "GETCHU-4056783" },
+      { input: "[getchu][Circle] SNSDE-044", expected: "SNSDE-044" },
+      { input: "ITEM-123", expected: "ITEM-123" },
+      { input: "[A2024_001A] getchu-4061009-C", expected: "GETCHU-4061009" },
+      { input: "XGETCHU-4040000", expected: "XGETCHU-4040000" },
     ];
 
     for (const { input, expected } of cases) {
@@ -102,6 +115,7 @@ describe("extractNumber", () => {
       { input: "bt.top-WANZ-123", expected: "WANZ-123" },
       { input: "vip.vip_WWVR-01", expected: "WWVR-01" },
       { input: "av.tv@FC2-1234567", expected: "FC2-1234567" },
+      { input: "新作.1080P.24.05.01.100524_001", expected: "100524_001" },
       { input: "WANZ-123", expected: "WANZ-123" },
       { input: "WWVR-01", expected: "WWVR-01" },
       { input: "甘えたいカラダ 真田まこと", expected: "" },
@@ -133,6 +147,10 @@ describe("parseFileInfo", () => {
       ["MURAMURA 112126_1276", "MURA-112126_1276"],
       ["KIN8TENGOKU-4278", "KIN8-4278"],
       ["KIN84278", "KIN8-4278"],
+      ["Getchu-item4056783", "GETCHU-4056783"],
+      ["item4041234", "GETCHU-4041234"],
+      ["FC2-PPV 1234567", "FC2-1234567"],
+      ["FC2PPV_1234567", "FC2-1234567"],
       ["abf-252", "ABF-252"],
     ]) {
       expect(parseFileInfo(filePath, { numberMappings: { "7sis": typed } }).number).toBe(number);

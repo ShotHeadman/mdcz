@@ -7,6 +7,7 @@ import { toErrorMessage } from "../shared";
 
 const DEFAULT_SITE_CONNECTIVITY_URLS: Record<Exclude<Website, MirrorableSite>, string> = {
   [Website.DAHLIA]: "https://dahlia-av.jp",
+  [Website.DLGETCHU]: "https://dl.getchu.com",
   [Website.DMM]: "https://www.dmm.co.jp/",
   [Website.DMM_TV]: "https://video.dmm.co.jp/",
   [Website.FALENO]: "https://faleno.jp",

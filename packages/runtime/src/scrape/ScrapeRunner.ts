@@ -26,14 +26,7 @@ import type {
   ScrapeStartInput,
   ScrapeTaskControlInput,
 } from "@mdcz/shared/serverDtos";
-import type {
-  CrawlerData,
-  DownloadedAssets,
-  FileInfo,
-  NfoLocalState,
-  ScrapeResult,
-  UncensoredChoice,
-} from "@mdcz/shared/types";
+import type { CrawlerData, FileInfo, ScrapeResult, UncensoredChoice } from "@mdcz/shared/types";
 import { toPublicationTarget } from "../library/mediaLibraryService";
 import type { ConfiguredMediaRootService } from "../library/mediaRootService";
 import { buildMovieTags } from "../maintenance/movieTags";
@@ -67,7 +60,7 @@ import { createDirectoryScope, discoverDirectoryFiles } from "./directoryDiscove
 import { DownloadManager, type ImageHostCooldownStore } from "./download";
 import { createScrapeExecutionPolicy } from "./executionPolicy";
 import { FileOrganizer } from "./FileOrganizer";
-import { FileScraper, type PreparedMovieGroup, type RuntimeScrapeSignalService } from "./FileScraper";
+import { FileScraper, type FileScraperDependencies, type PreparedMovieGroup } from "./FileScraper";
 import { admitScrapeGroups, type MovieGroup, type MovieMember } from "./movieGroups";
 import { NfoGenerator } from "./nfo";
 import { versionKey } from "./organize/versionSuffixes";
@@ -178,15 +171,7 @@ export interface ScrapeRunnerDependencies {
     debug?(message: string): void;
   };
   probeVideo?: ReturnType<typeof createVideoProbe>;
-  postProcessAssets?: (input: {
-    assets: DownloadedAssets;
-    configuration: Configuration;
-    crawlerData: CrawlerData;
-    fileInfo: FileInfo;
-    localState?: NfoLocalState;
-    signal?: AbortSignal;
-    signalService: Pick<RuntimeScrapeSignalService, "showLogText" | "setProgress">;
-  }) => Promise<DownloadedAssets>;
+  postProcessAssets?: FileScraperDependencies["postProcessAssets"];
   prepareScrapeItem?: PrepareScrapeItem;
   onCommitted?: (runId: string, result: ScrapeResult) => void;
   onInvalidate?: (runs: Array<{ run: ScrapeRunRecord; snapshot: ScrapeRunSnapshotDto }>) => void;

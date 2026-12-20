@@ -1,5 +1,5 @@
 import type { ManualScrapeUrlInvalidReason } from "@mdcz/shared/manualScrapeUrl";
-import type { PosterTagBadgePlacement, PosterTagBadgeType } from "@mdcz/shared/posterBadges";
+import type { PosterBadgeCondition, PosterBadgeCorner } from "@mdcz/shared/posterBadges";
 import type { FailureReason } from "@mdcz/shared/siteResults";
 import type { MaintenanceDiffField, MaintenancePresetId } from "@mdcz/shared/types";
 
@@ -54,7 +54,7 @@ export const domain = {
     MaintenancePresetId,
     { label: string; description: string }
   >,
-  posterBadgeTypes: {
+  posterBadgeConditions: {
     subtitle: "Chinese subtitles",
     censored: "Censored",
     umr: "UMR",
@@ -63,14 +63,18 @@ export const domain = {
     fullHd: "1080P",
     fourK: "4K",
     eightK: "8K",
-  } as Record<PosterTagBadgeType, string>,
-  posterBadgePlacements: {
-    off: "Not shown",
+    lowQuality: "Low quality",
+    duration: "Runtime of N hours or more",
+    rating: "Rating of N or more",
+    part: "Part of a movie",
+    tag: "Has genre or tag",
+  } as Record<PosterBadgeCondition, string>,
+  posterBadgeCorners: {
     topLeft: "Top left",
     topRight: "Top right",
     bottomLeft: "Bottom left",
     bottomRight: "Bottom right",
-  } as Record<PosterTagBadgePlacement, string>,
+  } as Record<PosterBadgeCorner, string>,
   manualScrapeUrlInvalid: {
     invalid_url: "Enter a valid URL",
     unsupported_site: "Unsupported site URL",

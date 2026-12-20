@@ -38,6 +38,7 @@ describe("resolveSiteAdmission", () => {
   ];
   it.each([
     ["FC2-1234", [Website.FC2, Website.FC2HUB, Website.FC2CMADB, Website.PPVDATABANK, Website.JAVDB], []],
+    ["GETCHU-4040000", [Website.DLGETCHU], []],
     ["HEYZO-3806", [Website.JAVBUS, Website.JAVDB, Website.HEYZO], censoredCatalogs],
     ["100524_001", [Website.JAVBUS, Website.JAVDB], censoredCatalogs],
     [
@@ -60,6 +61,7 @@ describe("resolveSiteAdmission", () => {
       Website.FC2HUB,
       Website.FC2CMADB,
       Website.PPVDATABANK,
+      Website.DLGETCHU,
       Website.DAHLIA,
       Website.FALENO,
       Website.KM_PRODUCE,

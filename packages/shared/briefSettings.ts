@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type Configuration, configurationSchema, getConfigurationPathDefault } from "./config";
+import { posterBadgeItemSchema } from "./posterBadges";
 import {
   FIELD_REGISTRY,
   FIELD_REGISTRY_BY_KEY,
@@ -37,7 +38,7 @@ const SETTINGS_KEY_SET: ReadonlySet<string> = new Set(BRIEF_SETTINGS_KEYS);
 export const isBriefSettingsKey = (key: string): key is FieldKey => SETTINGS_KEY_SET.has(key);
 export const isSecretField = (key: string): boolean => isBriefSettingsKey(key) && FIELD_REGISTRY_BY_KEY[key].secret;
 
-/** Entries of the two object lists are added whole and removed by this key. */
+/** Entries of keyed object lists are added whole and replaced or removed by this key. */
 export const SETTINGS_ENTRY_KEYS: Partial<Record<FieldKey, string>> = {
   "automation.pathMappings": "from",
 };
@@ -108,10 +109,15 @@ export type SettingsChangeResult =
   | { ok: true; value: unknown }
   | { ok: false; reason: "invalid" | "notInList" | "unchanged" };
 
-const entryKey = (key: FieldKey, entry: unknown): string => {
+export const settingsEntryKey = (key: FieldKey, entry: unknown): string => {
   const field = SETTINGS_ENTRY_KEYS[key];
   const raw = field && entry && typeof entry === "object" ? (entry as Record<string, unknown>)[field] : entry;
-  return typeof raw === "string" ? raw.trim().toLowerCase() : JSON.stringify(raw);
+  if (typeof raw === "string") return raw.trim().toLowerCase();
+  if (key === "download.tagBadgeItems") {
+    const parsed = posterBadgeItemSchema.safeParse(raw);
+    if (parsed.success) return JSON.stringify(parsed.data);
+  }
+  return JSON.stringify(raw);
 };
 
 /** Models answer "30" for a number now and then; the field's own type decides what the text means. */
@@ -133,7 +139,7 @@ export const applySettingsChange = (saved: unknown, change: BriefSettingsChange)
   const { key, op } = change;
   const list = isListField(key);
   const entries = Array.isArray(saved) ? [...saved] : [];
-  const index = entries.findIndex((entry) => entryKey(key, entry) === entryKey(key, change.value));
+  const index = entries.findIndex((entry) => settingsEntryKey(key, entry) === settingsEntryKey(key, change.value));
   const position = (length: number) => Math.min(Math.max(change.to ?? length, 0), length);
   let next: unknown;
   if (op === "reset") {

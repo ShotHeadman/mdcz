@@ -26,9 +26,10 @@
     "build:mac": "pnpm --filter @mdcz/desktop build:mac",
     "build:linux": "pnpm --filter @mdcz/desktop build:linux",
     "check": "pnpm typecheck && pnpm test && pnpm exec biome check .",
-    "test": "vitest run --project unit --project integration --project desktop-integration --project contract --project component --silent",
+    "test": "vitest run --project unit --project integration --project desktop-integration --project contract --silent && pnpm test:component",
     "test:unit": "vitest run --project unit --silent",
     "test:integration": "vitest run --project integration --project desktop-integration --project contract --silent",
+    "test:component": "vitest run --project component --silent",
     "test:coverage": "vitest run --coverage --project unit --project integration --project desktop-integration --project contract --silent",
     "typecheck": "tsc -b --pretty false",
     "format": "biome check --write"

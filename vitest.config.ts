@@ -1,8 +1,11 @@
+import { availableParallelism } from "node:os";
 import { resolve } from "node:path";
 import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
 
 const browserExecutablePath = process.env.MDCZ_BROWSER_EXECUTABLE?.trim() || undefined;
+// Cap local worker fan-out so full runs stay within memory on laptops; CI splits jobs already.
+const localMaxWorkers = process.env.CI ? undefined : Math.min(3, availableParallelism());
 
 export const workspaceAliases = [
   { find: "@main", replacement: resolve(__dirname, "apps/desktop/src/main") },
@@ -34,6 +37,7 @@ export default defineConfig({
     alias: workspaceAliases,
   },
   test: {
+    maxWorkers: localMaxWorkers,
     coverage: {
       provider: "v8",
       include: [
@@ -105,9 +109,6 @@ export default defineConfig({
       },
       {
         extends: true,
-        optimizeDeps: {
-          include: ["react/jsx-dev-runtime", "vitest-browser-react"],
-        },
         test: {
           name: "integration",
           include: [
@@ -151,7 +152,7 @@ export default defineConfig({
         },
         test: {
           name: "component",
-          // The projects run side by side, and the integration scenarios starve the browser of CPU.
+          fileParallelism: false,
           testTimeout: 60000,
           include: [
             "tests/component/**/*.component.test.tsx",

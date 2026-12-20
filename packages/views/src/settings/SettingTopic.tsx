@@ -28,7 +28,7 @@ export function SettingTopic({ title, fields, children }: SettingTopicProps) {
   return (
     <fieldset
       aria-labelledby={titleId}
-      className="group/setting-row grid min-w-0 gap-x-8 gap-y-1 md:grid-cols-[9rem_minmax(0,1fr)]"
+      className="group/setting-row grid min-w-0 gap-x-8 gap-y-1 md:grid-cols-[9rem_minmax(0,1fr)] md:[&:lang(zh)]:grid-cols-[8rem_minmax(0,1fr)]"
     >
       {/* A topic that opens with a captioned box lines its name up with the caption rather than with the box. */}
       <div className="flex min-h-8 items-center gap-1 self-start group-has-[[data-topic-body]>[data-captions]:first-child]/setting-row:min-h-0 group-has-[[data-topic-body]>:first-child>:first-child>[data-captions]:first-child]/setting-row:min-h-0">

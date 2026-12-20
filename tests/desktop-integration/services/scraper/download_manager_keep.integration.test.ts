@@ -85,7 +85,6 @@ const sequentialSceneSet = (maxSceneImages: number) =>
       downloadFanart: false,
       downloadTrailer: false,
       keepSceneImages: false,
-      sceneImageConcurrency: 1,
     },
     aggregation: {
       ...defaultConfiguration.aggregation,

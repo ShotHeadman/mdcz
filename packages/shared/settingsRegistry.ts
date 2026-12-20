@@ -1,5 +1,4 @@
 import { NAME_MAPPING_FIELDS } from "./nameMappings";
-import { POSTER_TAG_BADGE_TYPE_OPTIONS, type PosterTagBadgeType } from "./posterBadges";
 
 export const SECTION_ORDER = [
   "scrape",
@@ -40,10 +39,12 @@ export const AGGREGATION_PRIORITY_KEYS = [
 
 export type AggregationPriorityKey = (typeof AGGREGATION_PRIORITY_KEYS)[number];
 
-export const badgeCornerKey = <T extends PosterTagBadgeType>(type: T) => `download.tagBadgeCorners.${type}` as const;
-
 const ADVANCED_FIELD_KEYS = new Set<string>([
-  "download.sceneImageConcurrency",
+  "scrape.javdbDelaySeconds",
+  "scrape.restAfterCount",
+  "scrape.restDuration",
+  "naming.releaseRule",
+  "naming.censoredStyle",
   "aggregation.maxParallelCrawlers",
   "aggregation.perCrawlerTimeoutMs",
   "aggregation.globalTimeoutMs",
@@ -96,15 +97,14 @@ const RAW_FIELD_REGISTRY = [
   { key: "download.downloadThumb", anchor: "download" },
   { key: "download.downloadPoster", anchor: "download" },
   { key: "download.tagBadges", anchor: "download" },
-  ...POSTER_TAG_BADGE_TYPE_OPTIONS.map((type) => ({ key: badgeCornerKey(type), anchor: "download" as const })),
+  { key: "download.tagBadgeLook", anchor: "download" },
+  { key: "download.tagBadgeItems", anchor: "download" },
   { key: "download.tagBadgeSizePercent", anchor: "download" },
   { key: "download.tagBadgeOpacity", anchor: "download" },
   { key: "download.tagBadgeInsetPercent", anchor: "download" },
-  { key: "download.tagBadgeImageOverrides", anchor: "download" },
   { key: "download.downloadFanart", anchor: "download" },
   { key: "download.downloadSceneImages", anchor: "download" },
   { key: "download.downloadTrailer", anchor: "download" },
-  { key: "download.sceneImageConcurrency", anchor: "download" },
   { key: "download.generateNfo", anchor: "download" },
   { key: "download.nfoIgnoreFields", anchor: "download" },
   { key: "download.keepThumb", anchor: "download" },
@@ -191,13 +191,9 @@ const RAW_FIELD_REGISTRY = [
   { key: "shortcuts.openFolder", anchor: "system" },
   { key: "shortcuts.editNfo", anchor: "system" },
   { key: "shortcuts.playVideo", anchor: "system" },
-  { key: "ui.showLogsPanel", anchor: "system" },
   { key: "ui.useCustomTitleBar", anchor: "system" },
   { key: "ui.closeToTray", anchor: "system" },
   { key: "ui.startMinimizedToTray", anchor: "system" },
-  { key: "ui.hideDock", anchor: "system" },
-  { key: "ui.hideMenu", anchor: "system" },
-  { key: "ui.hideWindowButtons", anchor: "system" },
 ] as const satisfies readonly RawFieldEntry[];
 
 /** Display text (labels, descriptions, search aliases) lives in the UI locale dictionaries, keyed by FieldKey. */
@@ -311,4 +307,24 @@ export function unflattenConfig(flat: Record<string, unknown>): Record<string, u
     if (value !== undefined) setNestedValue(nested, key, value);
   }
   return nested;
+}
+
+/** Returns a deep copy with all secret fields (API keys, cookies, tokens, passwords, Bark URL) cleared for sharing. */
+export function redactConfigurationSecrets<T extends Record<string, unknown>>(config: T): T {
+  const cloned = structuredClone(config);
+  for (const entry of FIELD_REGISTRY) {
+    if (!entry.secret) continue;
+    if (entry.key === "llm.briefModel") {
+      const briefModel = getNestedValue(cloned, entry.key);
+      if (isRecord(briefModel)) briefModel.apiKey = "";
+      continue;
+    }
+    if (getNestedValue(cloned, entry.key) !== undefined) {
+      setNestedValue(cloned, entry.key, "");
+    }
+  }
+  if (getNestedValue(cloned, "notifications.barkUrl") !== undefined) {
+    setNestedValue(cloned, "notifications.barkUrl", "");
+  }
+  return cloned;
 }

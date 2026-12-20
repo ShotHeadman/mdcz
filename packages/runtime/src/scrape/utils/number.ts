@@ -40,98 +40,71 @@ const FC2_CIRCLED_PART_PATTERN = new RegExp(
   String.raw`FC2(?:[-_.\s]?PPV)?[-_.\s]?\d{5,}([-_.\s](?:.+?[-_.\s])?([${FC2_CIRCLED_PART_DIGITS}]))(?:${FILENAME_DELIMITER_SOURCE}(?:U|${SUBTITLE_TOKEN_SOURCE}))*$`,
   "iu",
 );
-const TRAILING_SUBTITLE_PATTERN = new RegExp(`${FILENAME_DELIMITER_SOURCE}(?:${SUBTITLE_TOKEN_SOURCE})$`, "iu");
-const TRAILING_ATTACHED_CHINESE_SUBTITLE_PATTERN = /(?<=\d)(?:CHS|CH)$/iu;
-const TRAILING_UMR_PATTERN = new RegExp(`${FILENAME_DELIMITER_SOURCE}(?:${CRACKED_CU_TOKEN_SOURCE}|UMR|破解)$`, "iu");
-const TRAILING_UNCENSORED_PATTERN = /[-_.\s]U$/iu;
-const TRAILING_PART_PATTERN = new RegExp(`${PART_SOURCE}$`, "iu");
-const TRAILING_FC2_JP_PART_PATTERN = /[-_.\s](?:前番|前編|後番|後編)$/u;
-const TRAILING_BARE_PART_PATTERN = /[-_.\s][1-9]$/u;
+const TRAILING_TOKENS_PATTERN = new RegExp(
+  `(?:${[
+    `${FILENAME_DELIMITER_SOURCE}(?:${CRACKED_CU_TOKEN_SOURCE}|UMR|破解)`,
+    `${FILENAME_DELIMITER_SOURCE}(?:${SUBTITLE_TOKEN_SOURCE})`,
+    String.raw`(?<=\d)(?:CHS|CH)`,
+    String.raw`[-_.\s]U`,
+    PART_SOURCE,
+    String.raw`[-_.\s](?:前番|前編|後番|後編)`,
+    String.raw`[-_.\s][1-9]`,
+  ].join("|")})+$`,
+  "iu",
+);
 
-const SHORT_TOKEN_PATTERNS = [
-  "4K",
-  "4KS",
-  "8K",
-  "2160P",
-  "1080P",
-  "720P",
-  "FHD",
-  "HD",
-  "SD",
-  "HEVC",
-  "H264",
-  "H265",
-  "X264",
-  "X265",
-  "AAC",
-  "DVD",
-  "FULL",
-] as const;
+const SHORT_TOKEN_ALT = "4KS|4K|8K|2160P|1080P|720P|FHD|HD|SD|HEVC|H264|H265|X264|X265|AAC|DVD|FULL";
+const SHORT_TOKEN_PATTERN = new RegExp(
+  String.raw`[-_.\s\[](?:${SHORT_TOKEN_ALT})(?:[-_.\s\]\[]+(?:${SHORT_TOKEN_ALT}))*[-_.\s\]]`,
+  "giu",
+);
 
 const COMMON_DOMAIN_PATTERN =
   /(?:^|[-_.\s[])(?:WWW\.)?[A-Z0-9_-]+\.(?:COM|NET|ORG|LA|CC|ME|XYZ|TOP|VIP|TV)[@_\-\s]*/giu;
 
-const KIN8_TAG = /KIN8(?:TENGOKU)?[-_\s]?(?=\d)/giu;
+type Replacement = readonly [pattern: RegExp, replacement: string];
 
-const stripTrailingTokens = (value: string): string => {
-  let current = value;
+/** Studio/site prefix respellings shared by filename parsing and user-typed numbers. */
+const STUDIO_PREFIX_ALIASES: readonly Replacement[] = [
+  [/FC2[-_ ]?PPV[-_\s]?(?=\d)/giu, "FC2-"],
+  [/GACHIPPV/giu, "GACHI"],
+  [/KIN8(?:TENGOKU)?[-_\s]?(?=\d)/giu, "KIN8-"],
+  [/(?<![A-Z\d])(?:(?:DL[-_.\s]?)?GETCHU[-_.\s]*(?:ITEM[-_.\s]*)?|ITEM(?=\d{6,8}(?!\d)))(?=\d)/giu, "GETCHU-"],
+];
 
-  while (true) {
-    const stripped = current
-      .replace(TRAILING_SUBTITLE_PATTERN, "")
-      .replace(TRAILING_ATTACHED_CHINESE_SUBTITLE_PATTERN, "")
-      .replace(TRAILING_UMR_PATTERN, "")
-      .replace(TRAILING_UNCENSORED_PATTERN, "")
-      .replace(TRAILING_PART_PATTERN, "")
-      .replace(TRAILING_FC2_JP_PART_PATTERN, "")
-      .replace(TRAILING_BARE_PART_PATTERN, "");
+const NORMALIZE_NAME_REPLACEMENTS: readonly Replacement[] = [
+  [COMMON_DOMAIN_PATTERN, "-"],
+  [SHORT_TOKEN_PATTERN, "-"],
+  ...STUDIO_PREFIX_ALIASES,
+  [/--+/gu, "-"],
+  [/\d{4}[-_.]\d{1,2}[-_.]\d{1,2}/gu, ""],
+  [/[-[]\d{2}[-_.]\d{2}[-_.]\d{2}\]?/gu, ""],
+  [/[-_.\s][A-Z0-9]\.$/gu, ""],
+  [TRAILING_TOKENS_PATTERN, ""],
+  [/[-_.\s]+/gu, "-"],
+  [/^[-_.\s]+|[-_.\s]+$/gu, ""],
+];
 
-    if (stripped === current) {
-      return stripped;
-    }
-
-    current = stripped;
-  }
-};
+const applyReplacements = (value: string, replacements: readonly Replacement[]): string =>
+  replacements.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), value);
 
 const normalizeName = (rawName: string, escapeStrings: string[]): string => {
   let normalized = rawName.normalize("NFC").toUpperCase();
 
   for (const token of escapeStrings) {
-    if (!token.trim()) {
-      continue;
+    if (token.trim()) {
+      normalized = normalized.replaceAll(token.toUpperCase(), "");
     }
-    normalized = normalized.replaceAll(token.toUpperCase(), "");
   }
 
-  normalized = normalized.replace(COMMON_DOMAIN_PATTERN, "-");
-
-  for (const token of SHORT_TOKEN_PATTERNS) {
-    normalized = normalized.replace(new RegExp(`[-_.\\s\\[]${token}[-_.\\s\\]]`, "giu"), "-");
-  }
-
-  normalized = normalized
-    .replace(/FC2[-_ ]?PPV/giu, "FC2-")
-    .replace(/GACHIPPV/giu, "GACHI")
-    .replace(KIN8_TAG, "KIN8-")
-    .replace(/--+/gu, "-")
-    .replace(/\d{4}[-_.]\d{1,2}[-_.]\d{1,2}/gu, "")
-    .replace(/[-[]\d{2}[-_.]\d{2}[-_.]\d{2}\]?/gu, "")
-    .replace(/[-_.\s][A-Z0-9]\.$/gu, "");
-
-  normalized = stripTrailingTokens(normalized)
-    .replace(/[-_.\s]+/gu, "-")
-    .replace(/^[-_.\s]+|[-_.\s]+$/gu, "");
-
-  return normalized;
+  return applyReplacements(normalized, NORMALIZE_NAME_REPLACEMENTS);
 };
 
-const normalizeNumber = (value: string): string => {
-  return value
+const normalizeNumber = (value: string): string =>
+  value
     .replace(/^FC-/u, "FC2-")
     .replace(/--+/gu, "-")
     .replace(/^[-_.\s]+|[-_.\s]+$/gu, "");
-};
 
 type NumberExtractionRule = {
   pattern: RegExp;
@@ -182,12 +155,13 @@ export const readTaggedDateSequence = (text: string): { studio: string; label: s
 export const normalizeTypedNumber = (number: string): string => {
   const typed = number.trim().toUpperCase();
   const tagged = readTaggedDateSequence(typed);
-  return tagged ? `${tagged.studio}-${tagged.label}` : typed.replace(KIN8_TAG, "KIN8-");
+  return tagged ? `${tagged.studio}-${tagged.label}` : normalizeNumber(applyReplacements(typed, STUDIO_PREFIX_ALIASES));
 };
 
 const ORDERED_NUMBER_EXTRACTION_RULES: NumberExtractionRule[] = [
   { pattern: /(FC2-\d{5,})/iu },
   { pattern: /(FC2\d{5,})/iu },
+  { pattern: /(?<![A-Z\d])(GETCHU-\d{4,})(?!\d)/iu },
   { pattern: /(HEYZO-\d{3,})/iu },
   { pattern: /(HEYZO\d{3,})/iu },
   { pattern: /(TH101-\d{3,}-\d{5,})/iu },

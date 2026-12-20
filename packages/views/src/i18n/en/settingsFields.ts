@@ -107,6 +107,10 @@ const fields: Record<FieldKey, FieldText> = {
       "R18.dev",
       "AVWikiDB",
       "JAV Mania",
+      "DL Getchu",
+      "Getchu",
+      "direct",
+      "bypass proxy",
     ],
   },
   "scrape.r18MetadataLanguage": { label: "R18.dev metadata language" },
@@ -235,11 +239,11 @@ const fields: Record<FieldKey, FieldText> = {
     aliases: ["aggregation", "parallel crawler"],
   },
   "aggregation.perCrawlerTimeoutMs": {
-    label: "Per-site timeout (ms)",
+    label: "Per-site timeout (s)",
     aliases: ["aggregation", "timeout", "single crawler timeout"],
   },
   "aggregation.globalTimeoutMs": {
-    label: "Global timeout (ms)",
+    label: "Global timeout (s)",
     description: "Total time allowed to aggregate one movie; must be greater than the per-site timeout.",
     aliases: ["aggregation", "timeout", "global timeout"],
   },
@@ -248,28 +252,20 @@ const fields: Record<FieldKey, FieldText> = {
   "download.tagBadges": {
     label: "Poster badges",
     description:
-      "Automatically add corner badges to posters based on movie tags. After changing tags or badge settings, maintenance tasks (Re-merge, Refresh in place, Organize locally) redraw badges on existing posters.",
+      "Add badges to poster corners for the conditions you set. After changing tags or badge settings, maintenance tasks (Re-merge, Refresh in place, Organize locally) redraw badges on existing posters.",
+    aliases: ["badge", "badges", "mark", "corner", "top left", "top right", "bottom left", "bottom right"],
+  },
+  "download.tagBadgeLook": {
+    label: "Badge look",
+    aliases: ["arrow", "pill", "tag", "badge images", "custom images", "watermark"],
+  },
+  "download.tagBadgeItems": {
+    label: "Badges",
     aliases: [
-      "badge",
-      "badges",
-      "mark",
-      "corner",
-      "badge types",
-      "badge position",
-      "top left",
-      "top right",
-      "bottom left",
-      "bottom right",
+      ...["Chinese subtitles", "censored", "UMR", "leak", "uncensored", "1080P", "fullhd", "4K", "2160p", "8K"],
+      ...["low quality", "runtime", "rating", "multi-part", "genre", "tag", "VR", "badge text", "badge color"],
     ],
   },
-  "download.tagBadgeCorners.subtitle": { label: "Subtitle badge corner", aliases: ["Chinese subtitles"] },
-  "download.tagBadgeCorners.censored": { label: "Censored badge corner" },
-  "download.tagBadgeCorners.umr": { label: "UMR badge corner" },
-  "download.tagBadgeCorners.leak": { label: "Leak badge corner" },
-  "download.tagBadgeCorners.uncensored": { label: "Uncensored badge corner" },
-  "download.tagBadgeCorners.fullHd": { label: "1080P badge corner", aliases: ["fullhd"] },
-  "download.tagBadgeCorners.fourK": { label: "4K badge corner", aliases: ["2160p"] },
-  "download.tagBadgeCorners.eightK": { label: "8K badge corner" },
   "download.tagBadgeSizePercent": {
     label: "Badge size (%)",
     description: "Relative to the default size (8% of the poster's short side).",
@@ -285,22 +281,12 @@ const fields: Record<FieldKey, FieldText> = {
       "A percentage of the poster's short side. Media servers that round poster corners clip badges placed flush in the corner; a margin keeps them clear.",
     aliases: ["badge margin", "badge inset", "rounded corners", "offset"],
   },
-  "download.tagBadgeImageOverrides": {
-    label: "Custom badge images",
-    description:
-      "When on, matching images from the watermark folder in the user data directory replace built-in badges; badges without a matching image keep the built-in style.",
-    aliases: ["watermark", "badge image", "custom badge", "poster badge image"],
-  },
   "download.downloadFanart": { label: "Download fanart" },
   "download.downloadSceneImages": {
     label: "Download scene images",
     description: "Skipped when multiple movies share a folder (prevents mixing).",
   },
   "download.downloadTrailer": { label: "Download trailer" },
-  "download.sceneImageConcurrency": {
-    label: "Scene image download concurrency",
-    aliases: ["scene images", "download concurrency", "parallel"],
-  },
   "download.generateNfo": {
     label: "Generate NFO",
     description: "Media servers read the title, plot, actors and other details of a movie from its NFO file.",
@@ -573,7 +559,6 @@ const fields: Record<FieldKey, FieldText> = {
   "shortcuts.openFolder": { label: "Open containing folder" },
   "shortcuts.editNfo": { label: "Edit NFO" },
   "shortcuts.playVideo": { label: "Play video" },
-  "ui.showLogsPanel": { label: "Show log panel", aliases: ["logs", "log panel"] },
   "ui.useCustomTitleBar": {
     label: "Use custom title bar",
     description: "Requires restarting the app after switching.",
@@ -588,9 +573,6 @@ const fields: Record<FieldKey, FieldText> = {
     label: "Start minimized to tray",
     aliases: ["tray", "silent start"],
   },
-  "ui.hideDock": { label: "Hide Dock icon" },
-  "ui.hideMenu": { label: "Hide menu bar" },
-  "ui.hideWindowButtons": { label: "Hide window buttons" },
 };
 
 export const settingsFields = {
@@ -603,11 +585,6 @@ export const settingsFields = {
       "Server default lets the model decide; enable to use default effort or pick low / high / max. Temperature has no effect in thinking mode.",
     default:
       "Server default lets the model decide; whether disabling or specific effort levels are supported depends on the model and server.",
-  },
-  search: {
-    filterByGroup: (group: string) => `Filter by group: ${group}`,
-    modifiedTokenHint: "Only show settings that differ from their defaults",
-    groupTokenHint: "Filter by group, e.g. @group:network",
   },
   quote: (label: string) => `“${label}”`,
 };

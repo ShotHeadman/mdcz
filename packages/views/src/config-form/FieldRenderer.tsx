@@ -1,3 +1,4 @@
+import { mirrorUrlSchema } from "@mdcz/shared/config";
 import {
   Button,
   Checkbox,
@@ -18,14 +19,14 @@ import {
   Textarea,
 } from "@mdcz/ui";
 import { Loader2 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import type { ControllerRenderProps, FieldValues } from "react-hook-form";
 import { useFormContext } from "react-hook-form";
 import { toast } from "sonner";
 import { useT } from "../i18n";
 import { SegmentedChoice } from "../settings/SegmentedChoice";
 import { shouldRenderFieldInSectionMode, useSettingsSectionMode } from "../settings/SettingsSectionModeContext";
-import { useSettingsServices } from "../settings/SettingsServices";
+import { useSettingsInFlightSaves, useSettingsServices } from "../settings/SettingsServices";
 import { SettingHint } from "../settings/SettingTopic";
 import type { FieldKey } from "../settings/settingsRegistry";
 import { useAutoSaveField } from "../settings/useAutoSaveField";
@@ -267,6 +268,7 @@ export function NumberField({
   min,
   max,
   step,
+  scale = 1,
   optional,
   unit,
   ...topicText
@@ -274,17 +276,42 @@ export function NumberField({
   min?: number;
   max?: number;
   step?: number;
+  /** Factor between stored and displayed units (e.g. 1000 displays milliseconds in seconds). */
+  scale?: number;
   optional?: boolean;
   /** Shown inside the box, at its end. */
   unit?: string;
 }) {
+  const format = useCallback(
+    (value: unknown) => {
+      if (value == null) return "";
+      if (scale === 1) return String(value);
+      const numeric = Number(value);
+      return Number.isFinite(numeric) ? String(numeric / scale) : "";
+    },
+    [scale],
+  );
+  const parse = useCallback(
+    (draft: string, currentValue: unknown) => {
+      if (scale === 1) {
+        return optional
+          ? parseBufferedOptionalNumberValue(draft, currentValue)
+          : parseBufferedNumberValue(draft, currentValue);
+      }
+      const scaledCurrent =
+        typeof currentValue === "number" && Number.isFinite(currentValue) ? currentValue / scale : currentValue;
+      const parsed = optional
+        ? parseBufferedOptionalNumberValue(draft, scaledCurrent)
+        : parseBufferedNumberValue(draft, scaledCurrent);
+      return parsed === null ? null : Math.round(parsed * scale);
+    },
+    [optional, scale],
+  );
+
   return (
     <BaseField name={name} description={description} commitMode="debounce" {...topicText}>
       {(field) => (
-        <BufferedFieldControl
-          field={field}
-          parse={optional ? parseBufferedOptionalNumberValue : parseBufferedNumberValue}
-        >
+        <BufferedFieldControl field={field} format={format} parse={parse}>
           {(control) => {
             const input = (
               <FormControl>
@@ -377,15 +404,25 @@ export function SegmentedField({
 
 function CookieValidateButton({ fieldKey }: { fieldKey: FieldKey }) {
   const t = useT();
+  const form = useFormContext<FieldValues>();
   const services = useSettingsServices();
+  const inFlightSaves = useSettingsInFlightSaves();
   const [checking, setChecking] = useState(false);
   const siteName = fieldKey.includes("javdb") ? "JavDB" : fieldKey.includes("javbus") ? "JavBus" : "Fantia";
 
   const handleCheck = async () => {
     const id = `cookie-check-${siteName}`;
+    const javdbUrl = mirrorUrlSchema.safeParse(form.getValues("network.javdbUrl")).data;
+    const javbusUrl = mirrorUrlSchema.safeParse(form.getValues("network.javbusUrl")).data;
     setChecking(true);
     try {
-      const response = await services.checkCookies();
+      const response = await services.checkCookies({
+        ...(javdbUrl !== undefined ? { javdbUrl } : {}),
+        ...(javbusUrl !== undefined ? { javbusUrl } : {}),
+        javdbCookie: String(form.getValues("network.javdbCookie") ?? ""),
+        javbusCookie: String(form.getValues("network.javbusCookie") ?? ""),
+        fantiaCookie: String(form.getValues("network.fantiaCookie") ?? ""),
+      });
       const entry = response.results.find((r) => r.site === siteName);
       if (!entry) {
         toast.error(t.configForm.cookieCheckFailed(siteName, t.configForm.cookieCheckNoResult), { id });
@@ -406,7 +443,14 @@ function CookieValidateButton({ fieldKey }: { fieldKey: FieldKey }) {
   };
 
   return (
-    <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={handleCheck} disabled={checking}>
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="h-7 text-xs"
+      onClick={handleCheck}
+      disabled={checking || inFlightSaves > 0}
+    >
       {checking ? (
         <>
           <Loader2 className="mr-1 h-3 w-3 animate-spin" /> {t.configForm.verifying}

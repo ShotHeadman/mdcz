@@ -27,10 +27,16 @@ export const SUBTITLE_EXTENSIONS = new Set([
   ".ttml",
 ]);
 
-const CHINESE_SUBTITLE_SIDECAR_TOKEN_HINTS = new Set(["zh", "cn", "chs", "sc", "uc", "c"]);
-const CHINESE_SUBTITLE_SUFFIX_TEXT_HINTS = [...CHINESE_SUBTITLE_STRONG_HINTS, "中文"] as const;
+const CHINESE_SUBTITLE_SIDECAR_TOKEN_HINTS = new Set(["zh", "cn", "chs", "cht", "sc", "tc", "chi", "zho", "uc", "c"]);
+const CHINESE_SUBTITLE_SUFFIX_TEXT_HINTS = [...CHINESE_SUBTITLE_STRONG_HINTS, "中文", "繁中", "繁体", "繁體"] as const;
+const OTHER_LANGUAGE_SIDECAR_TOKENS = new Set([
+  ...["en", "eng", "english", "ja", "jp", "jpn", "japanese", "ko", "kor", "korean"],
+  ...["fr", "fra", "fre", "de", "deu", "ger", "es", "spa", "it", "ita", "ru", "rus", "pt", "por"],
+  ...["th", "tha", "vi", "vie"],
+]);
 
-export const detectSubtitleTagFromSidecarSuffix = (suffix: string): SubtitleTag => {
+/** A sidecar with no language counts as Chinese subtitles here; one labelled with another language does not count. */
+export const detectSubtitleTagFromSidecarSuffix = (suffix: string): SubtitleTag | undefined => {
   if (!suffix.trim()) {
     return "字幕";
   }
@@ -48,7 +54,7 @@ export const detectSubtitleTagFromSidecarSuffix = (suffix: string): SubtitleTag 
     return "中文字幕";
   }
 
-  return "字幕";
+  return tokens.some((token) => OTHER_LANGUAGE_SIDECAR_TOKENS.has(token)) ? undefined : "字幕";
 };
 
 export const preferSubtitleTag = (...tags: Array<SubtitleTag | undefined>): SubtitleTag | undefined => {

@@ -7,7 +7,6 @@ import { LocalScanService, parseNfoSnapshot } from "@mdcz/runtime/maintenance";
 import type { RuntimeDownloadNetworkClient } from "@mdcz/runtime/network";
 import {
   DownloadManager,
-  listPosterBadgeDefinitions,
   MemoryImageHostCooldownStore,
   NfoGenerator,
   PosterWatermarkService,
@@ -54,7 +53,9 @@ const writeMovie = async (
   );
 };
 
-const config = configurationSchema.parse({ download: { tagBadges: true, tagBadgeCorners: { censored: "topLeft" } } });
+const config = configurationSchema.parse({
+  download: { tagBadges: true, tagBadgeItems: [{ condition: "censored", corner: "topLeft" }] },
+});
 
 describe("Amazon poster tool", () => {
   afterEach(async () => {
@@ -204,8 +205,8 @@ describe("Amazon poster tool", () => {
         .toFile(expectedPath);
       await new PosterWatermarkService({ dataDir: root }).applyTagBadges(
         expectedPath,
-        listPosterBadgeDefinitions(["censored"]),
-        { sizePercent: 100, insetPercent: 3, opacity: 100 },
+        config.download.tagBadgeItems,
+        config.download,
       );
       const poster = await readFile(posterPath);
       expect(await sharp(poster).raw().toBuffer(), row.name).toEqual(await sharp(expectedPath).raw().toBuffer());

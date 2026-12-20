@@ -1,4 +1,4 @@
-import { NumberField } from "../../config-form/FieldRenderer";
+import { NumberField, TextField } from "../../config-form/FieldRenderer";
 import { useT } from "../../i18n";
 import { AggregationPriorityEditorField } from "../AggregationPriorityEditorField";
 import { SettingTopic, SettingValues } from "../SettingTopic";
@@ -8,8 +8,10 @@ import { AGGREGATION_PRIORITY_KEYS } from "../settingsRegistry";
 export function AdvancedSection({ siteOptions }: { siteOptions: string[] }) {
   const t = useT();
   const text = t.settings.advancedTopics;
+  const scrapeText = t.settings.scrapeTopics;
+  const namingText = t.settings.namingTopics;
   const fields = t.settingsFields.fields;
-  const milliseconds = t.settings.units.milliseconds;
+  const units = t.settings.units;
 
   return (
     <div className="space-y-9">
@@ -42,20 +44,57 @@ export function AdvancedSection({ siteOptions }: { siteOptions: string[] }) {
           />
           <NumberField
             name="aggregation.perCrawlerTimeoutMs"
-            min={5000}
-            max={120000}
-            step={1000}
+            min={5}
+            max={120}
+            step={1}
+            scale={1000}
             caption={text.perSiteTimeout}
-            unit={milliseconds}
+            unit={units.seconds}
             description={null}
           />
           <NumberField
             name="aggregation.globalTimeoutMs"
-            min={10000}
-            max={300000}
-            step={1000}
+            min={10}
+            max={300}
+            step={1}
+            scale={1000}
             caption={text.globalTimeout}
-            unit={milliseconds}
+            unit={units.seconds}
+            description={null}
+          />
+        </SettingValues>
+      </SettingTopic>
+
+      <SettingTopic
+        title={text.pacing}
+        fields={["scrape.javdbDelaySeconds", "scrape.restAfterCount", "scrape.restDuration"]}
+      >
+        <SettingValues>
+          <NumberField
+            name="scrape.javdbDelaySeconds"
+            min={0}
+            max={120}
+            caption={scrapeText.javdbDelay}
+            unit={units.seconds}
+          />
+          <NumberField
+            name="scrape.restAfterCount"
+            min={1}
+            max={500}
+            caption={scrapeText.restAfter}
+            unit={units.items}
+          />
+          <NumberField name="scrape.restDuration" min={0} caption={scrapeText.restDuration} unit={units.seconds} />
+        </SettingValues>
+      </SettingTopic>
+
+      <SettingTopic title={text.naming} fields={["naming.releaseRule", "naming.censoredStyle"]}>
+        <SettingValues hint={fields["naming.releaseRule"].description}>
+          <TextField name="naming.releaseRule" caption={namingText.releaseDate} description={null} />
+          <TextField
+            name="naming.censoredStyle"
+            caption={t.domain.posterBadgeConditions.censored}
+            placeholder={namingText.suffixPlaceholder}
             description={null}
           />
         </SettingValues>
@@ -89,18 +128,6 @@ export function AdvancedSection({ siteOptions }: { siteOptions: string[] }) {
             min={1}
             max={100}
             caption={text.genres}
-            description={null}
-          />
-        </SettingValues>
-      </SettingTopic>
-
-      <SettingTopic title={text.sceneDownload} fields={["download.sceneImageConcurrency"]}>
-        <SettingValues hint={fields["download.sceneImageConcurrency"].description}>
-          <NumberField
-            name="download.sceneImageConcurrency"
-            min={1}
-            max={20}
-            caption={text.concurrency}
             description={null}
           />
         </SettingValues>

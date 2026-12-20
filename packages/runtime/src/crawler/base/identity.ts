@@ -1,4 +1,5 @@
 import { SiteError } from "@mdcz/runtime/network";
+import { extractDlGetchuItemId } from "../../scrape/utils/movieClassification";
 import { readTaggedDateSequence } from "../../scrape/utils/number";
 
 // Aggregators list date-sequence titles without the studio. The separator and sequence width tell 10musume (100524_01),
@@ -15,12 +16,10 @@ const readDateSequence = (number: string): { studio?: string; label: string } | 
 export const toDateSequenceLabel = (number: string): string | undefined => readDateSequence(number)?.label;
 
 const normalizeMovieNumber = (number: string): string => {
-  const normalized = number
-    .normalize("NFKC")
-    .toUpperCase()
-    .trim()
-    .replace(/^FC2[\s_-]*(?:PPV[\s_-]*)?/u, "FC2-")
-    .replace(/^FANTIA[\s_-]*(?=\d)/u, "");
+  const trimmed = number.normalize("NFKC").toUpperCase().trim();
+  const getchuId = extractDlGetchuItemId(trimmed);
+  if (getchuId) return `GETCHU${BigInt(getchuId)}`;
+  const normalized = trimmed.replace(/^FC2[\s_-]*(?:PPV[\s_-]*)?/u, "FC2-").replace(/^FANTIA[\s_-]*(?=\d)/u, "");
   const code = normalized.match(/^([A-Z]+)[\s_-]*0*(\d+)$/u);
   return code ? `${code[1]}${BigInt(code[2])}` : normalized.replace(/[\s_-]+/gu, "");
 };

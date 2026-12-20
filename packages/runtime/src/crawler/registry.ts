@@ -5,6 +5,7 @@ import { crawlerRegistration as avbaseRegistration } from "./sites/avbase";
 import { crawlerRegistration as avwikidbRegistration } from "./sites/avwikidb";
 import { crawlerRegistration as caribbeancomRegistration } from "./sites/caribbeancom";
 import { crawlerRegistration as dahliaRegistration } from "./sites/dahlia";
+import { crawlerRegistration as dlGetchuRegistration } from "./sites/dlgetchu";
 import { crawlerRegistration as dmmRegistration } from "./sites/dmm";
 import { crawlerRegistration as dmmTvRegistration } from "./sites/dmm/dmm_tv";
 import { crawlerRegistration as falenoRegistration } from "./sites/faleno";
@@ -59,6 +60,7 @@ const crawlerRegistrations: CrawlerRegistration[] = [
   avbaseRegistration,
   avwikidbRegistration,
   dahliaRegistration,
+  dlGetchuRegistration,
   dmmRegistration,
   dmmTvRegistration,
   falenoRegistration,

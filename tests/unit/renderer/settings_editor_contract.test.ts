@@ -9,39 +9,36 @@ import {
 } from "@mdcz/views/settings";
 import { describe, expect, it, vi } from "vitest";
 
-function entry(key: string) {
-  return FIELD_REGISTRY.find((candidate) => candidate.key === key);
-}
+const entry = (key: string) => FIELD_REGISTRY.find((candidate) => candidate.key === key);
 
 describe("settings editor metadata and filtering", () => {
-  it("keeps the settings search surface explicit and hides unrelated config keys", () => {
-    expect(entry("translate.engine")?.anchor).toBe("translate");
-    expect(entry("download.sceneImageConcurrency")?.visibility).toBe("advanced");
-    expect(entry("download.tagBadgeCorners.subtitle")).toMatchObject({ anchor: "download", visibility: "public" });
-    expect(entry("download.nfoIgnoreFields")).toMatchObject({ anchor: "download", visibility: "public" });
-    expect(entry("paths.defaultScanExcludeDirs")).toMatchObject({ anchor: "scrape", visibility: "public" });
-    expect(entry("scrape.r18MetadataLanguage")).toMatchObject({ anchor: "scrape", visibility: "hidden" });
-    expect(entry("scrape.filenameIgnoreTokens")).toMatchObject({ anchor: "scrape", visibility: "public" });
-    expect(entry("scrape.filenameBlacklistTokens")).toMatchObject({ anchor: "scrape", visibility: "public" });
-    expect(entry("jellyfin.url")).toMatchObject({ anchor: "mediaServer", visibility: "public" });
+  it("keeps registry visibility boundaries explicit and excludes removed or library-owned keys", () => {
+    expect(entry("scrape.javdbDelaySeconds")?.visibility).toBe("advanced");
+    expect(entry("naming.releaseRule")?.visibility).toBe("advanced");
+    expect(entry("naming.censoredStyle")?.visibility).toBe("advanced");
+    expect(entry("scrape.r18MetadataLanguage")?.visibility).toBe("hidden");
 
     const keys = new Set<string>(FIELD_REGISTRY.map((candidate) => candidate.key));
-    expect(keys.has("behavior.updateCheck")).toBe(false);
-    // Directories, templates and placement belong to libraries, not to settings.
-    for (const key of [
+    for (const excluded of [
+      "behavior.updateCheck",
+      "download.sceneImageConcurrency",
+      "ui.showLogsPanel",
+      "ui.hideDock",
+      "ui.hideMenu",
+      "ui.hideWindowButtons",
       "paths.mediaPath",
       "paths.successOutputFolder",
       "behavior.metadataOnly",
       "naming.folderTemplate",
-    ])
-      expect(keys.has(key)).toBe(false);
-    expect(entry("automation.pathMappings")).toMatchObject({ anchor: "automation", visibility: "public" });
+    ]) {
+      expect(keys.has(excluded)).toBe(false);
+    }
   });
 
-  it("round-trips registered settings, including scrape order and aggregation paths", () => {
-    const flat = flattenConfig({
+  it("round-trips registered settings through flatten and unflatten", () => {
+    const sample = {
       download: {
-        tagBadgeCorners: { subtitle: "topLeft", leak: "off" },
+        tagBadgeItems: [{ condition: "tag", corner: "topLeft", words: ["VR"] }],
         nfoIgnoreFields: ["director"],
       },
       scrape: {
@@ -49,139 +46,65 @@ describe("settings editor metadata and filtering", () => {
         filenameIgnoreTokens: ["[7SIS-001]+"],
         filenameBlacklistTokens: ["sample."],
       },
-      paths: {
-        defaultScanExcludeDirs: ["failed_22", "/archive/output"],
-      },
-      aggregation: {
-        fieldPriorities: {
-          durationSeconds: ["dmm_tv", "avbase"],
-        },
-      },
-    });
-
-    expect(flat).toMatchObject({
-      "download.tagBadgeCorners.subtitle": "topLeft",
-      "download.tagBadgeCorners.leak": "off",
-      "download.nfoIgnoreFields": ["director"],
-      "scrape.sites": ["javdb"],
-      "scrape.filenameIgnoreTokens": ["[7SIS-001]+"],
-      "scrape.filenameBlacklistTokens": ["sample."],
-      "paths.defaultScanExcludeDirs": ["failed_22", "/archive/output"],
-      "aggregation.fieldPriorities.durationSeconds": ["dmm_tv", "avbase"],
-    });
-    expect(unflattenConfig(flat)).toMatchObject({
-      download: { nfoIgnoreFields: ["director"], tagBadgeCorners: { subtitle: "topLeft", leak: "off" } },
-      scrape: {
-        sites: ["javdb"],
-        filenameIgnoreTokens: ["[7SIS-001]+"],
-        filenameBlacklistTokens: ["sample."],
-      },
       paths: { defaultScanExcludeDirs: ["failed_22", "/archive/output"] },
       aggregation: { fieldPriorities: { durationSeconds: ["dmm_tv", "avbase"] } },
+    };
+
+    const flat = flattenConfig(sample);
+    expect(flat).toMatchObject({
+      "download.tagBadgeItems": sample.download.tagBadgeItems,
+      "download.nfoIgnoreFields": sample.download.nfoIgnoreFields,
+      "scrape.sites": sample.scrape.sites,
+      "paths.defaultScanExcludeDirs": sample.paths.defaultScanExcludeDirs,
+      "aggregation.fieldPriorities.durationSeconds": sample.aggregation.fieldPriorities.durationSeconds,
     });
+    expect(unflattenConfig(flat)).toMatchObject(sample);
   });
 
-  it("applies PRD visibility rules for normal, advanced, modified, group, and deep-link browsing", () => {
-    const normal = buildSettingsBrowseState({ query: "", showAdvanced: false, modifiedKeys: new Set<string>() });
+  it("filters by advanced gate, modified-only toggle, conditional fields, and search aliases", () => {
+    const normal = buildSettingsBrowseState({ query: "", showAdvanced: false, modifiedKeys: new Set() });
     expect(normal.visibleKeySet.has("paths.actorPhotoFolder")).toBe(true);
-    expect(normal.visibleKeySet.has("download.sceneImageConcurrency")).toBe(false);
-    expect(normal.visibleKeySet.has("jellyfin.url")).toBe(true);
+    expect(normal.visibleKeySet.has("scrape.javdbDelaySeconds")).toBe(false);
 
-    const advanced = buildSettingsBrowseState({ query: "", showAdvanced: true, modifiedKeys: new Set<string>() });
-    expect(advanced.visibleKeySet.has("download.sceneImageConcurrency")).toBe(true);
+    const advanced = buildSettingsBrowseState({ query: "", showAdvanced: true, modifiedKeys: new Set() });
+    expect(advanced.visibleKeySet.has("scrape.javdbDelaySeconds")).toBe(true);
     expect(advanced.hasVisibleAdvancedEntries).toBe(true);
 
     const modified = buildSettingsBrowseState({
-      query: "@modified",
+      query: "",
+      onlyModified: true,
       showAdvanced: false,
-      modifiedKeys: new Set(["download.sceneImageConcurrency", "paths.actorPhotoFolder"]),
+      modifiedKeys: new Set(["scrape.javdbDelaySeconds", "paths.actorPhotoFolder"]),
     });
+    expect(modified.hasActiveFilters).toBe(true);
     expect(modified.visibleEntries.map((candidate) => candidate.key)).toEqual(["paths.actorPhotoFolder"]);
 
-    const grouped = buildSettingsBrowseState({
-      query: "@group:系统 日志面板",
-      showAdvanced: false,
-      modifiedKeys: new Set<string>(),
-    });
-    expect(grouped.hasActiveFilters).toBe(true);
-    expect(grouped.visibleEntries.map((candidate) => candidate.key)).toEqual(["ui.showLogsPanel"]);
+    const cases: Array<[string, boolean, string[]]> = [
+      ["保留已有横版缩略图", false, ["download.keepThumb"]],
+      ["LLM 翻译提示词", false, ["translate.llmPrompt"]],
+      ["JavDB 请求延迟", false, []],
+      ["JavDB 请求延迟", true, ["scrape.javdbDelaySeconds"]],
+      ["fanza", false, ["scrape.sites"]],
+    ];
+    for (const [query, showAdvanced, expected] of cases) {
+      const state = buildSettingsBrowseState({ query, showAdvanced, modifiedKeys: new Set() });
+      expect(state.visibleEntries.map((candidate) => candidate.key)).toEqual(expected);
+    }
+
+    const aliasHits: Array<[string, string]> = [
+      ["subtitle", "download.tagBadgeItems"],
+      ["4k", "download.tagBadgeItems"],
+      ["top right", "download.tagBadges"],
+      ["watermark", "download.tagBadgeLook"],
+      ["直连", "scrape.sites"],
+    ];
+    for (const [query, expectedKey] of aliasHits) {
+      const state = buildSettingsBrowseState({ query, showAdvanced: false, modifiedKeys: new Set() });
+      expect(state.visibleEntries.map((candidate) => candidate.key)).toContain(expectedKey);
+    }
   });
 
-  it("reveals normal conditional rows in search while preserving the advanced visibility gate", () => {
-    const hiddenDownloadChildSearch = buildSettingsBrowseState({
-      query: "保留已有横版缩略图",
-      showAdvanced: false,
-      modifiedKeys: new Set(["download.keepThumb"]),
-    });
-    expect(hiddenDownloadChildSearch.visibleEntries.map((candidate) => candidate.key)).toEqual(["download.keepThumb"]);
-
-    const hiddenLlmField = buildSettingsBrowseState({
-      query: "LLM 翻译提示词",
-      showAdvanced: false,
-      modifiedKeys: new Set<string>(),
-    });
-    expect(hiddenLlmField.visibleEntries.map((candidate) => candidate.key)).toEqual(["translate.llmPrompt"]);
-
-    const hiddenAdvancedField = buildSettingsBrowseState({
-      query: "剧照下载并发",
-      showAdvanced: false,
-      modifiedKeys: new Set(["download.sceneImageConcurrency"]),
-    });
-    expect(hiddenAdvancedField.visibleEntries).toEqual([]);
-
-    const visibleAdvancedField = buildSettingsBrowseState({
-      query: "剧照下载并发",
-      showAdvanced: true,
-      modifiedKeys: new Set(["download.sceneImageConcurrency"]),
-    });
-    expect(visibleAdvancedField.visibleEntries.map((candidate) => candidate.key)).toEqual([
-      "download.sceneImageConcurrency",
-    ]);
-  });
-
-  it("matches registered field and grouped-site search aliases", () => {
-    const badgeTypeAliasSearch = buildSettingsBrowseState({
-      query: "subtitle",
-      showAdvanced: false,
-      modifiedKeys: new Set<string>(),
-    });
-    const badgeResolutionAliasSearch = buildSettingsBrowseState({
-      query: "4k",
-      showAdvanced: false,
-      modifiedKeys: new Set<string>(),
-    });
-    const badgePositionAliasSearch = buildSettingsBrowseState({
-      query: "top right",
-      showAdvanced: false,
-      modifiedKeys: new Set<string>(),
-    });
-    const badgeImageAliasSearch = buildSettingsBrowseState({
-      query: "watermark",
-      showAdvanced: false,
-      modifiedKeys: new Set<string>(),
-    });
-    const siteAliasSearch = buildSettingsBrowseState({
-      query: "fanza",
-      showAdvanced: false,
-      modifiedKeys: new Set<string>(),
-    });
-
-    expect(badgeTypeAliasSearch.visibleEntries.map((candidate) => candidate.key)).toContain(
-      "download.tagBadgeCorners.subtitle",
-    );
-    expect(badgeResolutionAliasSearch.visibleEntries.map((candidate) => candidate.key)).toContain(
-      "download.tagBadgeCorners.fourK",
-    );
-    expect(badgePositionAliasSearch.visibleEntries.map((candidate) => candidate.key)).toContain("download.tagBadges");
-    expect(badgeImageAliasSearch.visibleEntries.map((candidate) => candidate.key)).toContain(
-      "download.tagBadgeImageOverrides",
-    );
-    expect(siteAliasSearch.visibleEntries.map((candidate) => candidate.key)).toEqual(["scrape.sites"]);
-  });
-});
-
-describe("settings editor save and content helpers", () => {
-  it("builds autosave payloads for related server-error fields and merges cache updates", () => {
+  it("builds autosave payloads, merges cache updates, and drops superseded revisions", async () => {
     const payload = buildAutoSaveFlatPayload(
       "translate.deeplApiKey",
       "secret",
@@ -193,45 +116,22 @@ describe("settings editor save and content helpers", () => {
       },
       (fieldPath) => (fieldPath === "translate.engine" ? "openai" : undefined),
     );
-
-    expect(payload).toEqual({
-      "translate.engine": "openai",
-      "translate.deeplApiKey": "secret",
-    });
+    expect(payload).toEqual({ "translate.engine": "openai", "translate.deeplApiKey": "secret" });
     expect(
       mergeConfigWithFlatPayload(
         { translate: { engine: "google", deeplApiKey: "" } },
         { "translate.engine": "deepl", "translate.deeplApiKey": "secret" },
       ),
-    ).toEqual({
-      translate: { engine: "deepl", deeplApiKey: "secret" },
-    });
-  });
+    ).toEqual({ translate: { engine: "deepl", deeplApiKey: "secret" } });
 
-  it("finalizes stale autosave revisions without running superseded work", async () => {
     const revisions = new Map([["paths.actorPhotoFolder", 2]]);
     const run = vi.fn(async () => {});
     const finalize = vi.fn();
 
-    await runLatestRevisionTask({
-      revisions,
-      path: "paths.actorPhotoFolder",
-      revision: 1,
-      run,
-      finalize,
-    });
-
+    await runLatestRevisionTask({ revisions, path: "paths.actorPhotoFolder", revision: 1, run, finalize });
     expect(run).not.toHaveBeenCalled();
-    expect(finalize).toHaveBeenCalledTimes(1);
 
-    await runLatestRevisionTask({
-      revisions,
-      path: "paths.actorPhotoFolder",
-      revision: 2,
-      run,
-      finalize,
-    });
-
+    await runLatestRevisionTask({ revisions, path: "paths.actorPhotoFolder", revision: 2, run, finalize });
     expect(run).toHaveBeenCalledTimes(1);
     expect(finalize).toHaveBeenCalledTimes(2);
   });

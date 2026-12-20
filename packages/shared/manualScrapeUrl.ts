@@ -193,6 +193,11 @@ const SITE_RULES: readonly ManualScrapeSiteRule[] = [
     hosts: ["fantia.jp", "www.fantia.jp"],
     isDetailUrl: (url) => pathMatches(url, /^\/(?:products|posts)\/[^/]+\/?$/iu),
   },
+  {
+    site: Website.DLGETCHU,
+    hosts: ["dl.getchu.com"],
+    isDetailUrl: (url) => pathMatches(url, /^\/i\/item\d+\/?$/iu),
+  },
 ];
 
 const parseInputUrl = (input: string): URL | null => {
@@ -254,6 +259,10 @@ export const validateManualScrapeUrl = (input: string, network: SiteUrlConfigura
   if (rule.isDetailUrl?.(url)) {
     if (rule.site === Website.JAV321 && host === "en.jav321.com") {
       url.hostname = "www.jav321.com";
+    }
+    if (rule.site === Website.DLGETCHU) {
+      // DL Getchu returns 404 when a trailing slash is appended to /i/item<id>.
+      url.pathname = url.pathname.replace(/\/+$/u, "");
     }
     const normalizedUrl = normalizeManualUrl(url);
     return {

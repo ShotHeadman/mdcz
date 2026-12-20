@@ -1,204 +1,211 @@
-import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { defaultConfiguration } from "@mdcz/shared/config";
+import {
+  POSTER_BADGE_TYPES_0_24,
+  type PosterBadgeCorner,
+  type PosterBadgeItem,
+  type PosterBadgeLook,
+} from "@mdcz/shared/posterBadges";
 import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
-import {
-  buildBadgeMarkup,
-  inferOutputExtension,
-  PosterWatermarkService,
-  resolveBadgeOverlayLayout,
-  resolveBadgeOverlayPlacement,
-} from "./PosterWatermarkService";
-import { listPosterBadgeDefinitions, type PosterBadgeDefinition } from "./posterBadges";
+import { type PosterBadgeSettings, PosterWatermarkService } from "./PosterWatermarkService";
 
-const subtitleBadge: PosterBadgeDefinition = {
-  id: "subtitle",
-  label: "中字",
-  colorStart: "#F04A3A",
-  colorEnd: "#B91C1C",
-  accentColor: "#FFD5D0",
-};
+const BACKGROUND = 240;
 
-const createPoster = async (filePath: string): Promise<void> => {
-  await sharp({
-    create: {
-      width: 400,
-      height: 600,
-      channels: 3,
-      background: { r: 240, g: 240, b: 240 },
-    },
-  })
-    .png()
-    .toFile(filePath);
-};
-
-describe("PosterWatermarkService pure rendering helpers", () => {
-  it("infers output extensions from paths before metadata formats", () => {
-    expect(inferOutputExtension("/poster/custom.jpeg", "png")).toBe(".jpeg");
-    expect(inferOutputExtension("/poster/no-extension", "png")).toBe(".png");
-    expect(inferOutputExtension("/poster/no-extension", "webp")).toBe(".webp");
-    expect(inferOutputExtension("/poster/no-extension", "gif")).toBe(".jpg");
-    expect(inferOutputExtension("/poster/no-extension", undefined)).toBe(".jpg");
-  });
-
-  it("builds positioned badge SVG markup with the definition colors and label", () => {
-    const markup = buildBadgeMarkup(subtitleBadge, 2, 120, 60, 6);
-
-    expect(markup).toContain('transform="translate(0 132)"');
-    expect(markup).toContain('id="badge-fill-subtitle"');
-    expect(markup).toContain('stop-color="#F04A3A"');
-    expect(markup).toContain('stop-color="#B91C1C"');
-    expect(markup).toContain('stroke="#FFD5D0"');
-    expect(markup).toContain("中字");
-  });
-
-  it("resolves normal, single-badge, and height-constrained layouts", () => {
-    for (const [posterWidth, posterHeight, sizePercent, badgeWidth, badgeHeight, badgeGap] of [
-      [1000, 1500, 100, 160, 80, 8],
-      [1500, 1000, 100, 160, 80, 8],
-      [400, 600, 100, 64, 32, 3],
-      [600, 400, 100, 64, 32, 3],
-      [200, 300, 100, 56, 28, 3],
-      [400, 600, 200, 128, 64, 6],
-      [400, 600, 50, 56, 28, 3],
-    ]) {
-      expect(resolveBadgeOverlayLayout(posterWidth, posterHeight, 3, sizePercent)).toEqual({
-        badgeWidth,
-        badgeHeight,
-        badgeGap,
-      });
-    }
-    expect(resolveBadgeOverlayLayout(1000, 1500, 1)).toEqual({ badgeWidth: 160, badgeHeight: 80, badgeGap: 0 });
-
-    const constrained = resolveBadgeOverlayLayout(20, 5, 3);
-    expect(constrained.badgeWidth).toBeLessThanOrEqual(20);
-    expect(constrained.badgeHeight).toBeGreaterThan(0);
-    expect(constrained.badgeHeight * 3 + constrained.badgeGap * 2).toBeLessThanOrEqual(5);
-  });
-
-  it("places overlays at all poster corners without negative offsets", () => {
-    expect(resolveBadgeOverlayPlacement(1000, 1500, 184, 294, "topLeft")).toEqual({ left: 0, top: 0 });
-    expect(resolveBadgeOverlayPlacement(1000, 1500, 184, 294, "topRight")).toEqual({ left: 816, top: 0 });
-    expect(resolveBadgeOverlayPlacement(1000, 1500, 184, 294, "bottomLeft")).toEqual({ left: 0, top: 1206 });
-    expect(resolveBadgeOverlayPlacement(100, 100, 184, 294, "bottomRight")).toEqual({ left: 0, top: 0 });
-    expect(resolveBadgeOverlayPlacement(1000, 1500, 184, 294, "topLeft", 30)).toEqual({ left: 30, top: 30 });
-    expect(resolveBadgeOverlayPlacement(1000, 1500, 184, 294, "bottomRight", 30)).toEqual({ left: 786, top: 1176 });
-    expect(resolveBadgeOverlayPlacement(1000, 1500, 184, 294, "topRight", 5000)).toEqual({ left: 0, top: 1206 });
-  });
+const settings = (overrides: Partial<PosterBadgeSettings> = {}): PosterBadgeSettings => ({
+  ...defaultConfiguration.download,
+  ...overrides,
 });
 
+const badge = (
+  condition: (typeof POSTER_BADGE_TYPES_0_24)[number],
+  corner: PosterBadgeCorner = "topLeft",
+  look: Pick<PosterBadgeItem, "text" | "color"> = {},
+): PosterBadgeItem => ({ condition, corner, ...look });
+
+const setup = async (width = 400, height = 600, extension = "png") => {
+  const dataDir = await mkdtemp(join(tmpdir(), "mdcz-watermark-"));
+  const posterPath = join(dataDir, `poster.${extension}`);
+  await sharp({ create: { width, height, channels: 3, background: { r: BACKGROUND, g: BACKGROUND, b: BACKGROUND } } })
+    .toFormat(extension === "png" ? "png" : "jpeg")
+    .toFile(posterPath);
+  return { dataDir, posterPath, service: new PosterWatermarkService({ dataDir }) };
+};
+
+const writeCustomImage = async (dataDir: string, name: string, width: number, height: number) => {
+  await mkdir(join(dataDir, "watermark"), { recursive: true });
+  await sharp({ create: { width, height, channels: 4, background: { r: 10, g: 20, b: 30, alpha: 1 } } })
+    .png()
+    .toFile(join(dataDir, "watermark", name));
+};
+
+/** The box around every drawn pixel in a region of the poster, as inclusive edges. */
+const drawnBounds = async (
+  posterPath: string,
+  region: { left: number; top: number; right: number; bottom: number },
+) => {
+  const { data, info } = await sharp(posterPath).raw().toBuffer({ resolveWithObject: true });
+  let bounds: { left: number; top: number; right: number; bottom: number } | undefined;
+  for (let y = region.top; y <= region.bottom; y += 1)
+    for (let x = region.left; x <= region.right; x += 1) {
+      if (data[(y * info.width + x) * info.channels + 2] === BACKGROUND) continue;
+      bounds = bounds
+        ? {
+            left: Math.min(bounds.left, x),
+            top: Math.min(bounds.top, y),
+            right: Math.max(bounds.right, x),
+            bottom: Math.max(bounds.bottom, y),
+          }
+        : { left: x, top: y, right: x, bottom: y };
+    }
+  return bounds;
+};
+
+const drawnRowsAt = async (posterPath: string, x: number) => {
+  const { data, info } = await sharp(posterPath).raw().toBuffer({ resolveWithObject: true });
+  const rows: number[] = [];
+  for (let y = 0; y < info.height; y += 1)
+    if (data[(y * info.width + x) * info.channels + 2] !== BACKGROUND) rows.push(y);
+  return rows;
+};
+
 describe("PosterWatermarkService", () => {
-  it("renders generated tag badges onto a poster while preserving its image format and dimensions", async () => {
-    const dataDir = await mkdtemp(join(tmpdir(), "mdcz-watermark-service-"));
-    const posterPath = join(dataDir, "poster.png");
-    await createPoster(posterPath);
+  it("draws badges in the poster's own format and size, and leaves a poster with nothing to draw untouched", async () => {
+    const { posterPath, service } = await setup(400, 600, "jpg");
     const original = await readFile(posterPath);
 
-    await new PosterWatermarkService({ dataDir }).applyTagBadges(posterPath, [subtitleBadge], {
-      corners: { subtitle: "bottomRight" },
-    });
+    await service.applyTagBadges(posterPath, [], settings());
+    expect(await readFile(posterPath)).toEqual(original);
 
-    const rendered = await readFile(posterPath);
-    const metadata = await sharp(rendered).metadata();
-    expect(rendered.equals(original)).toBe(false);
-    expect(metadata).toMatchObject({ format: "png", width: 400, height: 600 });
+    await service.applyTagBadges(posterPath, [badge("subtitle")], settings());
+    expect((await readFile(posterPath)).equals(original)).toBe(false);
+    expect(await sharp(posterPath).metadata()).toMatchObject({ format: "jpeg", width: 400, height: 600 });
   });
 
   it("moves badges off the corner by the inset and blends them by the opacity", async () => {
-    const dataDir = await mkdtemp(join(tmpdir(), "mdcz-watermark-style-"));
-    const service = new PosterWatermarkService({ dataDir });
-    const greenAt = async (options: { insetPercent?: number; opacity?: number }, x: number, y: number) => {
-      const posterPath = join(dataDir, `poster-${randomUUID()}.png`);
-      await createPoster(posterPath);
-      await service.applyTagBadges(posterPath, [subtitleBadge], options);
+    const greenAt = async (overrides: Partial<PosterBadgeSettings>, x: number, y: number) => {
+      const { posterPath, service } = await setup();
+      await service.applyTagBadges(posterPath, [badge("subtitle")], settings(overrides));
       const { data, info } = await sharp(posterPath).raw().toBuffer({ resolveWithObject: true });
       return data[(y * info.width + x) * info.channels + 1];
     };
 
-    const opaque = await greenAt({}, 3, 26);
-    const translucent = await greenAt({ opacity: 50 }, 3, 26);
+    const opaque = await greenAt({ tagBadgeInsetPercent: 0 }, 3, 26);
+    const translucent = await greenAt({ tagBadgeInsetPercent: 0, tagBadgeOpacity: 50 }, 3, 26);
     expect(opaque).toBeLessThan(100);
     expect(translucent).toBeGreaterThan(130);
-    expect(translucent).toBeLessThan(240);
-    expect(await greenAt({ insetPercent: 10 }, 3, 26)).toBe(240);
-    expect(await greenAt({ insetPercent: 10 }, 43, 66)).toBeLessThan(100);
+    expect(translucent).toBeLessThan(BACKGROUND);
+    expect(await greenAt({ tagBadgeInsetPercent: 10 }, 3, 26)).toBe(BACKGROUND);
+    expect(await greenAt({ tagBadgeInsetPercent: 10 }, 43, 66)).toBeLessThan(100);
   });
 
-  it("draws each badge in its own corner and stacks those that share one", async () => {
-    const dataDir = await mkdtemp(join(tmpdir(), "mdcz-watermark-corners-"));
-    const posterPath = join(dataDir, "poster.png");
-    await createPoster(posterPath);
+  it("keeps every badge's outer edges at the inset, whatever its shape, and stacks badges that share a corner", async () => {
+    const { dataDir, posterPath, service } = await setup();
+    // 3:2 images are narrower than drawn badges, which are 64x32 here; the inset is 12 and the gap 3. A badge with
+    // its default text also takes its 0.24 image name.
+    await writeCustomImage(dataDir, "subtitle.png", 90, 60);
+    await writeCustomImage(dataDir, "破解.png", 90, 60);
 
-    await new PosterWatermarkService({ dataDir }).applyTagBadges(
+    await service.applyTagBadges(
       posterPath,
-      listPosterBadgeDefinitions(["subtitle", "umr", "leak", "fourK"]),
-      { corners: { subtitle: "topLeft", umr: "topRight", leak: "topRight", fourK: "bottomRight" } },
+      [badge("subtitle"), badge("umr", "topRight"), badge("leak", "topRight"), badge("fourK", "bottomRight")],
+      settings({ tagBadgeLook: "image" }),
     );
 
-    const { data, info } = await sharp(posterPath).raw().toBuffer({ resolveWithObject: true });
-    const drawnAt = (x: number, y: number) => data[(y * info.width + x) * info.channels + 2] !== 240;
-    // Badges here are 64x32 with a gap of 3; each probe is the left edge of a place a badge can take.
+    const quadrant = (left: number, top: number) => ({ left, top, right: left + 199, bottom: top + 299 });
     expect({
-      topLeft: [drawnAt(2, 28), drawnAt(2, 63)],
-      topRight: [drawnAt(338, 28), drawnAt(338, 63), drawnAt(338, 98)],
-      bottomLeft: [drawnAt(2, 596)],
-      bottomRight: [drawnAt(338, 561), drawnAt(338, 596)],
+      topLeft: await drawnBounds(posterPath, quadrant(0, 0)),
+      topRight: await drawnBounds(posterPath, quadrant(200, 0)),
+      bottomLeft: await drawnBounds(posterPath, quadrant(0, 300)),
+      bottomRight: await drawnBounds(posterPath, quadrant(200, 300)),
     }).toEqual({
-      topLeft: [true, false],
-      topRight: [true, true, false],
-      bottomLeft: [false],
-      bottomRight: [false, true],
+      topLeft: { left: 12, top: 12, right: 59, bottom: 43 },
+      topRight: { left: 324, top: 12, right: 387, bottom: 78 },
+      bottomLeft: undefined,
+      bottomRight: { left: 324, top: 556, right: 387, bottom: 587 },
     });
   });
 
-  it("renders a preview of the selected badges on a generated sample poster", async () => {
-    const service = new PosterWatermarkService({ dataDir: await mkdtemp(join(tmpdir(), "mdcz-watermark-preview-")) });
+  it.each([
+    ["sized by the poster's short side", 400, 600, 100, 1, { first: 12, count: 32, last: 43 }],
+    ["never smaller than legible", 200, 300, 100, 1, { first: 6, count: 28, last: 33 }],
+    ["shrunk until the fuller side holds both its stacks", 400, 600, 300, 8, { first: 12, count: 8 * 65, last: 587 }],
+  ] as const)("draws badges %s", async (_case, width, height, sizePercent, count, rows) => {
+    const { posterPath, service } = await setup(width, height);
+    const badges = POSTER_BADGE_TYPES_0_24.slice(0, count).map((condition, index) =>
+      badge(condition, index < count / 2 ? "topLeft" : "bottomLeft"),
+    );
 
-    const withBadges = await service.renderPreview(["subtitle", "fourK"], {});
-    const withoutBadges = await service.renderPreview([], {});
+    await service.applyTagBadges(posterPath, badges, settings({ tagBadgeSizePercent: sizePercent }));
 
-    expect(await sharp(withBadges).metadata()).toMatchObject({ format: "png", width: 800, height: 1200 });
-    expect(withBadges.equals(withoutBadges)).toBe(false);
+    const drawn = await drawnRowsAt(posterPath, Math.round((Math.min(width, height) * 3) / 100));
+    expect({ first: drawn[0], count: drawn.length, last: drawn.at(-1) }).toEqual(rows);
   });
 
-  it("uses valid custom badge images and falls back with a warning for invalid images", async () => {
-    const dataDir = await mkdtemp(join(tmpdir(), "mdcz-watermark-overrides-"));
-    const watermarkDirectory = join(dataDir, "watermark");
-    await mkdir(watermarkDirectory, { recursive: true });
-    const posterPath = join(dataDir, "poster.png");
-    const customBadgePath = join(watermarkDirectory, "subtitle.png");
-    await createPoster(posterPath);
-    await sharp({
-      create: {
-        width: 120,
-        height: 60,
-        channels: 4,
-        background: { r: 10, g: 20, b: 30, alpha: 1 },
-      },
-    })
-      .png()
-      .toFile(customBadgePath);
-    const service = new PosterWatermarkService({ dataDir });
-    const onWarn = vi.fn();
+  it("draws each look as wide as its text needs, in white or, on a light colour, dark text", async () => {
+    const drawn = async (look: PosterBadgeLook, item: PosterBadgeItem) => {
+      const { posterPath, service } = await setup();
+      await service.applyTagBadges(posterPath, [item], settings({ tagBadgeLook: look }));
+      const bounds = await drawnBounds(posterPath, { left: 0, top: 0, right: 399, bottom: 99 });
+      const { data, info } = await sharp(posterPath).raw().toBuffer({ resolveWithObject: true });
+      let darkPixels = 0;
+      for (let y = bounds?.top ?? 0; y <= (bounds?.bottom ?? -1); y += 1)
+        for (let x = bounds?.left ?? 0; x <= (bounds?.right ?? -1); x += 1) {
+          const at = (y * info.width + x) * info.channels;
+          if (data[at] < 60 && data[at + 1] < 60 && data[at + 2] < 60) darkPixels += 1;
+        }
+      return { width: (bounds?.right ?? 0) - (bounds?.left ?? 0) + 1, darkPixels };
+    };
+    const long = badge("uncensored", "topLeft", { text: "UNCENSORED" });
 
-    await service.applyTagBadges(posterPath, [subtitleBadge], { imageOverrides: true, onWarn });
+    expect((await drawn("arrow", badge("subtitle"))).width).toBe(64);
+    expect((await drawn("arrow", long)).width).toBeGreaterThan(64);
+    for (const look of ["pill", "tag"] as const)
+      expect((await drawn(look, long)).width).toBeGreaterThan((await drawn(look, badge("subtitle"))).width);
+    expect((await drawn("pill", badge("subtitle"))).darkPixels).toBe(0);
+    expect((await drawn("pill", badge("subtitle", "topLeft", { color: "#FACC15" }))).darkPixels).toBeGreaterThan(20);
+    // Invisible text and very narrow posters still render valid SVGs without failing the poster.
+    const tiny = await setup(12, 12);
+    await tiny.service.applyTagBadges(tiny.posterPath, [badge("subtitle", "topLeft", { text: "\u200B" })], settings());
+  });
+
+  it("previews every row with text on a sample poster", async () => {
+    const { service } = await setup();
+    const preview = async (tagBadgeItems: PosterBadgeItem[]) =>
+      await service.renderPreview({ ...settings(), tagBadgeItems });
+
+    const withBadges = await preview([badge("subtitle")]);
+    expect(await sharp(withBadges).metadata()).toMatchObject({ format: "png", width: 800, height: 1200 });
+    expect(withBadges.equals(await preview([]))).toBe(false);
+    expect((await preview([{ condition: "tag", corner: "topLeft", words: [] }])).equals(await preview([]))).toBe(true);
+  });
+
+  it("uses images named after a badge's text only in the image look, and draws one that can't be read with a warning", async () => {
+    const { dataDir, posterPath, service } = await setup();
+    await writeCustomImage(dataDir, "vr.png", 120, 60);
+    await mkdir(join(dataDir, "watermark", "中字.png"), { recursive: true });
+    const vr: PosterBadgeItem[] = [{ condition: "tag", corner: "topLeft", words: ["VR"] }];
+    const onWarn = vi.fn();
+    const blueAtInset = async () => {
+      const { data, info } = await sharp(posterPath).raw().toBuffer({ resolveWithObject: true });
+      return data[(12 * info.width + 12) * info.channels + 2];
+    };
+
+    await service.applyTagBadges(posterPath, vr, settings(), onWarn);
+    expect(await blueAtInset()).not.toBe(30);
+    await service.applyTagBadges(
+      posterPath,
+      [...vr, badge("subtitle", "bottomLeft")],
+      settings({ tagBadgeLook: "image" }),
+      onWarn,
+    );
+    expect(await blueAtInset()).toBe(30);
     expect(onWarn).not.toHaveBeenCalled();
 
-    await writeFile(customBadgePath, "invalid image");
-    await service.applyTagBadges(posterPath, [subtitleBadge], { imageOverrides: true, onWarn });
-    expect(onWarn).toHaveBeenCalledWith(expect.stringContaining("Failed to apply custom poster badge image"));
-  });
-
-  it("does not touch posters when no badges are requested", async () => {
-    const dataDir = await mkdtemp(join(tmpdir(), "mdcz-watermark-empty-"));
-    const posterPath = join(dataDir, "poster.png");
-    await createPoster(posterPath);
-    const original = await readFile(posterPath);
-
-    await new PosterWatermarkService({ dataDir }).applyTagBadges(posterPath, []);
-
-    expect(await readFile(posterPath)).toEqual(original);
+    await writeFile(join(dataDir, "watermark", "vr.png"), "invalid image");
+    await service.applyTagBadges(posterPath, vr, settings({ tagBadgeLook: "image" }), onWarn);
+    expect(onWarn).toHaveBeenCalledWith(expect.stringContaining("Failed to apply custom poster badge image for VR"));
   });
 });

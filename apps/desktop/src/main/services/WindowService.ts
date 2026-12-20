@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { CUSTOM_TITLE_BAR_ARG, type DesktopBridgeEvents } from "@mdcz/shared/desktopBridge";
-import { app, BrowserWindow, nativeImage, nativeTheme, shell } from "electron";
+import { BrowserWindow, nativeImage, nativeTheme, shell } from "electron";
 import windowStateKeeper from "electron-window-state";
 import iconPath from "../../../build/icon.png?asset";
 import { APP_URL, isTrustedRendererUrl } from "../rendererTrust";
@@ -239,32 +239,7 @@ export class WindowService {
     mainWindow.setTitleBarOverlay(buildTitleBarOverlay(isDark));
   }
 
-  applyUiConfig(config: {
-    closeToTray: boolean;
-    hideDock: boolean;
-    hideMenu: boolean;
-    hideWindowButtons: boolean;
-  }): void {
+  applyUiConfig(config: { closeToTray: boolean }): void {
     this.closeToTray = config.closeToTray;
-    // hideDock: macOS only — hide/show the app icon in the Dock
-    if (process.platform === "darwin" && app.dock) {
-      if (config.hideDock) {
-        app.dock.hide();
-      } else {
-        app.dock.show();
-      }
-    }
-
-    const mainWindow = this.getMainWindow();
-    if (!mainWindow) return;
-
-    // hideMenu: toggle menu bar visibility (all platforms)
-    mainWindow.setMenuBarVisibility(!config.hideMenu);
-    mainWindow.setAutoHideMenuBar(config.hideMenu);
-
-    // hideWindowButtons: macOS only — toggle traffic light buttons
-    if (process.platform === "darwin") {
-      mainWindow.setWindowButtonVisibility(!config.hideWindowButtons);
-    }
   }
 }

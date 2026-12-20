@@ -149,11 +149,7 @@ const AuthenticatedShell = ({ children, pathname }: { children: ReactNode; pathn
         brief: pathname === "/brief" ? undefined : unseenBriefJobs,
       }}
       primaryNav={showBriefNav ? PRIMARY_SHELL_NAV : PRIMARY_SHELL_NAV.filter((item) => item.id !== "brief")}
-      systemNav={
-        desktop && configQ.data?.ui.showLogsPanel === false
-          ? SYSTEM_SHELL_NAV.filter((item) => item.to !== "/logs")
-          : SYSTEM_SHELL_NAV
-      }
+      systemNav={SYSTEM_SHELL_NAV}
     >
       {desktop ? <DesktopChrome desktop={desktop} /> : null}
       {children}

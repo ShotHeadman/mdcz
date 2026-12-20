@@ -25,7 +25,7 @@ export const resolveFileInfoWithSubtitles = async (
   return {
     fileInfo: {
       ...parsedFileInfo,
-      isSubtitled: parsedFileInfo.isSubtitled || subtitleSidecars.length > 0,
+      isSubtitled: parsedFileInfo.isSubtitled || subtitleSidecars.some((sidecar) => sidecar.subtitleTag),
       subtitleTag,
     },
     subtitleSidecars,

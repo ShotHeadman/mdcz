@@ -156,7 +156,6 @@ function buildMenuContent(
       {canOpenFolder ? (
         <ContextMenuItem onClick={() => runFileAction(port.openFolder, resultTarget.ref)}>
           {t.scrape.openSourceFolder}
-          <ContextMenuShortcut>F</ContextMenuShortcut>
         </ContextMenuItem>
       ) : null}
       {canOpenFolder && metadataRef && (
@@ -175,10 +174,7 @@ function buildMenuContent(
         </ContextMenuShortcut>
       </ContextMenuItem>
       {canPlay ? (
-        <ContextMenuItem onClick={() => runFileAction(port.play, resultTarget.ref)}>
-          {t.scrape.play}
-          <ContextMenuShortcut>P</ContextMenuShortcut>
-        </ContextMenuItem>
+        <ContextMenuItem onClick={() => runFileAction(port.play, resultTarget.ref)}>{t.scrape.play}</ContextMenuItem>
       ) : null}
     </>
   );

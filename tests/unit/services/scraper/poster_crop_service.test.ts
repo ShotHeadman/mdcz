@@ -8,7 +8,6 @@ import { LocalScanService, parseNfoSnapshot } from "@mdcz/runtime/maintenance";
 import type { RuntimeDownloadNetworkClient } from "@mdcz/runtime/network";
 import {
   DownloadManager,
-  listPosterBadgeDefinitions,
   MemoryImageHostCooldownStore,
   NfoGenerator,
   PosterCropService,
@@ -45,7 +44,9 @@ const networkClient = {
 const service = new PosterCropService(
   new DownloadManager(networkClient, { imageHostCooldownStore: new MemoryImageHostCooldownStore() }),
 );
-const config = configurationSchema.parse({ download: { tagBadges: true, tagBadgeCorners: { censored: "topLeft" } } });
+const config = configurationSchema.parse({
+  download: { tagBadges: true, tagBadgeItems: [{ condition: "censored", corner: "topLeft" }] },
+});
 const image = async (width: number, height: number) =>
   await sharp({ create: { width, height, channels: 3, background: { r: 200, g: 70, b: 48 } } })
     .composite([
@@ -180,8 +181,8 @@ describe("PosterCropService", () => {
       .toFile(expectedPath);
     await new PosterWatermarkService({ dataDir: root }).applyTagBadges(
       expectedPath,
-      listPosterBadgeDefinitions(["censored"]),
-      { sizePercent: 100, insetPercent: 3, opacity: 100 },
+      config.download.tagBadgeItems,
+      config.download,
     );
     const poster = await readFile(join(root, "poster.jpg"));
     expect(await sharp(poster).raw().toBuffer()).toEqual(await sharp(expectedPath).raw().toBuffer());

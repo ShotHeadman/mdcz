@@ -19,7 +19,6 @@ const MARKER_KEYS = {
 export function ScrapeSection({ siteOptions }: { siteOptions: string[] }) {
   const t = useT();
   const text = t.settings.scrapeTopics;
-  const units = t.settings.units;
 
   return (
     <div className="space-y-9">
@@ -27,21 +26,9 @@ export function ScrapeSection({ siteOptions }: { siteOptions: string[] }) {
         <SitePriorityEditorField options={siteOptions} />
       </SettingTopic>
 
-      <SettingTopic
-        title={text.pacing}
-        fields={["scrape.threadNumber", "scrape.javdbDelaySeconds", "scrape.restAfterCount", "scrape.restDuration"]}
-      >
+      <SettingTopic title={text.pacing} fields={["scrape.threadNumber"]}>
         <SettingValues>
           <NumberField name="scrape.threadNumber" min={1} max={128} caption={text.threads} />
-          <NumberField
-            name="scrape.javdbDelaySeconds"
-            min={0}
-            max={120}
-            caption={text.javdbDelay}
-            unit={units.seconds}
-          />
-          <NumberField name="scrape.restAfterCount" min={1} max={500} caption={text.restAfter} unit={units.items} />
-          <NumberField name="scrape.restDuration" min={0} caption={text.restDuration} unit={units.seconds} />
         </SettingValues>
       </SettingTopic>
 
@@ -74,7 +61,7 @@ export function ScrapeSection({ siteOptions }: { siteOptions: string[] }) {
             <ChipArrayFieldWrapper
               key={version}
               name={MARKER_KEYS[version]}
-              caption={t.domain.posterBadgeTypes[version]}
+              caption={t.domain.posterBadgeConditions[version]}
             />
           ))}
         </SettingValues>

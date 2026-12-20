@@ -18,6 +18,7 @@ import {
   serializeConfigurationDocument,
 } from "@mdcz/shared/configCodec";
 import { NotFoundError } from "@mdcz/shared/error";
+import { redactConfigurationSecrets } from "@mdcz/shared/settingsRegistry";
 import { convertLegacyConfiguration, type LegacyConfigurationConversion, removeLibraryNaming } from "./legacyLibrary";
 
 export {
@@ -375,8 +376,9 @@ export class RuntimeConfigService {
     return await this.store.listProfiles();
   }
 
-  async createProfile(name: string): Promise<{ profileName: string }> {
-    return await this.store.createProfile(name);
+  async createProfile(name: string, options?: { copyFromActive?: boolean }): Promise<{ profileName: string }> {
+    const initialConfiguration = options?.copyFromActive ? await this.get() : undefined;
+    return await this.store.createProfile(name, initialConfiguration);
   }
 
   async switchProfile(name: string): Promise<Configuration> {
@@ -405,13 +407,9 @@ export class RuntimeConfigService {
     return await this.store.deleteProfile(name);
   }
 
-  async exportProfile(name: string, destinationPath?: string): Promise<RuntimeProfileExportOutput | undefined> {
+  async exportProfile(name: string, options?: { redactSecrets?: boolean }): Promise<RuntimeProfileExportOutput> {
     const configuration = name === this.store.activeProfile ? await this.get() : undefined;
-    if (destinationPath) {
-      await this.store.exportProfileToFile(name, destinationPath, configuration);
-      return;
-    }
-    return await this.store.exportProfile(name, configuration);
+    return await this.store.exportProfile(name, configuration, options);
   }
 
   async importProfile(input: {
@@ -592,14 +590,17 @@ export class RuntimeConfigProfileStore {
     return { profiles, active: this.activeProfileName };
   }
 
-  async createProfile(name: string): Promise<{ profileName: string }> {
+  async createProfile(
+    name: string,
+    initialConfiguration: Configuration = defaultConfiguration,
+  ): Promise<{ profileName: string }> {
     const profileName = normalizeRuntimeProfileName(name);
     const filePath = this.getProfilePath(profileName);
     if (existsSync(filePath) || existsSync(this.getLegacyProfilePath(profileName))) {
       throw new Error(`Profile "${profileName}" already exists`);
     }
     await mkdir(this.options.configDir, { recursive: true });
-    await writeFile(filePath, serializeConfiguration(defaultConfiguration), "utf8");
+    await writeFile(filePath, serializeConfiguration(initialConfiguration), "utf8");
     return { profileName };
   }
 
@@ -631,16 +632,21 @@ export class RuntimeConfigProfileStore {
     return { profileName };
   }
 
-  async exportProfile(name: string, configuration?: Configuration): Promise<RuntimeProfileExportOutput> {
+  async exportProfile(
+    name: string,
+    configuration?: Configuration,
+    options?: { redactSecrets?: boolean },
+  ): Promise<RuntimeProfileExportOutput> {
     const profileName = normalizeRuntimeProfileName(name);
-    const exportedConfiguration =
+    const loaded =
       profileName === this.activeProfileName && configuration
         ? configuration
         : await this.readProfileConfiguration(this.getExistingProfilePath(profileName), profileName);
+    const exportedConfiguration = options?.redactSecrets ? redactConfigurationSecrets(loaded) : loaded;
 
     return {
       profileName,
-      fileName: `${profileName}${CONFIGURATION_FILE_EXTENSIONS.toml}`,
+      fileName: `${profileName}${options?.redactSecrets ? "-shared" : ""}${CONFIGURATION_FILE_EXTENSIONS.toml}`,
       content: serializeConfiguration(exportedConfiguration, "toml"),
     };
   }

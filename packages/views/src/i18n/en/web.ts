@@ -25,15 +25,15 @@ export const web = {
   passwordRequired: "Enter a password",
 
   // Setup
-  initAdminTitle: "Initialize Administrator Account",
+  initAdminTitle: "Initialize administrator account",
   passwordsDoNotMatch: "Passwords do not match",
   initAdminDescription: "After creating an administrator account, you can configure your media library.",
-  adminPassword: "Administrator Password",
+  adminPassword: "Admin password",
   adminPasswordPlaceholder: "Enter new password",
-  confirmPassword: "Confirm Password",
+  confirmPassword: "Confirm password",
   confirmPasswordPlaceholder: "Re-enter new password",
   completingInit: "Completing setup…",
-  completeInit: "Complete Setup",
+  completeInit: "Complete setup",
 
   // Scrape detail
   scrapeResultNotFound: "Scrape result not found",
@@ -45,7 +45,6 @@ export const web = {
   // Settings services
   copiedWatermarkDir: "Server watermark directory path copied.",
   browserCannotOpenFolder: "The browser cannot open the server folder. Please copy the server path above.",
-  copyServerPath: "Copy server path",
 
   // Library
 

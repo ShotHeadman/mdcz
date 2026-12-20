@@ -8,7 +8,6 @@ const VERSION_SUFFIX_KEYS = {
   umr: "naming.umrStyle",
   leak: "naming.leakStyle",
   uncensored: "naming.uncensoredStyle",
-  censored: "naming.censoredStyle",
 } as const;
 
 export function NamingSection() {
@@ -51,12 +50,6 @@ export function NamingSection() {
         <CheckboxField name="naming.actorFallbackToStudio" />
       </SettingTopic>
 
-      <SettingTopic title={text.releaseDate} fields={["naming.releaseRule"]}>
-        <SettingValues hint={t.settingsFields.fields["naming.releaseRule"].description}>
-          <TextField name="naming.releaseRule" description={null} />
-        </SettingValues>
-      </SettingTopic>
-
       <SettingTopic title={text.parts} fields={["naming.partStyle"]}>
         <SettingValues hint={t.settingsFields.fields["naming.partStyle"].description}>
           <EnumField
@@ -95,7 +88,7 @@ export function NamingSection() {
               key={version}
               name={VERSION_SUFFIX_KEYS[version]}
               description={null}
-              caption={t.domain.posterBadgeTypes[version]}
+              caption={t.domain.posterBadgeConditions[version]}
               placeholder={text.suffixPlaceholder}
             />
           ))}

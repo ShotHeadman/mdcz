@@ -5,6 +5,7 @@ import {
   type DeepPartial,
   downloadSchema,
   llmConnectionSchema,
+  mirrorUrlSchema,
   type notificationsSchema,
 } from "./config";
 import { directorySourceSchema, directoryTaskScopeSchema } from "./directoryTasks";
@@ -1085,11 +1086,11 @@ export const appEnsureWatermarkDirectoryResponseSchema = z.object({
 export type AppEnsureWatermarkDirectoryResponse = z.infer<typeof appEnsureWatermarkDirectoryResponseSchema>;
 
 export const appPreviewPosterBadgesInputSchema = downloadSchema.pick({
-  tagBadgeCorners: true,
+  tagBadgeLook: true,
+  tagBadgeItems: true,
   tagBadgeSizePercent: true,
   tagBadgeOpacity: true,
   tagBadgeInsetPercent: true,
-  tagBadgeImageOverrides: true,
 });
 
 export type AppPreviewPosterBadgesInput = z.input<typeof appPreviewPosterBadgesInputSchema>;
@@ -1149,6 +1150,18 @@ export const networkCookieCheckStatusSchema = z.enum([
 
 export type NetworkCookieCheckStatus = z.infer<typeof networkCookieCheckStatusSchema>;
 
+export const networkCheckCookiesInputSchema = z
+  .object({
+    javdbUrl: mirrorUrlSchema.optional(),
+    javbusUrl: mirrorUrlSchema.optional(),
+    javdbCookie: z.string().optional(),
+    javbusCookie: z.string().optional(),
+    fantiaCookie: z.string().optional(),
+  })
+  .optional();
+
+export type NetworkCheckCookiesInput = z.input<typeof networkCheckCookiesInputSchema>;
+
 export const networkCheckCookiesResponseSchema = z.object({
   results: z.array(
     z.object({
@@ -1161,6 +1174,33 @@ export const networkCheckCookiesResponseSchema = z.object({
 });
 
 export type NetworkCheckCookiesResponse = z.infer<typeof networkCheckCookiesResponseSchema>;
+
+export const llmTestInputSchema = llmConnectionSchema;
+export type LlmTestInputDto = z.input<typeof llmTestInputSchema>;
+
+export const llmTestResponseSchema = z.object({
+  status: z.enum(["ok", "missing_model", "missing_credentials", "failed"]),
+  error: z.string().optional(),
+});
+export type LlmTestResponse = z.infer<typeof llmTestResponseSchema>;
+
+export const mediaServerTestInputSchema = z.object({
+  server: z.enum(["jellyfin", "emby"]),
+  url: z.url().or(z.literal("")),
+  apiKey: z.string(),
+  userId: z.string().optional(),
+  useProxy: z.boolean().optional(),
+});
+export type MediaServerTestInputDto = z.input<typeof mediaServerTestInputSchema>;
+
+export const mediaServerTestResponseSchema = z.object({
+  ok: z.boolean(),
+  serverName: z.string().optional(),
+  version: z.string().optional(),
+  personCount: z.number().int().optional(),
+  error: z.string().optional(),
+});
+export type MediaServerTestResponse = z.infer<typeof mediaServerTestResponseSchema>;
 
 export const translateTestInputSchema = z.object({
   engine: z.enum(TranslateEngine).optional(),
@@ -1255,6 +1295,18 @@ export const configProfileNameInputSchema = z.object({
 });
 
 export type ConfigProfileNameInput = z.infer<typeof configProfileNameInputSchema>;
+
+export const configProfileCreateInputSchema = configProfileNameInputSchema.extend({
+  copyFromActive: z.boolean().optional(),
+});
+
+export type ConfigProfileCreateInput = z.infer<typeof configProfileCreateInputSchema>;
+
+export const configProfileExportInputSchema = configProfileNameInputSchema.extend({
+  redactSecrets: z.boolean().optional(),
+});
+
+export type ConfigProfileExportInput = z.infer<typeof configProfileExportInputSchema>;
 
 export const configProfileImportInputSchema = z.object({
   name: profileNameSchema,

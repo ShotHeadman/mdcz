@@ -36,7 +36,7 @@ describe("WindowService", () => {
 
     const service = new WindowService();
     service.createMainWindow({ useCustomTitleBar: false, startMinimizedToTray: true, holdClose });
-    service.applyUiConfig({ closeToTray: true, hideDock: false, hideMenu: false, hideWindowButtons: false });
+    service.applyUiConfig({ closeToTray: true });
 
     handlers.get("ready-to-show")?.();
     expect(show).not.toHaveBeenCalled();
@@ -56,7 +56,7 @@ describe("WindowService", () => {
       expect(setSkipTaskbar).toHaveBeenLastCalledWith(true);
     }
 
-    service.applyUiConfig({ closeToTray: false, hideDock: false, hideMenu: false, hideWindowButtons: false });
+    service.applyUiConfig({ closeToTray: false });
     const allowCloseEvent = { preventDefault: vi.fn() };
     handlers.get("close")?.(allowCloseEvent);
     expect(allowCloseEvent.preventDefault).not.toHaveBeenCalled();

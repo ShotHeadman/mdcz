@@ -51,8 +51,6 @@ interface BriefModelDraft {
   outputFormat: LlmConnectionSettings["outputFormat"];
   temperature: string;
   timeout: string;
-  maxRetries: string;
-  maxRequestsPerSecond: string;
 }
 
 const toDraft = (connection: LlmConnectionSettings): BriefModelDraft => ({
@@ -65,8 +63,6 @@ const toDraft = (connection: LlmConnectionSettings): BriefModelDraft => ({
   outputFormat: connection.outputFormat,
   temperature: connection.temperature === null ? "" : String(connection.temperature),
   timeout: String(connection.timeout),
-  maxRetries: String(connection.maxRetries),
-  maxRequestsPerSecond: String(connection.maxRequestsPerSecond),
 });
 
 const parseDraft = (draft: BriefModelDraft) => {
@@ -81,8 +77,6 @@ const parseDraft = (draft: BriefModelDraft) => {
     outputFormat: draft.outputFormat,
     temperature,
     timeout: Number(draft.timeout),
-    maxRetries: Number(draft.maxRetries),
-    maxRequestsPerSecond: Number(draft.maxRequestsPerSecond),
   });
 };
 
@@ -265,6 +259,25 @@ function BriefModelDialog({
                 />
               </div>
 
+              <div className="grid gap-1.5">
+                <Label htmlFor={`${id}-reasoning`}>{fields["llm.reasoning"].label}</Label>
+                <Select
+                  value={draft.reasoning}
+                  onValueChange={(value) => edit({ reasoning: value as LlmConnectionSettings["reasoning"] })}
+                >
+                  <SelectTrigger id={`${id}-reasoning`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {choices.reasoning.map((value) => (
+                      <SelectItem key={value} value={value}>
+                        {reasoningLabels[value] ?? value}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
               <Collapsible open={moreOpen} onOpenChange={setMoreOpen} className="pt-1">
                 <CollapsibleTrigger asChild>
                   <button
@@ -276,46 +289,27 @@ function BriefModelDialog({
                   </button>
                 </CollapsibleTrigger>
                 <CollapsibleContent className="mt-3 space-y-3 rounded-quiet-lg border border-border/50 bg-surface-low/60 p-4">
-                  {draft.serviceType === "openai-compatible" ? (
-                    <div className="grid gap-1.5">
-                      <Label htmlFor={`${id}-format`}>{fields["llm.apiFormat"].label}</Label>
-                      <Select
-                        value={draft.apiFormat}
-                        onValueChange={(value) => edit({ apiFormat: value as LlmConnectionSettings["apiFormat"] })}
-                      >
-                        <SelectTrigger id={`${id}-format`} className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {LLM_API_FORMAT_OPTIONS.map((value) => (
-                            <SelectItem key={value} value={value}>
-                              {t.settings.options.llmApiFormat[value]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  ) : null}
-
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="grid gap-1.5">
-                      <Label htmlFor={`${id}-reasoning`}>{fields["llm.reasoning"].label}</Label>
-                      <Select
-                        value={draft.reasoning}
-                        onValueChange={(value) => edit({ reasoning: value as LlmConnectionSettings["reasoning"] })}
-                      >
-                        <SelectTrigger id={`${id}-reasoning`} className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {choices.reasoning.map((value) => (
-                            <SelectItem key={value} value={value}>
-                              {reasoningLabels[value] ?? value}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    {draft.serviceType === "openai-compatible" ? (
+                      <div className="grid gap-1.5">
+                        <Label htmlFor={`${id}-format`}>{fields["llm.apiFormat"].label}</Label>
+                        <Select
+                          value={draft.apiFormat}
+                          onValueChange={(value) => edit({ apiFormat: value as LlmConnectionSettings["apiFormat"] })}
+                        >
+                          <SelectTrigger id={`${id}-format`} className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {LLM_API_FORMAT_OPTIONS.map((value) => (
+                              <SelectItem key={value} value={value}>
+                                {t.settings.options.llmApiFormat[value]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : null}
 
                     <div className="grid gap-1.5">
                       <Label htmlFor={`${id}-output`}>{fields["llm.outputFormat"].label}</Label>
@@ -361,28 +355,6 @@ function BriefModelDialog({
                         max={300}
                         value={draft.timeout}
                         onChange={(event) => edit({ timeout: event.target.value })}
-                      />
-                    </div>
-                    <div className="grid gap-1.5">
-                      <Label htmlFor={`${id}-retries`}>{fields["llm.maxRetries"].label}</Label>
-                      <Input
-                        id={`${id}-retries`}
-                        type="number"
-                        min={1}
-                        max={20}
-                        value={draft.maxRetries}
-                        onChange={(event) => edit({ maxRetries: event.target.value })}
-                      />
-                    </div>
-                    <div className="grid gap-1.5">
-                      <Label htmlFor={`${id}-rps`}>{fields["llm.maxRequestsPerSecond"].label}</Label>
-                      <Input
-                        id={`${id}-rps`}
-                        type="number"
-                        min={1}
-                        max={100}
-                        value={draft.maxRequestsPerSecond}
-                        onChange={(event) => edit({ maxRequestsPerSecond: event.target.value })}
                       />
                     </div>
                   </div>

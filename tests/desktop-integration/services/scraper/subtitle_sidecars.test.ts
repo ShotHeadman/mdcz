@@ -18,6 +18,33 @@ afterEach(async () => {
 });
 
 describe("sidecar inventory", () => {
+  it("counts unlabelled and Chinese subtitle files as subtitles, but not ones labelled with another language", async () => {
+    const directory = await fs.mkdtemp(join(tmpdir(), "mdcz-sidecars-"));
+    tempDirs.push(directory);
+    const cases = [
+      ["ABC-001", [".srt"], { isSubtitled: true, subtitleTag: "字幕" }],
+      ["ABC-002", [".chs.ass"], { isSubtitled: true, subtitleTag: "中文字幕" }],
+      ["ABC-003", [".en.srt"], { isSubtitled: false, subtitleTag: undefined }],
+      ["ABC-004", [".eng.srt", ".zh.srt"], { isSubtitled: true, subtitleTag: "中文字幕" }],
+      ["ABC-005", [".cht.en.srt"], { isSubtitled: true, subtitleTag: "中文字幕" }],
+      ["ABC-006", [".chi.jpn.ass"], { isSubtitled: true, subtitleTag: "中文字幕" }],
+    ] as const;
+    for (const [number, suffixes] of cases)
+      for (const name of [`${number}.mp4`, ...suffixes.map((suffix) => `${number}${suffix}`)])
+        await fs.writeFile(join(directory, name), "");
+
+    const inventory = new DirectoryInventory();
+    for (const [number, suffixes, expected] of cases) {
+      const { fileInfo, subtitleSidecars } = await resolveFileInfoWithSubtitles(
+        parseFileInfo(join(directory, `${number}.mp4`)),
+        inventory,
+      );
+      expect({ isSubtitled: fileInfo.isSubtitled, subtitleTag: fileInfo.subtitleTag }, number).toEqual(expected);
+      // A subtitle file in another language still moves with its video.
+      expect(subtitleSidecars).toHaveLength(suffixes.length);
+    }
+  });
+
   it("shares discovery listings across member layouts without binding partless subtitles to parts", async () => {
     const directory = await fs.mkdtemp(join(tmpdir(), "mdcz-sidecars-"));
     tempDirs.push(directory);

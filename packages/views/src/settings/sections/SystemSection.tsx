@@ -8,13 +8,7 @@ import { useT } from "../../i18n";
 import { useSettingsInFlightSaves, useSettingsServices } from "../SettingsServices";
 import { SettingTopic, SettingValues } from "../SettingTopic";
 
-const WINDOW_FIELDS = [
-  "ui.showLogsPanel",
-  "ui.useCustomTitleBar",
-  "ui.hideMenu",
-  "ui.hideWindowButtons",
-  "ui.hideDock",
-] as const;
+const WINDOW_FIELDS = ["ui.useCustomTitleBar"] as const;
 
 const SHORTCUT_FIELDS = [
   "shortcuts.startOrStopScrape",
@@ -34,12 +28,8 @@ export function SystemSection({ initialUseCustomTitleBar }: { initialUseCustomTi
   return (
     <div className="space-y-9">
       <SettingTopic title={text.window} fields={WINDOW_FIELDS}>
-        <CheckboxField name="ui.showLogsPanel" />
         <CheckboxField name="ui.useCustomTitleBar" />
         {Boolean(useCustomTitleBar ?? true) !== initialUseCustomTitleBar && <RelaunchButton />}
-        <CheckboxField name="ui.hideMenu" />
-        <CheckboxField name="ui.hideWindowButtons" />
-        <CheckboxField name="ui.hideDock" />
       </SettingTopic>
 
       <SettingTopic title={text.tray} fields={["ui.closeToTray", "ui.startMinimizedToTray"]}>
@@ -48,7 +38,7 @@ export function SystemSection({ initialUseCustomTitleBar }: { initialUseCustomTi
       </SettingTopic>
 
       <SettingTopic title={text.shortcuts} fields={SHORTCUT_FIELDS}>
-        <SettingValues>
+        <SettingValues hint={text.shortcutsHint}>
           {SHORTCUT_FIELDS.map((name) => (
             <ShortcutField key={name} name={name} caption={fields[name].label} description={null} />
           ))}

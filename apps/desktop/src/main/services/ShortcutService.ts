@@ -4,14 +4,6 @@ import type { DesktopShortcutAction } from "@mdcz/shared/desktopBridge";
 import type { Event, Input } from "electron";
 import type { WindowService } from "./WindowService";
 
-const DEFAULT_SHORTCUTS = {
-  startOrStopScrape: "S",
-  retryScrape: "R",
-  openFolder: "F",
-  editNfo: "E",
-  playVideo: "P",
-} as const;
-
 const RENDERER_SHORTCUT_BINDINGS = [
   { key: "startOrStopScrape", action: "start-or-stop-scrape" },
   { key: "retryScrape", action: "retry-scrape" },
@@ -187,7 +179,7 @@ export class ShortcutService {
 
     const rendererShortcuts: BoundRendererShortcut[] = [];
     for (const binding of RENDERER_SHORTCUT_BINDINGS) {
-      const configuredShortcut = configuration.shortcuts?.[binding.key] ?? DEFAULT_SHORTCUTS[binding.key];
+      const configuredShortcut = configuration.shortcuts?.[binding.key] ?? "";
       const normalizedShortcut = configuredShortcut.trim();
       if (!normalizedShortcut) {
         continue;
@@ -200,6 +192,10 @@ export class ShortcutService {
         continue;
       }
       rendererShortcuts.push({ action: binding.action, matcher });
+    }
+
+    if (rendererShortcuts.length === 0) {
+      return;
     }
 
     const listener = (_event: Event, input: Input) => {

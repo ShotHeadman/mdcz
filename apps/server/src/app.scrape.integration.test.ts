@@ -1,9 +1,8 @@
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { assertFoldersHoldNoOtherMovie } from "@mdcz/runtime/publication";
-import { type AggregationResult, listPosterBadgeDefinitions, PosterWatermarkService } from "@mdcz/runtime/scrape";
+import { type AggregationResult, PosterWatermarkService } from "@mdcz/runtime/scrape";
 import { ScrapeFailureError } from "@mdcz/runtime/scrape/scrapeFailure";
-import { defaultConfiguration } from "@mdcz/shared/config";
 import { Website } from "@mdcz/shared/enums";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -827,7 +826,7 @@ describe("buildServer scrape integration", () => {
       Buffer.alloc(9000),
     ]);
     const imageServer = await startTestImageServer(sourcePoster);
-    const { fastify } = await createTestServer({
+    const { fastify, services } = await createTestServer({
       scrapeAggregation: createTestAggregation(`${imageServer.url}/image.png`),
     });
     const token = await loginAsAdmin(fastify);
@@ -841,7 +840,7 @@ describe("buildServer scrape integration", () => {
           downloadSceneImages: false,
           downloadTrailer: false,
           tagBadges: true,
-          tagBadgeCorners: { censored: "bottomRight" },
+          tagBadgeItems: [{ condition: "censored", corner: "bottomRight" }],
         },
       },
     });
@@ -862,16 +861,8 @@ describe("buildServer scrape integration", () => {
     await writeFile(expectedPosterPath, sourcePoster);
     await new PosterWatermarkService({ dataDir: root }).applyTagBadges(
       expectedPosterPath,
-      [
-        {
-          id: "censored",
-          label: "有码",
-          colorStart: "#0F766E",
-          colorEnd: "#115E59",
-          accentColor: "#CCFBF1",
-        },
-      ],
-      { corners: { censored: "bottomRight" }, insetPercent: defaultConfiguration.download.tagBadgeInsetPercent },
+      [{ condition: "censored", corner: "bottomRight" }],
+      (await services.config.get()).download,
     );
 
     const serverPoster = await readFile(join(root, "JAV_output/Actor A/ABC-123/poster.png"));
@@ -1177,7 +1168,9 @@ describe("buildServer scrape integration", () => {
     const token = await loginAsAdmin(fastify);
     const headers = { authorization: `Bearer ${token}` };
     const { rootId, libraryId } = await createTestLibrary(fastify, token, root);
-    await services.config.update({ download: { tagBadges: true, tagBadgeCorners: { leak: "topLeft" } } });
+    await services.config.update({
+      download: { tagBadges: true, tagBadgeItems: [{ condition: "leak", corner: "topLeft" }] },
+    });
     const startResponse = await fastify.inject({
       method: "POST",
       url: "/trpc/scrape.start",
@@ -1262,8 +1255,8 @@ describe("buildServer scrape integration", () => {
       .toFile(expectedPoster);
     await new PosterWatermarkService({ dataDir: root }).applyTagBadges(
       expectedPoster,
-      listPosterBadgeDefinitions(["leak"]),
-      { insetPercent: defaultConfiguration.download.tagBadgeInsetPercent },
+      [{ condition: "leak", corner: "topLeft" }],
+      (await services.config.get()).download,
     );
     const [posterPixels, expectedPixels] = await Promise.all(
       [join(root, confirmedDirectory, "poster.png"), expectedPoster].map((path) => sharp(path).raw().toBuffer()),

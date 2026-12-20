@@ -40,6 +40,8 @@ import type {
   AuthSessionDto,
   ConfigImportInput,
   ConfigPathInput,
+  ConfigProfileCreateInput,
+  ConfigProfileExportInput,
   ConfigProfileExportResponse,
   ConfigProfileImportInput,
   ConfigProfileImportResponse,
@@ -67,6 +69,8 @@ import type {
   LibraryRestoreIgnoredInput,
   LibrarySummaryInput,
   LibrarySummaryResponse,
+  LlmTestInputDto,
+  LlmTestResponse,
   LogListInput,
   LogListResponse,
   MaintenanceApplyInput,
@@ -78,6 +82,9 @@ import type {
   MediaRootEnsurePathInput,
   MediaRootEnsurePathResponse,
   MediaRootListResponse,
+  MediaServerTestInputDto,
+  MediaServerTestResponse,
+  NetworkCheckCookiesInput,
   NetworkCheckCookiesResponse,
   NfoReadInput,
   NfoReadResponse,
@@ -147,7 +154,13 @@ export interface ServerApiContract {
     probeSiteConnectivity(input: CrawlerProbeSiteConnectivityInput): Promise<SiteConnectivityProbeResponse>;
   };
   network: {
-    checkCookies(): Promise<NetworkCheckCookiesResponse>;
+    checkCookies(input?: NetworkCheckCookiesInput): Promise<NetworkCheckCookiesResponse>;
+  };
+  llm: {
+    test(input: LlmTestInputDto): Promise<LlmTestResponse>;
+  };
+  mediaServer: {
+    test(input: MediaServerTestInputDto): Promise<MediaServerTestResponse>;
   };
   translate: {
     test(input: TranslateTestInputDto): Promise<TranslateTestResponse>;
@@ -164,10 +177,10 @@ export interface ServerApiContract {
     update(input: ConfigUpdateInput): Promise<Configuration>;
     profiles: {
       list(): Promise<ConfigProfileListResponse>;
-      create(input: ConfigProfileNameInput): Promise<ConfigProfileNameResponse>;
+      create(input: ConfigProfileCreateInput): Promise<ConfigProfileNameResponse>;
       switch(input: ConfigProfileNameInput): Promise<Configuration>;
       delete(input: ConfigProfileNameInput): Promise<ConfigProfileNameResponse>;
-      export(input: ConfigProfileNameInput): Promise<ConfigProfileExportResponse>;
+      export(input: ConfigProfileExportInput): Promise<ConfigProfileExportResponse>;
       import(input: ConfigProfileImportInput): Promise<ConfigProfileImportResponse>;
     };
   };

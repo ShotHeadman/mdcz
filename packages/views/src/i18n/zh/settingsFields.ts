@@ -54,7 +54,7 @@ export const settingsFields: Messages["settingsFields"] = {
     "scrape.sites": {
       label: "启用站点与优先级",
       description: "选择启用的刮削站点并调整优先级，排在前面的站点优先采用。",
-      aliases: ["网站优先级", "站点优先级", "排序"],
+      aliases: ["网站优先级", "站点优先级", "排序", "直连", "绕过代理", "R18", "R18.dev"],
     },
     "scrape.r18MetadataLanguage": { label: "R18.dev 元数据语言" },
     "scrape.filenameIgnoreTokens": {
@@ -183,11 +183,11 @@ export const settingsFields: Messages["settingsFields"] = {
       aliases: ["并行站点", "聚合并发"],
     },
     "aggregation.perCrawlerTimeoutMs": {
-      label: "单站超时 (ms)",
+      label: "单站超时(秒)",
       aliases: ["单站超时"],
     },
     "aggregation.globalTimeoutMs": {
-      label: "全局超时 (ms)",
+      label: "全局超时(秒)",
       description: "单部影片聚合抓取的总超时时间，必须大于单站超时。",
       aliases: ["全局超时"],
     },
@@ -196,17 +196,20 @@ export const settingsFields: Messages["settingsFields"] = {
     "download.tagBadges": {
       label: "海报角标",
       description:
-        "根据影片标签自动在海报角落添加角标。修改标签或角标设置后，执行维护任务（重新合并、原地更新或本地整理）时会自动重新绘制。",
-      aliases: ["角标", "标签角标", "封面角标", "角标类型", "左上", "右上", "左下", "右下"],
+        "按设定的条件在海报角落添加角标。修改标签或角标设置后，执行维护任务（重新合并、原地更新或本地整理）时会自动重新绘制。",
+      aliases: ["角标", "标签角标", "封面角标", "左上", "右上", "左下", "右下"],
     },
-    "download.tagBadgeCorners.subtitle": { label: "中字角标位置" },
-    "download.tagBadgeCorners.censored": { label: "有码角标位置" },
-    "download.tagBadgeCorners.umr": { label: "破解角标位置" },
-    "download.tagBadgeCorners.leak": { label: "流出角标位置" },
-    "download.tagBadgeCorners.uncensored": { label: "无码角标位置" },
-    "download.tagBadgeCorners.fullHd": { label: "1080P 角标位置" },
-    "download.tagBadgeCorners.fourK": { label: "4K 角标位置" },
-    "download.tagBadgeCorners.eightK": { label: "8K 角标位置" },
+    "download.tagBadgeLook": {
+      label: "角标外观",
+      aliases: ["箭头", "胶囊", "方签", "角标图片", "自定义图片", "水印"],
+    },
+    "download.tagBadgeItems": {
+      label: "角标",
+      aliases: [
+        ...["中字", "中文字幕", "有码", "破解", "流出", "无码", "1080P", "4K", "8K", "低画质", "低清"],
+        ...["时长", "长片", "评分", "高分", "分段", "类别", "标签", "VR", "角标文字", "角标颜色"],
+      ],
+    },
     "download.tagBadgeSizePercent": {
       label: "角标大小 (%)",
       description: "相对默认大小（海报短边的 8%）的比例。",
@@ -221,22 +224,12 @@ export const settingsFields: Messages["settingsFields"] = {
       description: "按海报短边的百分比计算；媒体库圆角海报会遮挡贴边的角标，可用此项避开。",
       aliases: ["角标边距", "角标偏移", "圆角", "margin"],
     },
-    "download.tagBadgeImageOverrides": {
-      label: "覆盖角标图片",
-      description:
-        "开启后，用用户数据目录 watermark 文件夹中的同名自定义图片替换内置角标；未提供图片的角标仍使用内置样式。",
-      aliases: ["覆盖角标", "角标图片", "水印"],
-    },
     "download.downloadFanart": { label: "下载背景图" },
     "download.downloadSceneImages": {
       label: "下载剧照",
       description: "多部影片共用同一文件夹时自动跳过（防止混淆）。",
     },
     "download.downloadTrailer": { label: "下载预告片" },
-    "download.sceneImageConcurrency": {
-      label: "剧照下载并发",
-      aliases: ["剧照并发"],
-    },
     "download.generateNfo": {
       label: "生成 NFO",
       description: "媒体服务器从 NFO 文件读取影片的标题、简介、演员等信息。",
@@ -488,7 +481,6 @@ export const settingsFields: Messages["settingsFields"] = {
     "shortcuts.openFolder": { label: "打开所在目录" },
     "shortcuts.editNfo": { label: "编辑 NFO" },
     "shortcuts.playVideo": { label: "播放视频" },
-    "ui.showLogsPanel": { label: "显示日志面板" },
     "ui.useCustomTitleBar": { label: "使用自定义标题栏", description: "切换后需要重启应用" },
     "ui.closeToTray": {
       label: "关闭窗口时最小化到托盘",
@@ -499,9 +491,6 @@ export const settingsFields: Messages["settingsFields"] = {
       label: "启动时最小化到托盘",
       aliases: ["静默启动", "启动到托盘"],
     },
-    "ui.hideDock": { label: "隐藏 Dock 图标" },
-    "ui.hideMenu": { label: "隐藏菜单栏" },
-    "ui.hideWindowButtons": { label: "隐藏窗口按钮" },
   },
   llmReasoningDescription: {
     google:
@@ -509,11 +498,6 @@ export const settingsFields: Messages["settingsFields"] = {
     deepseek:
       "选「服务端默认」时由模型自行决定；开启后可用默认强度或指定 low / high / max。开启思考模式时，温度设置不会生效。",
     default: "选「服务端默认」时由模型自行决定；具体支持哪些挡位或能否关闭，取决于所用模型和服务端。",
-  },
-  search: {
-    filterByGroup: (group: string) => `按分组筛选: ${group}`,
-    modifiedTokenHint: "仅显示已偏离默认值的设置",
-    groupTokenHint: "按分组筛选，例如 @group:数据源",
   },
   quote: (label: string) => `“${label}”`,
 };

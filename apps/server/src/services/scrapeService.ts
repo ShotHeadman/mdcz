@@ -177,6 +177,7 @@ export class ScrapeService {
           localState,
           signal,
           signalService,
+          videoMeta,
         }) =>
           await applyPosterTagBadgesIfNeeded({
             assets,
@@ -188,6 +189,7 @@ export class ScrapeService {
             logger: runtimeLoggerService.getLogger("ScrapeRunner"),
             signal,
             signalService,
+            videoMeta,
             watermarkService: posterWatermarkService,
           }),
         platform: "server",

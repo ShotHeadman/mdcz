@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { configurationSchema, defaultConfiguration } from "@mdcz/shared/config";
 import { Website } from "@mdcz/shared/enums";
+import { DEFAULT_POSTER_BADGE_ITEMS } from "@mdcz/shared/posterBadges";
 import type { CrawlerData, DownloadedAssets, FileInfo } from "@mdcz/shared/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyPosterTagBadgesIfNeeded } from "./applyPosterTagBadges";
@@ -62,16 +63,17 @@ describe("applyPosterTagBadgesIfNeeded", () => {
     ["each badge's corner", "topLeft", "topLeft,bottomRight"],
     ["a shared corner once", "bottomRight", "bottomRight"],
   ] as const)("draws badges only on a newly produced poster and records %s with the file's hash", async (_case, subtitle, stampedCorners) => {
-    const tagBadgeCorners = { ...defaultConfiguration.download.tagBadgeCorners, subtitle };
+    const tagBadgeItems = DEFAULT_POSTER_BADGE_ITEMS.map((item) =>
+      item.condition === "subtitle" ? { ...item, corner: subtitle } : item,
+    );
     const watermarkService = { applyTagBadges: vi.fn().mockResolvedValue(undefined) };
     const input = {
-      config: createConfiguration({
-        tagBadgeCorners,
-        tagBadgeImageOverrides: true,
-      }),
+      config: createConfiguration({ tagBadgeItems, tagBadgeLook: "image" }),
       crawlerData: createCrawlerData(),
       dataDir: "/tmp/data",
-      fileInfo: createFileInfo({ isSubtitled: true, subtitleTag: "中文字幕", resolution: "2160P" }),
+      // What the scrape measured outranks the file name.
+      fileInfo: createFileInfo({ isSubtitled: true, subtitleTag: "中文字幕", resolution: "1080P" }),
+      videoMeta: { width: 3840, height: 2160 },
       logger: { warn: vi.fn() },
       watermarkService,
     };
@@ -80,15 +82,9 @@ describe("applyPosterTagBadgesIfNeeded", () => {
 
     expect(watermarkService.applyTagBadges).toHaveBeenCalledWith(
       posterPath,
-      [expect.objectContaining({ label: "中字" }), expect.objectContaining({ label: "4K" })],
-      expect.objectContaining({
-        corners: tagBadgeCorners,
-        imageOverrides: true,
-        sizePercent: 100,
-        opacity: 100,
-        insetPercent: 3,
-        onWarn: expect.any(Function),
-      }),
+      [expect.objectContaining({ condition: "subtitle" }), expect.objectContaining({ condition: "fourK" })],
+      input.config.download,
+      expect.any(Function),
     );
     expect(assets.posterRecord).toEqual({
       stamp: `subtitle,fourK|${stampedCorners}|100|100|3|images`,
@@ -102,10 +98,7 @@ describe("applyPosterTagBadgesIfNeeded", () => {
 
   it.each([
     ["badges are off", { tagBadges: false }],
-    [
-      "the only matching badge is off",
-      { tagBadgeCorners: { ...defaultConfiguration.download.tagBadgeCorners, fourK: "off" as const } },
-    ],
+    ["no row matches", { tagBadgeItems: DEFAULT_POSTER_BADGE_ITEMS.filter((item) => item.condition !== "fourK") }],
   ])("records an unbadged poster when %s", async (_case, download) => {
     const watermarkService = { applyTagBadges: vi.fn().mockResolvedValue(undefined) };
 
