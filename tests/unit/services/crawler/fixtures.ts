@@ -46,6 +46,15 @@ export class FixtureNetworkClient extends NetworkClient {
   }
 
   override async getContent(url: string, init: GetTextInit = {}): Promise<Uint8Array> {
+    const fixture = this.getFixture(url);
+    if (fixture instanceof Uint8Array) {
+      this.requests.push({
+        url,
+        headers: new Headers(init.headers),
+      });
+      return fixture;
+    }
+
     const text = await this.getText(url, init);
     return new TextEncoder().encode(text);
   }

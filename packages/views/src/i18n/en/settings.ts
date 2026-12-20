@@ -454,6 +454,10 @@ export const settings = {
         label: "fantia",
         description: "Official site, good for Fantia codes.",
       },
+      [Website.DLGETCHU]: {
+        label: "DL Getchu",
+        description: "Official DL.Getchu.com product pages, matched by GETCHU codes for doujin video releases.",
+      },
     },
     partiallyEnabled: (enabled: number, total: number) => `${enabled}/${total} enabled`,
     enabledSummary: (enabled: number, total: number) => `Enabled ${enabled}/${total}`,

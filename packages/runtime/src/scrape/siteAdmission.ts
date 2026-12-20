@@ -5,11 +5,12 @@ import { type ContentType, classifyNumber, isLikelyUncensoredNumber } from "./ut
 
 export type AdmissionReject = SiteResult & { status: "skipped" };
 
-// An FC2 number carries a literal prefix; only the censored/uncensored guess can be wrong, so its sites stay in reserve.
+// FC2 and DL Getchu numbers carry a literal prefix; only the censored/uncensored guess can be wrong, so their sites stay in reserve.
 const FALLBACK_CONTENT_TYPE: Record<ContentType, ContentType | undefined> = {
   censored: "uncensored",
   uncensored: "censored",
   fc2: undefined,
+  dlgetchu: undefined,
 };
 
 type Credential = "fantiaCookie" | "javdbCookie";

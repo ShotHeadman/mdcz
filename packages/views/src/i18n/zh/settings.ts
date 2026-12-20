@@ -415,6 +415,10 @@ export const settings: Messages["settings"] = {
         description: "Kingdom 体系官网，适合 Empress、Princess、Queen、Kingdom、bambini 等特定作品。",
       },
       fantia: { label: "fantia", description: "官方站点，适合 Fantia 编号作品。" },
+      dlgetchu: {
+        label: "DL Getchu",
+        description: "DL.Getchu.com 官方商品页，按 GETCHU 番号查询，适合同人视频作品。",
+      },
     },
     partiallyEnabled: (enabled, total) => `已启用 ${enabled}/${total}`,
     enabledSummary: (enabled, total) => `已启用 ${enabled}/${total}`,

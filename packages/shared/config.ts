@@ -36,6 +36,7 @@ const DEFAULT_SITES: Website[] = [
   Website.HEYZO,
   Website.R18_DEV,
   Website.JAVMANIA,
+  Website.DLGETCHU,
 ];
 
 export const PART_STYLE_OPTIONS = ["RAW", "CD", "PART", "DISC"] as const;

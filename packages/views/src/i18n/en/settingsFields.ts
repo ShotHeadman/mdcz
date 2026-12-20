@@ -107,6 +107,8 @@ const fields: Record<FieldKey, FieldText> = {
       "R18.dev",
       "AVWikiDB",
       "JAV Mania",
+      "DL Getchu",
+      "Getchu",
     ],
   },
   "scrape.r18MetadataLanguage": { label: "R18.dev metadata language" },

@@ -1,5 +1,6 @@
 export enum Website {
   DAHLIA = "dahlia",
+  DLGETCHU = "dlgetchu",
   DMM = "dmm",
   DMM_TV = "dmm_tv",
   FALENO = "faleno",

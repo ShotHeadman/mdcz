@@ -40,6 +40,7 @@ const SITE_PRIORITY_OPTION_DEFINITIONS: SitePriorityOptionDefinition[] = [
   { id: Website.SOKMIL, sites: [Website.SOKMIL] },
   { id: Website.KINGDOM, sites: [Website.KINGDOM] },
   { id: Website.FANTIA, sites: [Website.FANTIA] },
+  { id: Website.DLGETCHU, sites: [Website.DLGETCHU] },
 ];
 
 function getAvailableOptionDefinitions(availableSites: string[]): SitePriorityOptionDefinition[] {
