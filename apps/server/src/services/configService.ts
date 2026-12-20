@@ -172,8 +172,8 @@ export class ServerConfigService {
     return await this.config.deleteProfile(name);
   }
 
-  async exportProfile(name: string, options?: { redactSecrets?: boolean }): Promise<ProfileExportOutput> {
-    return (await this.config.exportProfile(name, options)) as ProfileExportOutput;
+  async exportProfile(name: string): Promise<ProfileExportOutput> {
+    return (await this.config.exportProfile(name)) as ProfileExportOutput;
   }
 
   async importProfile(input: {

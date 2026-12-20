@@ -225,12 +225,7 @@ export const settings = {
     webUiAddress: "WebUI address",
     digestHour: { before: "Send daily at", after: ":00" },
   },
-  systemTopics: {
-    window: "Window",
-    tray: "Tray",
-    shortcuts: "Shortcuts",
-    shortcutsHint: "Applies in the scrape workbench only.",
-  },
+  systemTopics: { window: "Window", tray: "Tray", shortcuts: "Workbench shortcuts" },
   advancedTopics: {
     sources: "Source order",
     sourceNames: {
@@ -536,7 +531,6 @@ export const settings = {
     create: "New profile",
     importMenu: "Import profile…",
     exportMenu: "Export current profile…",
-    exportRedactedMenu: "Export for sharing (no secrets)…",
     deleteProfileAction: (name: string) => `Delete profile ${name}`,
     resetDefaults: "Restore defaults",
     resetDescriptionLead: "This resets ",
@@ -578,8 +572,7 @@ export const settings = {
     switched: (name: string) => `Switched to profile "${name}"`,
     deleted: (name: string) => `Deleted profile "${name}"`,
     resetSucceeded: (name: string) => `Profile "${name}" reset to defaults`,
-    exported: (name: string) => `Profile "${name}" exported (contains API keys and cookies; keep it private)`,
-    exportedRedacted: (name: string) => `Shareable copy of "${name}" exported (API keys and cookies cleared)`,
+    exported: (name: string) => `Profile "${name}" exported`,
     imported: (name: string) => `Profile "${name}" imported`,
     overwritten: (name: string) => `Profile "${name}" overwritten and imported`,
     loadFailed: (error: string) => `Failed to load settings: ${error}`,
@@ -592,7 +585,6 @@ export const settings = {
     hideAdvanced: "Hide advanced settings",
     searchPlaceholder: "Search settings",
     clearSearch: "Clear search",
-    modifiedOnly: "Modified",
     noMatches: "No matching settings",
   },
   crossField: {

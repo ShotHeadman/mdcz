@@ -304,16 +304,13 @@ test("profile capsule is inert while loading or while an auto-save is in flight"
   );
   await screen.getByRole("button", { name: "default" }).click();
   const exportAction = page.getByRole("button", { name: "导出当前档案..." });
-  const exportRedactedAction = page.getByRole("button", { name: "导出分享副本（不含密钥）..." });
   const deleteAltAction = page.getByRole("button", { name: "删除配置档案 alt" });
   await expect.element(exportAction).toBeEnabled();
-  await expect.element(exportRedactedAction).toBeEnabled();
   await expect.element(deleteAltAction).toBeEnabled();
 
   inFlight = 1;
   for (const listener of listeners) listener();
   await expect.element(exportAction).toBeDisabled();
-  await expect.element(exportRedactedAction).toBeDisabled();
   await expect.element(deleteAltAction).toBeDisabled();
   await expect.element(page.getByRole("button", { name: "alt", exact: true })).toBeDisabled();
 });

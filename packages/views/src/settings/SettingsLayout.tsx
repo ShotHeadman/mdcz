@@ -16,7 +16,7 @@ interface SettingsLayoutProps {
   onCreateProfile: () => void;
   onDeleteProfile: (name: string) => void;
   onResetConfig: () => void;
-  onExportProfile: (options?: { redactSecrets?: boolean }) => void;
+  onExportProfile: () => void;
   onImportProfile: () => void;
   children: ReactNode;
 }

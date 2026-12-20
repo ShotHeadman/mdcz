@@ -18,7 +18,6 @@ import {
   serializeConfigurationDocument,
 } from "@mdcz/shared/configCodec";
 import { NotFoundError } from "@mdcz/shared/error";
-import { redactConfigurationSecrets } from "@mdcz/shared/settingsRegistry";
 import { convertLegacyConfiguration, type LegacyConfigurationConversion, removeLibraryNaming } from "./legacyLibrary";
 
 export {
@@ -407,9 +406,9 @@ export class RuntimeConfigService {
     return await this.store.deleteProfile(name);
   }
 
-  async exportProfile(name: string, options?: { redactSecrets?: boolean }): Promise<RuntimeProfileExportOutput> {
+  async exportProfile(name: string): Promise<RuntimeProfileExportOutput> {
     const configuration = name === this.store.activeProfile ? await this.get() : undefined;
-    return await this.store.exportProfile(name, configuration, options);
+    return await this.store.exportProfile(name, configuration);
   }
 
   async importProfile(input: {
@@ -632,21 +631,16 @@ export class RuntimeConfigProfileStore {
     return { profileName };
   }
 
-  async exportProfile(
-    name: string,
-    configuration?: Configuration,
-    options?: { redactSecrets?: boolean },
-  ): Promise<RuntimeProfileExportOutput> {
+  async exportProfile(name: string, configuration?: Configuration): Promise<RuntimeProfileExportOutput> {
     const profileName = normalizeRuntimeProfileName(name);
-    const loaded =
+    const exportedConfiguration =
       profileName === this.activeProfileName && configuration
         ? configuration
         : await this.readProfileConfiguration(this.getExistingProfilePath(profileName), profileName);
-    const exportedConfiguration = options?.redactSecrets ? redactConfigurationSecrets(loaded) : loaded;
 
     return {
       profileName,
-      fileName: `${profileName}${options?.redactSecrets ? "-shared" : ""}${CONFIGURATION_FILE_EXTENSIONS.toml}`,
+      fileName: `${profileName}${CONFIGURATION_FILE_EXTENSIONS.toml}`,
       content: serializeConfiguration(exportedConfiguration, "toml"),
     };
   }

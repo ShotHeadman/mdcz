@@ -26,7 +26,7 @@ import { toast } from "sonner";
 import { useT } from "../i18n";
 import { SegmentedChoice } from "../settings/SegmentedChoice";
 import { shouldRenderFieldInSectionMode, useSettingsSectionMode } from "../settings/SettingsSectionModeContext";
-import { useSettingsInFlightSaves, useSettingsServices } from "../settings/SettingsServices";
+import { useSettingsServices } from "../settings/SettingsServices";
 import { SettingHint } from "../settings/SettingTopic";
 import type { FieldKey } from "../settings/settingsRegistry";
 import { useAutoSaveField } from "../settings/useAutoSaveField";
@@ -406,7 +406,6 @@ function CookieValidateButton({ fieldKey }: { fieldKey: FieldKey }) {
   const t = useT();
   const form = useFormContext<FieldValues>();
   const services = useSettingsServices();
-  const inFlightSaves = useSettingsInFlightSaves();
   const [checking, setChecking] = useState(false);
   const siteName = fieldKey.includes("javdb") ? "JavDB" : fieldKey.includes("javbus") ? "JavBus" : "Fantia";
 
@@ -443,14 +442,7 @@ function CookieValidateButton({ fieldKey }: { fieldKey: FieldKey }) {
   };
 
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      className="h-7 text-xs"
-      onClick={handleCheck}
-      disabled={checking || inFlightSaves > 0}
-    >
+    <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={handleCheck} disabled={checking}>
       {checking ? (
         <>
           <Loader2 className="mr-1 h-3 w-3 animate-spin" /> {t.configForm.verifying}

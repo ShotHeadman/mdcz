@@ -3,9 +3,7 @@ import { FIELD_REGISTRY, type FieldAnchor, type FieldEntry } from "./settingsReg
 
 export interface SettingsBrowseStateInput {
   query: string;
-  onlyModified?: boolean;
   showAdvanced: boolean;
-  modifiedKeys: ReadonlySet<string>;
   target?: "desktop" | "server";
 }
 
@@ -20,16 +18,13 @@ export interface SettingsBrowseState {
 
 export function buildSettingsBrowseState({
   query,
-  onlyModified = false,
   showAdvanced,
-  modifiedKeys,
   target,
 }: SettingsBrowseStateInput): SettingsBrowseState {
-  const parsedQuery = parseSettingsQuery(query, onlyModified);
+  const parsedQuery = parseSettingsQuery(query);
   const visibleEntries = getVisibleEntries(FIELD_REGISTRY, {
     parsedQuery,
     showAdvanced,
-    modifiedKeys,
     target,
   });
   const visibleKeySet = new Set(visibleEntries.map((entry) => entry.key));

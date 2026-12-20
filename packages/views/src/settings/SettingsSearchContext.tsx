@@ -10,9 +10,6 @@ import { FIELD_KEYS, type FieldAnchor, flattenConfig } from "./settingsRegistry"
 interface SettingsSearchContextValue {
   query: string;
   setQuery: (value: string) => void;
-  onlyModified: boolean;
-  toggleOnlyModified: () => void;
-  modifiedCount: number;
   hasActiveFilters: boolean;
   resultCount: number;
   isAdvancedVisible: boolean;
@@ -41,7 +38,6 @@ export function SettingsSearchProvider({
   const services = useSettingsServices();
   const target = services.settingsTarget;
   const [query, setQuery] = useState("");
-  const [onlyModified, setOnlyModified] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const deferredQuery = useDeferredValue(query);
   const watchedValues = useWatch({
@@ -69,12 +65,10 @@ export function SettingsSearchProvider({
     () =>
       buildSettingsBrowseState({
         query: deferredQuery,
-        onlyModified,
         showAdvanced,
-        modifiedKeys,
         target,
       }),
-    [deferredQuery, modifiedKeys, onlyModified, showAdvanced, target],
+    [deferredQuery, showAdvanced, target],
   );
   const {
     visibleEntries,
@@ -95,16 +89,12 @@ export function SettingsSearchProvider({
     (anchor: FieldAnchor) => visiblePublicAnchorSet.has(anchor),
     [visiblePublicAnchorSet],
   );
-  const toggleOnlyModified = useCallback(() => setOnlyModified((current) => !current), []);
   const toggleShowAdvanced = useCallback(() => setShowAdvanced((current) => !current), []);
 
   const value = useMemo<SettingsSearchContextValue>(
     () => ({
       query,
       setQuery,
-      onlyModified,
-      toggleOnlyModified,
-      modifiedCount: modifiedKeys.size,
       hasActiveFilters,
       resultCount: visibleEntries.length,
       isAdvancedVisible,
@@ -123,10 +113,7 @@ export function SettingsSearchProvider({
       isAnchorVisible,
       isFieldModified,
       isFieldVisible,
-      modifiedKeys.size,
-      onlyModified,
       query,
-      toggleOnlyModified,
       toggleShowAdvanced,
       visibleEntries.length,
     ],

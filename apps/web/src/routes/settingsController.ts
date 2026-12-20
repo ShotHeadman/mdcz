@@ -95,8 +95,8 @@ export const createProfileActions = (queryClient: QueryClient): SettingsProfileA
   create: async (name, options) => await api.config.profiles.create({ name, copyFromActive: options?.copyFromActive }),
   switch: async (name) => await api.config.profiles.switch({ name }),
   delete: async (name) => await api.config.profiles.delete({ name }),
-  export: async (name, options) => {
-    const result = await api.config.profiles.export({ name, redactSecrets: options?.redactSecrets });
+  export: async (name) => {
+    const result = await api.config.profiles.export({ name });
     triggerDownload(result.fileName, result.content, "application/toml;charset=utf-8");
     return result;
   },

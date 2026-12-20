@@ -227,7 +227,7 @@ export const settingsFields: Messages["settingsFields"] = {
     "download.downloadFanart": { label: "下载背景图" },
     "download.downloadSceneImages": {
       label: "下载剧照",
-      description: "多部影片共用同一文件夹时自动跳过（防止混淆）。",
+      description: "多部影片共用同一文件夹时会自动跳过剧照，避免混淆。",
     },
     "download.downloadTrailer": { label: "下载预告片" },
     "download.generateNfo": {

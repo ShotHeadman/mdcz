@@ -31,7 +31,6 @@ import {
   configImportInputSchema,
   configPathInputSchema,
   configProfileCreateInputSchema,
-  configProfileExportInputSchema,
   configProfileImportInputSchema,
   configProfileNameInputSchema,
   configUpdateInputSchema,
@@ -191,11 +190,8 @@ export const appRouter = t.router({
         .input(configProfileNameInputSchema)
         .mutation(async ({ ctx, input }) => await ctx.services.config.deleteProfile(input.name)),
       export: protectedProcedure
-        .input(configProfileExportInputSchema)
-        .mutation(
-          async ({ ctx, input }) =>
-            await ctx.services.config.exportProfile(input.name, { redactSecrets: input.redactSecrets }),
-        ),
+        .input(configProfileNameInputSchema)
+        .mutation(async ({ ctx, input }) => await ctx.services.config.exportProfile(input.name)),
       import: protectedProcedure.input(configProfileImportInputSchema).mutation(async ({ ctx, input }) => {
         try {
           return await ctx.services.config.importProfile(input);
