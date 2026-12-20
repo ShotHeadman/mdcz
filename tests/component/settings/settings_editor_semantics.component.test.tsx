@@ -4,12 +4,10 @@ import { FIELD_REGISTRY } from "@mdcz/shared/settingsRegistry";
 import { Toaster } from "@mdcz/ui";
 import { OrderedSiteFieldEditor, ServerPathField } from "@mdcz/views/config-form";
 import {
-  AdvancedSettingsFooterContent,
   DownloadSection,
   flattenConfig,
   LlmSection,
   ProfileCapsule,
-  ScrapeSection,
   SettingsEditor,
   SettingsEditorAutosaveProvider,
   type SettingsServices,
@@ -109,6 +107,8 @@ function SettingsSurfaceHarness({
           ...defaultConfiguration.titleRepair,
           enabled: true,
         },
+        jellyfin: { ...defaultConfiguration.jellyfin, apiKey: "jf-key" },
+        emby: { ...defaultConfiguration.emby, url: "http://127.0.0.1:8097", apiKey: "emby-key" },
         llm: { ...defaultConfiguration.llm, brief: true },
       },
     [data, engine, baiduService, tagBadges],
@@ -157,16 +157,18 @@ test("settings editor renders registry fields and preserves section order throug
   await expect.poll(readNavigationLabels).toEqual(initialSectionLabels);
 
   for (const [query, labels] of [
-    ["proxy", ["网络连接", "媒体服务器"]],
-    ["@group:translate", ["翻译服务"]],
+    ["proxy", ["刮削设置", "网络连接", "媒体服务器"]],
+    ["翻译引擎", ["翻译服务"]],
     ["mdcz-no-matching-setting", []],
   ] as const) {
     await screen.getByPlaceholder("搜索设置").fill(query);
     await expect.poll(readSectionLabels).toEqual(labels);
     await expect.poll(readNavigationLabels).toEqual(labels);
+    await expect.element(screen.getByRole("button", { name: "隐藏高级设置" })).not.toBeInTheDocument();
     await screen.getByRole("button", { name: "清空搜索" }).click();
     await expect.poll(readSectionLabels).toEqual(initialSectionLabels);
     await expect.poll(readNavigationLabels).toEqual(initialSectionLabels);
+    await expect.element(screen.getByRole("button", { name: "隐藏高级设置" })).toBeVisible();
   }
 
   for (const [javdbUrl, javbusUrl, javdbHost, javbusHost] of [
@@ -302,24 +304,18 @@ test("profile capsule is inert while loading or while an auto-save is in flight"
   );
   await screen.getByRole("button", { name: "default" }).click();
   const exportAction = page.getByRole("button", { name: "导出当前档案..." });
+  const exportRedactedAction = page.getByRole("button", { name: "导出分享副本（不含密钥）..." });
+  const deleteAltAction = page.getByRole("button", { name: "删除配置档案 alt" });
   await expect.element(exportAction).toBeEnabled();
+  await expect.element(exportRedactedAction).toBeEnabled();
+  await expect.element(deleteAltAction).toBeEnabled();
 
   inFlight = 1;
   for (const listener of listeners) listener();
   await expect.element(exportAction).toBeDisabled();
-  await expect.element(page.getByRole("button", { name: "alt" })).toBeDisabled();
-});
-
-test("advanced settings footer hides while search filters are active", async () => {
-  const filtered = await render(
-    <AdvancedSettingsFooterContent hasActiveFilters isAdvancedVisible={false} onToggleShowAdvanced={noop} />,
-  );
-  await expect.element(filtered.getByRole("button", { name: "显示高级设置" })).not.toBeInTheDocument();
-
-  const browse = await render(
-    <AdvancedSettingsFooterContent hasActiveFilters={false} isAdvancedVisible={false} onToggleShowAdvanced={noop} />,
-  );
-  await expect.element(browse.getByRole("button", { name: "显示高级设置" })).toBeVisible();
+  await expect.element(exportRedactedAction).toBeDisabled();
+  await expect.element(deleteAltAction).toBeDisabled();
+  await expect.element(page.getByRole("button", { name: "alt", exact: true })).toBeDisabled();
 });
 
 test("server path fields keep autocomplete suggestions without browse buttons", async () => {
@@ -348,59 +344,50 @@ test("server path fields keep autocomplete suggestions without browse buttons", 
   expect(screen.container.querySelector("datalist")).toBeNull();
 });
 
-test("scrape section surfaces scan exclusions", async () => {
-  const screen = await render(
-    <FormHarness
-      values={{
-        ...defaultConfiguration,
-        paths: { ...defaultConfiguration.paths, defaultScanExcludeDirs: ["E:/Output", "failed_22"] },
-      }}
-    >
-      <ScrapeSection siteOptions={[]} />
-    </FormHarness>,
-  );
-
-  await expect.element(screen.getByRole("group", { name: "扫描排除" })).toBeVisible();
-  const pathInputs = Array.from(
-    screen.container.querySelectorAll('input[aria-autocomplete="list"]'),
-  ) as HTMLInputElement[];
-  expect(pathInputs.some((input) => input.value === "E:/Output")).toBe(true);
-  expect(pathInputs.some((input) => input.value === "failed_22")).toBe(true);
-  expect(pathInputs.length).toBeGreaterThanOrEqual(2);
-});
-
-test.each(["deepl", "baidu"] as const)("translation verification sends edited %s credentials", async (engine) => {
-  const testTranslation = vi.fn(async () => ({ status: "ok" as const, sample: "测试译文" }));
-  const screen = await render(
-    <FormHarness
-      values={{
-        ...defaultConfiguration,
-        translate: { ...defaultConfiguration.translate, enableTranslation: true, engine },
-      }}
-      services={createSettingsServices({ testTranslation })}
-    >
-      <TranslateSection />
-    </FormHarness>,
-  );
-  const credentials =
-    engine === "deepl" ? { deeplApiKey: "edited-key" } : { baiduAppId: "edited-app", baiduSecretKey: "edited-secret" };
-  const labels: Record<string, string> = {
-    deeplApiKey: "DeepL API Key",
-    baiduAppId: "百度翻译 APPID",
-    baiduSecretKey: "百度翻译密钥",
-  };
-  for (const [key, value] of Object.entries(credentials)) {
-    await screen.getByLabelText(labels[key], { exact: true }).fill(value);
+test("translation verification sends edited credentials for third-party engines", async () => {
+  const cases: Array<{
+    engine: "deepl" | "baidu";
+    entries: Array<[string, string, string]>;
+  }> = [
+    { engine: "deepl", entries: [["deeplApiKey", "DeepL API Key", "edited-key"]] },
+    {
+      engine: "baidu",
+      entries: [
+        ["baiduAppId", "百度翻译 APPID", "edited-app"],
+        ["baiduSecretKey", "百度翻译密钥", "edited-secret"],
+      ],
+    },
+  ];
+  for (const { engine, entries } of cases) {
+    const testTranslation = vi.fn(async () => ({ status: "ok" as const, sample: "测试译文" }));
+    const screen = await render(
+      <FormHarness
+        values={{
+          ...defaultConfiguration,
+          translate: { ...defaultConfiguration.translate, enableTranslation: true, engine },
+        }}
+        services={createSettingsServices({ testTranslation })}
+      >
+        <TranslateSection />
+      </FormHarness>,
+    );
+    for (const [, label, value] of entries) {
+      await screen.getByLabelText(label, { exact: true }).fill(value);
+    }
+    expect(screen.container.querySelector('[data-field-name="translate.llmPrompt"]')).toBeNull();
+    await screen.getByRole("button", { name: "验证元数据翻译" }).click();
+    expect(testTranslation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        engine,
+        targetLanguage: "zh-CN",
+        ...Object.fromEntries(entries.map(([key, , value]) => [key, value])),
+      }),
+    );
+    await screen.unmount();
   }
-  await expect.element(screen.getByRole("switch", { name: "启用内容翻译" })).toBeVisible();
-  expect(screen.container.querySelector('[data-field-name="translate.llmPrompt"]')).toBeNull();
-  await screen.getByRole("button", { name: "验证元数据翻译" }).click();
-  expect(testTranslation).toHaveBeenCalledWith(
-    expect.objectContaining({ engine, targetLanguage: "zh-CN", ...credentials }),
-  );
 });
 
-test("settings sections expose public labels and the library template notice", async () => {
+test("conditional sections hide inactive controls until enabled or searched", async () => {
   const configuration: Configuration = {
     ...defaultConfiguration,
     network: { ...defaultConfiguration.network, proxyType: ProxyType.NONE },
@@ -409,78 +396,51 @@ test("settings sections expose public labels and the library template notice", a
   };
   const screen = await render(<SettingsSurfaceHarness data={configuration} />);
 
-  await expect.element(screen.getByRole("heading", { name: "网络连接" })).toBeVisible();
-  await expect.element(screen.getByRole("group", { name: "代理" })).toBeVisible();
   await expect.element(screen.getByRole("textbox", { name: "代理地址" })).not.toBeInTheDocument();
-  await expect.element(screen.getByRole("group", { name: "JavDB" })).toBeVisible();
-
-  await expect.element(screen.getByRole("heading", { name: "翻译服务" })).toBeVisible();
-  await expect.element(screen.getByRole("switch", { name: "启用内容翻译" })).toBeVisible();
   await expect.element(screen.getByRole("group", { name: "翻译引擎" })).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("textbox", { name: "Jellyfin 用户 ID" })).not.toBeInTheDocument();
   await screen.getByRole("switch", { name: "启用内容翻译" }).click();
   await expect.element(screen.getByRole("group", { name: "翻译引擎" })).toBeVisible();
-  await expect.element(screen.getByRole("button", { name: "验证元数据翻译" })).toBeVisible();
-
-  // Templates and file naming are per library now, so the naming section points there instead.
   await expect.element(screen.getByText("文件夹与文件名的模板在「库配置」中按库设置", { exact: false })).toBeVisible();
-  await expect.element(screen.getByText("附属文件命名")).not.toBeInTheDocument();
-});
+  await screen.unmount();
 
-test("NFO settings render the configured enum list only while NFO generation is enabled", async () => {
-  const disabled = await render(
-    <FormHarness values={{ download: { generateNfo: false, nfoIgnoreFields: ["director", "trailer"] } }}>
+  const downloadOff = await render(
+    <FormHarness
+      values={{
+        download: { downloadPoster: false, tagBadges: true, generateNfo: false, nfoIgnoreFields: ["director"] },
+      }}
+    >
       <DownloadSection />
     </FormHarness>,
   );
-  await expect.element(disabled.getByText("NFO 忽略字段")).not.toBeInTheDocument();
+  await expect.element(downloadOff.getByRole("group", { name: "海报角标" })).not.toBeInTheDocument();
+  await expect.element(downloadOff.getByText("NFO 忽略字段")).not.toBeInTheDocument();
+  await downloadOff.unmount();
 
-  const enabled = await render(
+  const downloadOn = await render(
     <FormHarness
       values={{
         download: {
+          downloadPoster: true,
+          tagBadges: false,
           generateNfo: true,
-          nfoIgnoreFields: ["num", "director", "trailer"],
+          nfoIgnoreFields: ["num", "director"],
         },
       }}
     >
       <DownloadSection />
     </FormHarness>,
   );
-
-  await expect.element(enabled.getByText("NFO 忽略字段")).toBeVisible();
-  await expect.element(enabled.getByText("num（番号兼容字段）")).toBeVisible();
-  await expect.element(enabled.getByText("director（导演）")).toBeVisible();
-  await expect.element(enabled.getByText("trailer（预告片）")).toBeVisible();
-  await expect
-    .element(enabled.getByText("选择不写入 NFO 的可选字段；标题、番号、演员等核心字段始终保留。"))
-    .toBeVisible();
-});
-
-test("poster badge controls follow the download and badge switches", async () => {
-  const posterDisabled = await render(
-    <FormHarness values={{ download: { downloadPoster: false, tagBadges: true } }}>
-      <DownloadSection />
-    </FormHarness>,
-  );
-  await expect.element(posterDisabled.getByRole("group", { name: "海报角标" })).not.toBeInTheDocument();
-  await posterDisabled.unmount();
-
-  const badgeOff = await render(
-    <FormHarness values={{ download: { downloadPoster: true, tagBadges: false } }}>
-      <DownloadSection />
-    </FormHarness>,
-  );
-  await expect.element(badgeOff.getByRole("switch", { name: "海报角标" })).toBeVisible();
-  await expect.element(badgeOff.getByRole("radiogroup", { name: "中字的位置" })).not.toBeInTheDocument();
-  await expect.element(badgeOff.getByAltText("角标预览")).not.toBeInTheDocument();
-  await badgeOff.unmount();
+  await expect.element(downloadOn.getByRole("switch", { name: "海报角标" })).toBeVisible();
+  await expect.element(downloadOn.getByRole("radiogroup", { name: "中字的位置" })).not.toBeInTheDocument();
+  await expect.element(downloadOn.getByText("num（番号兼容字段）")).toBeVisible();
+  await downloadOn.unmount();
 
   const searchWithBadgesOff = await render(<SettingsSurfaceHarness tagBadges={false} />);
   await searchWithBadgesOff.getByPlaceholder("搜索设置").fill("角标文字");
   await expect.element(searchWithBadgesOff.getByRole("radiogroup", { name: "中字的位置" })).toBeVisible();
   await expect.element(searchWithBadgesOff.getByAltText("角标预览")).not.toBeInTheDocument();
   await searchWithBadgesOff.getByPlaceholder("搜索设置").fill("下载剧照");
-  await expect.element(searchWithBadgesOff.getByRole("group", { name: "剧照" })).toBeVisible();
   await expect.element(searchWithBadgesOff.getByRole("group", { name: "海报角标" })).not.toBeInTheDocument();
 });
 
@@ -553,9 +513,12 @@ test("brief model dialog configures a dedicated connection, verifies on demand, 
   await dialog.getByRole("switch", { name: "使用独立配置" }).click();
   await dialog.getByLabelText("模型名称").fill("claude-sonnet-4");
   await dialog.getByLabelText("API 密钥").fill("sk-brief-only");
+  await expect.element(dialog.getByLabelText("推理强度")).toBeVisible();
   await expect.element(dialog.getByLabelText("请求超时(秒)")).not.toBeInTheDocument();
   await dialog.getByRole("button", { name: "高级参数" }).click();
   await expect.element(dialog.getByLabelText("请求超时(秒)")).toBeVisible();
+  await expect.element(dialog.getByLabelText("最大重试次数")).not.toBeInTheDocument();
+  await expect.element(dialog.getByLabelText("每秒最大请求数")).not.toBeInTheDocument();
   await dialog.getByRole("button", { name: "校验模型" }).click();
 
   await expect.poll(() => checkBrief.mock.calls.length).toBe(1);

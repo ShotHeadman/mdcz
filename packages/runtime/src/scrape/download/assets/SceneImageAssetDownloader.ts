@@ -14,6 +14,8 @@ import {
 } from "./helpers";
 import type { AssetDownloader, DownloadExecutionContext, DownloadExecutionPlan } from "./types";
 
+const SCENE_IMAGE_CONCURRENCY = 5;
+
 const listExistingSceneImages = async (sceneDir: string, inventory: DirectoryInventory): Promise<string[]> =>
   (await inventory.files(sceneDir, (name) => SCENE_IMAGE_FILE_PATTERN.test(name)))
     .map((entry) => join(sceneDir, entry.name))
@@ -68,7 +70,7 @@ export class SceneImageAssetDownloader implements AssetDownloader {
       sceneFolder: plan.config.paths.sceneImagesFolder,
       sceneImageSets,
       targetSceneCount,
-      maxConcurrent: plan.config.download.sceneImageConcurrency,
+      maxConcurrent: SCENE_IMAGE_CONCURRENCY,
       dedupeAgainstPaths: sceneImageComparisonPaths,
       signal: plan.signal,
       onSceneProgress: plan.callbacks?.onSceneProgress,

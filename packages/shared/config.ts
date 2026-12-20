@@ -155,14 +155,14 @@ export const llmConnectionSchema = z.object({
   reasoning: z.enum(LLM_REASONING_OPTIONS).default("default"),
   outputFormat: z.enum(LLM_OUTPUT_FORMAT_OPTIONS).default("none"),
   timeout: z.number().int().min(1).max(300).default(120),
-  maxRetries: z.number().int().min(1).max(20).default(3),
-  maxRequestsPerSecond: z.number().int().min(1).max(100).default(1),
 });
 export type LlmConnectionSettings = z.infer<typeof llmConnectionSchema>;
 export type LlmConnectionSettingsInput = z.input<typeof llmConnectionSchema>;
 
 /** Default connection used by translation and the AI number fallback, plus Brief settings and optional dedicated model. */
 export const llmSchema = llmConnectionSchema.extend({
+  maxRetries: z.number().int().min(1).max(20).default(3),
+  maxRequestsPerSecond: z.number().int().min(1).max(100).default(1),
   /** The Brief page. It is turned on only after a planning check passes against the effective Brief model. */
   brief: z.boolean().default(false),
   briefSendKey: z.enum(BRIEF_SEND_KEY_OPTIONS).default("enter"),
@@ -188,7 +188,6 @@ export const downloadSchema = z.object({
   downloadTrailer: z.boolean().default(true),
   generateNfo: z.boolean().default(true),
   nfoIgnoreFields: z.array(z.enum(NFO_FIELD_OPTIONS)).default([]),
-  sceneImageConcurrency: z.number().int().min(1).max(20).default(5),
   keepThumb: z.boolean().default(true),
   keepPoster: z.boolean().default(true),
   keepFanart: z.boolean().default(true),
@@ -237,21 +236,17 @@ const embySchema = z.object({
 });
 
 const shortcutsSchema = z.object({
-  startOrStopScrape: z.string().default("S"),
-  retryScrape: z.string().default("R"),
-  openFolder: z.string().default("F"),
-  editNfo: z.string().default("E"),
-  playVideo: z.string().default("P"),
+  startOrStopScrape: z.string().default(""),
+  retryScrape: z.string().default(""),
+  openFolder: z.string().default(""),
+  editNfo: z.string().default(""),
+  playVideo: z.string().default(""),
 });
 
 const uiSchema = z.object({
   theme: z.enum(ThemeMode).default(ThemeMode.SYSTEM),
-  showLogsPanel: z.boolean().default(true),
   closeToTray: z.boolean().default(false),
   startMinimizedToTray: z.boolean().default(false),
-  hideDock: z.boolean().default(false),
-  hideMenu: z.boolean().default(false),
-  hideWindowButtons: z.boolean().default(false),
   useCustomTitleBar: z.boolean().default(true),
 });
 

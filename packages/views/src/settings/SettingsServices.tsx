@@ -5,6 +5,11 @@ import type {
   ApiKeyDto,
   AppPreviewPosterBadgesInput,
   IntegrationStatusResponse,
+  LlmTestInputDto,
+  LlmTestResponse,
+  MediaServerTestInputDto,
+  MediaServerTestResponse,
+  NetworkCheckCookiesInput,
   NetworkCheckCookiesResponse,
   SiteConnectivityProbeResponse,
   TranslateTestInputDto,
@@ -65,7 +70,7 @@ export interface SettingsServices {
   suggestDirectoryPath?: (path: string) => Promise<PathAutocompleteResult>;
   /** Plans a fixed request with the AI model as edited; the Brief switch saves only when this passes. */
   checkBrief: (settings: LlmConnectionSettings) => Promise<BriefCheckResponse>;
-  checkCookies: () => Promise<NetworkCheckCookiesResponse>;
+  checkCookies: (input?: NetworkCheckCookiesInput) => Promise<NetworkCheckCookiesResponse>;
   ensureWatermarkDirectory: () => Promise<SettingsWatermarkDirectoryInfo>;
   getInFlightSaves: () => number;
   subscribeInFlightSaves?: (listener: () => void) => () => void;
@@ -79,6 +84,8 @@ export interface SettingsServices {
   relaunchApp: () => Promise<void>;
   resetConfig: (path?: string) => Promise<unknown>;
   saveConfig: (config?: Partial<Configuration>) => Promise<unknown>;
+  testLlm?: (input: LlmTestInputDto) => Promise<LlmTestResponse>;
+  testMediaServer?: (input: MediaServerTestInputDto) => Promise<MediaServerTestResponse>;
   testTranslation: (input: SettingsTranslateTestInput) => Promise<TranslateTestResponse>;
   updateCurrentConfigCache?: (flatPayload: Record<string, unknown>) => void;
 }

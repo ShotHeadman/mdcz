@@ -1,12 +1,16 @@
-import type { LlmConnectionSettings, LlmSettings } from "@mdcz/shared/config";
+import { type LlmConnectionSettings, type LlmSettings, llmConnectionSchema } from "@mdcz/shared/config";
+import { toErrorMessage } from "@mdcz/shared/error";
 import { fitLlmChoices, llmServiceChoices, missingLlmSettings } from "@mdcz/shared/llm";
-import { AlertCircle } from "lucide-react";
-import { useEffect } from "react";
+import { Button } from "@mdcz/ui";
+import { AlertCircle, Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { type FieldValues, useFormContext, useWatch } from "react-hook-form";
+import { toast } from "sonner";
 import { BoolField, EnumField, NumberField, SecretField, TextField, UrlField } from "../../config-form/FieldRenderer";
 import { useT } from "../../i18n";
 import { BriefModelField } from "../BriefModelField";
 import { useOptionalSettingsSearch } from "../SettingsSearchContext";
+import { useSettingsServices } from "../SettingsServices";
 import { SettingTopic, SettingValues } from "../SettingTopic";
 
 const options = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
@@ -76,20 +80,10 @@ export function LlmSection() {
         </SettingValues>
         <UrlField name="llm.baseUrl" caption={label("llm.baseUrl")} />
         <SecretField name="llm.apiKey" caption={label("llm.apiKey")} />
+        {!searching && <TestLlmButton />}
       </SettingTopic>
 
-      <SettingTopic title={text.generation} fields={["llm.temperature", "llm.reasoning", "llm.outputFormat"]}>
-        <SettingValues hint={fields["llm.temperature"].description}>
-          <NumberField
-            name="llm.temperature"
-            min={0}
-            max={2}
-            step={0.1}
-            optional
-            caption={label("llm.temperature")}
-            description={null}
-          />
-        </SettingValues>
+      <SettingTopic title={text.generation} fields={["llm.reasoning", "llm.outputFormat", "llm.temperature"]}>
         <SettingValues
           hint={
             t.settingsFields.llmReasoningDescription[
@@ -110,6 +104,17 @@ export function LlmSection() {
             caption={label("llm.outputFormat")}
             description={null}
             options={choices.outputFormat.map((value) => ({ value, label: t.settings.options.llmOutputFormat[value] }))}
+          />
+        </SettingValues>
+        <SettingValues hint={fields["llm.temperature"].description}>
+          <NumberField
+            name="llm.temperature"
+            min={0}
+            max={2}
+            step={0.1}
+            optional
+            caption={label("llm.temperature")}
+            description={null}
           />
         </SettingValues>
       </SettingTopic>
@@ -145,5 +150,59 @@ export function LlmSection() {
         )}
       </SettingTopic>
     </div>
+  );
+}
+
+/** Tests the default AI model connection using the form's current values, saved or not. */
+function TestLlmButton() {
+  const t = useT();
+  const services = useSettingsServices();
+  const form = useFormContext<FieldValues>();
+  const [testing, setTesting] = useState(false);
+
+  if (!services.testLlm) return null;
+
+  const handleTest = async () => {
+    const parsed = llmConnectionSchema.safeParse({
+      serviceType: form.getValues("llm.serviceType"),
+      apiFormat: form.getValues("llm.apiFormat"),
+      modelName: String(form.getValues("llm.modelName") ?? "").trim(),
+      baseUrl: String(form.getValues("llm.baseUrl") ?? "").trim(),
+      apiKey: String(form.getValues("llm.apiKey") ?? ""),
+      reasoning: form.getValues("llm.reasoning"),
+      outputFormat: form.getValues("llm.outputFormat"),
+      temperature: form.getValues("llm.temperature"),
+      timeout: form.getValues("llm.timeout"),
+    });
+    if (!parsed.success) {
+      toast.error(t.settings.briefModel.invalidConfig, { id: "llm-test" });
+      return;
+    }
+
+    setTesting(true);
+    try {
+      const result = await services.testLlm?.(parsed.data);
+      if (!result) return;
+      const text = t.settings.llmTest;
+      if (result.status === "ok") toast.success(text.ok, { id: "llm-test" });
+      else if (result.status === "failed") toast.error(`${text.failed}: ${result.error}`, { id: "llm-test" });
+      else toast.error(text[result.status], { id: "llm-test" });
+    } catch (error) {
+      toast.error(t.settings.testFailed(toErrorMessage(error, t.common.unknownError)), { id: "llm-test" });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={handleTest} disabled={testing}>
+      {testing ? (
+        <>
+          <Loader2 className="mr-1 h-3 w-3 animate-spin" /> {t.settings.testingConnection}
+        </>
+      ) : (
+        t.settings.testConnection
+      )}
+    </Button>
   );
 }

@@ -109,6 +109,8 @@ const fields: Record<FieldKey, FieldText> = {
       "JAV Mania",
       "DL Getchu",
       "Getchu",
+      "direct",
+      "bypass proxy",
     ],
   },
   "scrape.r18MetadataLanguage": { label: "R18.dev metadata language" },
@@ -237,11 +239,11 @@ const fields: Record<FieldKey, FieldText> = {
     aliases: ["aggregation", "parallel crawler"],
   },
   "aggregation.perCrawlerTimeoutMs": {
-    label: "Per-site timeout (ms)",
+    label: "Per-site timeout (s)",
     aliases: ["aggregation", "timeout", "single crawler timeout"],
   },
   "aggregation.globalTimeoutMs": {
-    label: "Global timeout (ms)",
+    label: "Global timeout (s)",
     description: "Total time allowed to aggregate one movie; must be greater than the per-site timeout.",
     aliases: ["aggregation", "timeout", "global timeout"],
   },
@@ -285,10 +287,6 @@ const fields: Record<FieldKey, FieldText> = {
     description: "Skipped when multiple movies share a folder (prevents mixing).",
   },
   "download.downloadTrailer": { label: "Download trailer" },
-  "download.sceneImageConcurrency": {
-    label: "Scene image download concurrency",
-    aliases: ["scene images", "download concurrency", "parallel"],
-  },
   "download.generateNfo": {
     label: "Generate NFO",
     description: "Media servers read the title, plot, actors and other details of a movie from its NFO file.",
@@ -561,7 +559,6 @@ const fields: Record<FieldKey, FieldText> = {
   "shortcuts.openFolder": { label: "Open containing folder" },
   "shortcuts.editNfo": { label: "Edit NFO" },
   "shortcuts.playVideo": { label: "Play video" },
-  "ui.showLogsPanel": { label: "Show log panel", aliases: ["logs", "log panel"] },
   "ui.useCustomTitleBar": {
     label: "Use custom title bar",
     description: "Requires restarting the app after switching.",
@@ -576,9 +573,6 @@ const fields: Record<FieldKey, FieldText> = {
     label: "Start minimized to tray",
     aliases: ["tray", "silent start"],
   },
-  "ui.hideDock": { label: "Hide Dock icon" },
-  "ui.hideMenu": { label: "Hide menu bar" },
-  "ui.hideWindowButtons": { label: "Hide window buttons" },
 };
 
 export const settingsFields = {
@@ -591,11 +585,6 @@ export const settingsFields = {
       "Server default lets the model decide; enable to use default effort or pick low / high / max. Temperature has no effect in thinking mode.",
     default:
       "Server default lets the model decide; whether disabling or specific effort levels are supported depends on the model and server.",
-  },
-  search: {
-    filterByGroup: (group: string) => `Filter by group: ${group}`,
-    modifiedTokenHint: "Only show settings that differ from their defaults",
-    groupTokenHint: "Filter by group, e.g. @group:network",
   },
   quote: (label: string) => `“${label}”`,
 };

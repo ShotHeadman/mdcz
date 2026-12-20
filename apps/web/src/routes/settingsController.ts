@@ -15,7 +15,7 @@ import { queryKeys } from "../lib/queryKeys";
 
 export const createSettingsServices = (queryClient: QueryClient): SettingsServices => ({
   browsePath: desktop?.browse,
-  checkCookies: async () => await api.network.checkCookies(),
+  checkCookies: async (input) => await api.network.checkCookies(input),
   decrementInFlightSaves: useSettingsSavingStore.getState().decrementInFlight,
   ensureWatermarkDirectory: async () => await api.app.ensureWatermarkDirectory(),
   getInFlightSaves: () => useSettingsSavingStore.getState().inFlight,
@@ -76,6 +76,8 @@ export const createSettingsServices = (queryClient: QueryClient): SettingsServic
       },
   settingsTarget: desktop ? "desktop" : "server",
   subscribeInFlightSaves: useSettingsSavingStore.subscribe,
+  testLlm: async (input) => await api.llm.test(input),
+  testMediaServer: async (input) => await api.mediaServer.test(input),
   testTranslation: async (input) => await api.translate.test(input),
   checkBrief: async (settings) => await api.brief.check(settings),
   updateCurrentConfigCache: (flatPayload: Record<string, unknown>) => {
@@ -90,11 +92,11 @@ export const createSettingsServices = (queryClient: QueryClient): SettingsServic
 
 export const createProfileActions = (queryClient: QueryClient): SettingsProfileActions => ({
   reset: async () => await api.config.reset(),
-  create: async (name) => await api.config.profiles.create({ name }),
+  create: async (name, options) => await api.config.profiles.create({ name, copyFromActive: options?.copyFromActive }),
   switch: async (name) => await api.config.profiles.switch({ name }),
   delete: async (name) => await api.config.profiles.delete({ name }),
-  export: async (name) => {
-    const result = await api.config.profiles.export({ name });
+  export: async (name, options) => {
+    const result = await api.config.profiles.export({ name, redactSecrets: options?.redactSecrets });
     triggerDownload(result.fileName, result.content, "application/toml;charset=utf-8");
     return result;
   },

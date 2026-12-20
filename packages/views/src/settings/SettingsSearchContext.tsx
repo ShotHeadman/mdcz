@@ -4,19 +4,20 @@ import { useFormContext, useWatch } from "react-hook-form";
 import { focusSettingField } from "./focusSettingField";
 import { useSettingsServices } from "./SettingsServices";
 import { buildSettingsBrowseState } from "./settingsBrowseState";
-import { getSettingsSuggestions, replaceLastToken, type SettingsSuggestion, valuesEqual } from "./settingsFilter";
+import { valuesEqual } from "./settingsFilter";
 import { FIELD_KEYS, type FieldAnchor, flattenConfig } from "./settingsRegistry";
 
 interface SettingsSearchContextValue {
   query: string;
   setQuery: (value: string) => void;
+  onlyModified: boolean;
+  toggleOnlyModified: () => void;
+  modifiedCount: number;
   hasActiveFilters: boolean;
   resultCount: number;
-  suggestions: SettingsSuggestion[];
   isAdvancedVisible: boolean;
   hasVisibleAdvancedEntries: boolean;
   toggleShowAdvanced: () => void;
-  applySuggestion: (suggestion: SettingsSuggestion) => void;
   isFieldVisible: (key: string) => boolean;
   isFieldModified: (key: string) => boolean;
   isAnchorVisible: (anchor: FieldAnchor) => boolean;
@@ -40,6 +41,7 @@ export function SettingsSearchProvider({
   const services = useSettingsServices();
   const target = services.settingsTarget;
   const [query, setQuery] = useState("");
+  const [onlyModified, setOnlyModified] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const deferredQuery = useDeferredValue(query);
   const watchedValues = useWatch({
@@ -48,7 +50,6 @@ export function SettingsSearchProvider({
   }) as unknown[];
 
   const defaultValues = useMemo(() => flattenConfig(defaultConfig), [defaultConfig]);
-  const suggestions = useMemo(() => getSettingsSuggestions(query), [query]);
 
   const modifiedKeys = useMemo(() => {
     if (!defaultConfigReady) {
@@ -68,11 +69,12 @@ export function SettingsSearchProvider({
     () =>
       buildSettingsBrowseState({
         query: deferredQuery,
+        onlyModified,
         showAdvanced,
         modifiedKeys,
         target,
       }),
-    [deferredQuery, modifiedKeys, showAdvanced, target],
+    [deferredQuery, modifiedKeys, onlyModified, showAdvanced, target],
   );
   const {
     visibleEntries,
@@ -82,10 +84,6 @@ export function SettingsSearchProvider({
     isAdvancedVisible,
     hasVisibleAdvancedEntries,
   } = browseState;
-
-  const applySuggestion = useCallback((suggestion: SettingsSuggestion) => {
-    setQuery((previous) => replaceLastToken(previous, suggestion.insertValue));
-  }, []);
 
   const focusFirstMatch = useCallback(() => {
     visibleEntries.some((entry) => focusSettingField(entry.key));
@@ -97,24 +95,27 @@ export function SettingsSearchProvider({
     (anchor: FieldAnchor) => visiblePublicAnchorSet.has(anchor),
     [visiblePublicAnchorSet],
   );
+  const toggleOnlyModified = useCallback(() => setOnlyModified((current) => !current), []);
+  const toggleShowAdvanced = useCallback(() => setShowAdvanced((current) => !current), []);
+
   const value = useMemo<SettingsSearchContextValue>(
     () => ({
       query,
       setQuery,
+      onlyModified,
+      toggleOnlyModified,
+      modifiedCount: modifiedKeys.size,
       hasActiveFilters,
       resultCount: visibleEntries.length,
-      suggestions,
       isAdvancedVisible,
       hasVisibleAdvancedEntries,
-      toggleShowAdvanced: () => setShowAdvanced((current) => !current),
-      applySuggestion,
+      toggleShowAdvanced,
       isFieldVisible,
       isFieldModified,
       isAnchorVisible,
       focusFirstMatch,
     }),
     [
-      applySuggestion,
       focusFirstMatch,
       hasActiveFilters,
       hasVisibleAdvancedEntries,
@@ -122,8 +123,11 @@ export function SettingsSearchProvider({
       isAnchorVisible,
       isFieldModified,
       isFieldVisible,
+      modifiedKeys.size,
+      onlyModified,
       query,
-      suggestions,
+      toggleOnlyModified,
+      toggleShowAdvanced,
       visibleEntries.length,
     ],
   );

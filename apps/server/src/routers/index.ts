@@ -30,6 +30,8 @@ import {
   cancelCandidatesInputSchema,
   configImportInputSchema,
   configPathInputSchema,
+  configProfileCreateInputSchema,
+  configProfileExportInputSchema,
   configProfileImportInputSchema,
   configProfileNameInputSchema,
   configUpdateInputSchema,
@@ -44,6 +46,7 @@ import {
   libraryRelinkInputSchema,
   libraryRestoreIgnoredInputSchema,
   librarySummaryInputSchema,
+  llmTestInputSchema,
   logListInputSchema,
   maintenanceApplyInputSchema,
   maintenanceDiscardSessionInputSchema,
@@ -51,6 +54,8 @@ import {
   maintenanceStartInputSchema,
   maintenanceUpdateDraftInputSchema,
   mediaRootEnsurePathInputSchema,
+  mediaServerTestInputSchema,
+  networkCheckCookiesInputSchema,
   nfoReadInputSchema,
   nfoWriteInputSchema,
   personSyncStartInputSchema,
@@ -131,7 +136,19 @@ export const appRouter = t.router({
       .mutation(async ({ ctx, input }) => await ctx.services.runtimeActions.probeSiteConnectivity(input)),
   }),
   network: t.router({
-    checkCookies: protectedProcedure.mutation(async ({ ctx }) => await ctx.services.runtimeActions.checkCookies()),
+    checkCookies: protectedProcedure
+      .input(networkCheckCookiesInputSchema)
+      .mutation(async ({ ctx, input }) => await ctx.services.runtimeActions.checkCookies(input)),
+  }),
+  llm: t.router({
+    test: protectedProcedure
+      .input(llmTestInputSchema)
+      .mutation(async ({ ctx, input }) => await ctx.services.runtimeActions.testLlm(input)),
+  }),
+  mediaServer: t.router({
+    test: protectedProcedure
+      .input(mediaServerTestInputSchema)
+      .mutation(async ({ ctx, input }) => await ctx.services.runtimeActions.testMediaServer(input)),
   }),
   translate: t.router({
     test: protectedProcedure
@@ -162,8 +179,11 @@ export const appRouter = t.router({
     profiles: t.router({
       list: protectedProcedure.query(async ({ ctx }) => await ctx.services.config.listProfiles()),
       create: protectedProcedure
-        .input(configProfileNameInputSchema)
-        .mutation(async ({ ctx, input }) => await ctx.services.config.createProfile(input.name)),
+        .input(configProfileCreateInputSchema)
+        .mutation(
+          async ({ ctx, input }) =>
+            await ctx.services.config.createProfile(input.name, { copyFromActive: input.copyFromActive }),
+        ),
       switch: protectedProcedure
         .input(configProfileNameInputSchema)
         .mutation(async ({ ctx, input }) => await ctx.services.config.switchProfile(input.name)),
@@ -171,8 +191,11 @@ export const appRouter = t.router({
         .input(configProfileNameInputSchema)
         .mutation(async ({ ctx, input }) => await ctx.services.config.deleteProfile(input.name)),
       export: protectedProcedure
-        .input(configProfileNameInputSchema)
-        .mutation(async ({ ctx, input }) => await ctx.services.config.exportProfile(input.name)),
+        .input(configProfileExportInputSchema)
+        .mutation(
+          async ({ ctx, input }) =>
+            await ctx.services.config.exportProfile(input.name, { redactSecrets: input.redactSecrets }),
+        ),
       import: protectedProcedure.input(configProfileImportInputSchema).mutation(async ({ ctx, input }) => {
         try {
           return await ctx.services.config.importProfile(input);

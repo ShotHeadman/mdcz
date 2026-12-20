@@ -79,6 +79,20 @@ describe("RuntimeConfigProfileStore", () => {
     });
     expect((await store.exportProfile("json-imported")).content).toContain("timeout = 44");
 
+    await store.createProfile("copied", {
+      ...defaultConfiguration,
+      network: { ...defaultConfiguration.network, timeout: 33, javdbCookie: "sid=secret" },
+      llm: { ...defaultConfiguration.llm, apiKey: "sk-main", modelName: "gpt-test" },
+      notifications: { ...defaultConfiguration.notifications, barkUrl: "https://api.day.app/secret-key" },
+    });
+    const sharedExport = await store.exportProfile("copied", undefined, { redactSecrets: true });
+    expect(sharedExport.fileName).toBe("copied-shared.toml");
+    expect(sharedExport.content).toContain("timeout = 33");
+    expect(sharedExport.content).toContain('modelName = "gpt-test"');
+    expect(sharedExport.content).not.toContain("sid=secret");
+    expect(sharedExport.content).not.toContain("sk-main");
+    expect(sharedExport.content).not.toContain("secret-key");
+
     await expect(
       store.importProfile({
         name: "bad",

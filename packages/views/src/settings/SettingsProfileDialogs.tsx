@@ -22,7 +22,7 @@ export type SettingsProfileImportMode = "new" | "overwrite";
 
 interface SettingsProfileDialogsProps {
   activeProfile: string | null;
-  deletableProfiles: string[];
+  busy?: boolean;
   deleteProfileDialogOpen: boolean;
   deleteProfileName: string;
   importDialogOpen: boolean;
@@ -31,6 +31,7 @@ interface SettingsProfileDialogsProps {
   importMode: SettingsProfileImportMode;
   importProfileName: string;
   importTargetName: string;
+  newProfileCopyFromActive: boolean;
   newProfileDialogOpen: boolean;
   newProfileName: string;
   overwriteProfileName: string;
@@ -40,11 +41,11 @@ interface SettingsProfileDialogsProps {
   onCreateProfile: () => void;
   onDeleteProfile: () => void;
   onDeleteProfileDialogOpenChange: (open: boolean) => void;
-  onDeleteProfileNameChange: (name: string) => void;
   onImportDialogOpenChange: (open: boolean) => void;
   onImportModeChange: (mode: SettingsProfileImportMode) => void;
   onImportProfile: () => void;
   onImportProfileNameChange: (name: string) => void;
+  onNewProfileCopyFromActiveChange: (copy: boolean) => void;
   onNewProfileDialogOpenChange: (open: boolean) => void;
   onNewProfileNameChange: (name: string) => void;
   onOverwriteProfileNameChange: (name: string) => void;
@@ -66,6 +67,7 @@ export function SettingsProfileDialogs(props: SettingsProfileDialogsProps) {
   const t = useT();
   const text = t.settings.profiles;
   const saving = useSettingsInFlightSaves() > 0;
+  const busy = Boolean(props.busy);
 
   return (
     <>
@@ -84,14 +86,14 @@ export function SettingsProfileDialogs(props: SettingsProfileDialogsProps) {
           </DialogHeader>
           <DialogFooter className="gap-2">
             <DialogClose asChild>
-              <Button variant="outline" className={PROFILE_DIALOG_SECONDARY_BUTTON_CLASS_NAME}>
+              <Button variant="outline" disabled={busy} className={PROFILE_DIALOG_SECONDARY_BUTTON_CLASS_NAME}>
                 {t.common.cancel}
               </Button>
             </DialogClose>
             <Button
               variant="destructive"
               className={PROFILE_DIALOG_PRIMARY_BUTTON_CLASS_NAME}
-              disabled={saving}
+              disabled={saving || busy}
               onClick={props.onReset}
             >
               {text.confirmReset}
@@ -109,27 +111,63 @@ export function SettingsProfileDialogs(props: SettingsProfileDialogsProps) {
             <DialogTitle className="text-2xl font-semibold tracking-tight">{text.create}</DialogTitle>
             <DialogDescription className="text-sm leading-6">{text.createDescription}</DialogDescription>
           </DialogHeader>
-          <Input
-            value={props.newProfileName}
-            onChange={(event) => props.onNewProfileNameChange(event.target.value)}
-            placeholder={text.namePlaceholder}
-            className={PROFILE_DIALOG_INPUT_CLASS_NAME}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                props.onCreateProfile();
-              }
-            }}
-          />
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <div className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">
+                {text.createSource}
+              </div>
+              <div className="grid grid-cols-2 gap-2 rounded-[var(--radius-quiet)] bg-surface-low/80 p-1">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => props.onNewProfileCopyFromActiveChange(true)}
+                  className={cn(
+                    "rounded-[var(--radius-quiet-sm)] px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40",
+                    props.newProfileCopyFromActive
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {text.createCopyCurrent}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => props.onNewProfileCopyFromActiveChange(false)}
+                  className={cn(
+                    "rounded-[var(--radius-quiet-sm)] px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40",
+                    !props.newProfileCopyFromActive
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {text.createFromDefaults}
+                </button>
+              </div>
+            </div>
+            <Input
+              value={props.newProfileName}
+              disabled={busy}
+              onChange={(event) => props.onNewProfileNameChange(event.target.value)}
+              placeholder={text.namePlaceholder}
+              className={PROFILE_DIALOG_INPUT_CLASS_NAME}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !busy && !(props.newProfileCopyFromActive && saving)) {
+                  props.onCreateProfile();
+                }
+              }}
+            />
+          </div>
           <DialogFooter className="gap-2">
             <DialogClose asChild>
-              <Button variant="outline" className={PROFILE_DIALOG_SECONDARY_BUTTON_CLASS_NAME}>
+              <Button variant="outline" disabled={busy} className={PROFILE_DIALOG_SECONDARY_BUTTON_CLASS_NAME}>
                 {t.common.cancel}
               </Button>
             </DialogClose>
             <Button
               className={PROFILE_DIALOG_PRIMARY_BUTTON_CLASS_NAME}
               onClick={props.onCreateProfile}
-              disabled={!props.newProfileName.trim()}
+              disabled={busy || (props.newProfileCopyFromActive && saving) || !props.newProfileName.trim()}
             >
               {text.createAction}
             </Button>
@@ -144,23 +182,13 @@ export function SettingsProfileDialogs(props: SettingsProfileDialogsProps) {
               {text.menuTitle}
             </p>
             <DialogTitle className="text-2xl font-semibold tracking-tight">{text.deleteTitle}</DialogTitle>
-            <DialogDescription className="text-sm leading-6">{text.deleteDescription}</DialogDescription>
+            <DialogDescription className="text-sm leading-6">
+              {text.deleteConfirm(props.deleteProfileName)}
+            </DialogDescription>
           </DialogHeader>
-          <Select value={props.deleteProfileName} onValueChange={props.onDeleteProfileNameChange}>
-            <SelectTrigger className={PROFILE_DIALOG_SELECT_TRIGGER_CLASS_NAME}>
-              <SelectValue placeholder={text.selectProfile} />
-            </SelectTrigger>
-            <SelectContent>
-              {props.deletableProfiles.map((profile) => (
-                <SelectItem key={profile} value={profile}>
-                  {profile}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
           <DialogFooter className="gap-2">
             <DialogClose asChild>
-              <Button variant="outline" className={PROFILE_DIALOG_SECONDARY_BUTTON_CLASS_NAME}>
+              <Button variant="outline" disabled={busy} className={PROFILE_DIALOG_SECONDARY_BUTTON_CLASS_NAME}>
                 {t.common.cancel}
               </Button>
             </DialogClose>
@@ -168,7 +196,7 @@ export function SettingsProfileDialogs(props: SettingsProfileDialogsProps) {
               variant="destructive"
               className={PROFILE_DIALOG_PRIMARY_BUTTON_CLASS_NAME}
               onClick={props.onDeleteProfile}
-              disabled={!props.deleteProfileName}
+              disabled={busy || !props.deleteProfileName}
             >
               {t.common.delete}
             </Button>
@@ -201,6 +229,7 @@ export function SettingsProfileDialogs(props: SettingsProfileDialogsProps) {
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={busy}
                   className={PROFILE_DIALOG_SECONDARY_BUTTON_CLASS_NAME}
                   onClick={props.onBrowseImportFile}
                 >
@@ -216,6 +245,7 @@ export function SettingsProfileDialogs(props: SettingsProfileDialogsProps) {
               <div className="grid grid-cols-2 gap-2 rounded-[var(--radius-quiet)] bg-surface-low/80 p-1">
                 <button
                   type="button"
+                  disabled={busy}
                   onClick={() => props.onImportModeChange("new")}
                   className={cn(
                     "rounded-[var(--radius-quiet-sm)] px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40",
@@ -228,6 +258,7 @@ export function SettingsProfileDialogs(props: SettingsProfileDialogsProps) {
                 </button>
                 <button
                   type="button"
+                  disabled={busy}
                   onClick={() => props.onImportModeChange("overwrite")}
                   className={cn(
                     "rounded-[var(--radius-quiet-sm)] px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40",
@@ -248,11 +279,12 @@ export function SettingsProfileDialogs(props: SettingsProfileDialogsProps) {
                 </div>
                 <Input
                   value={props.importProfileName}
+                  disabled={busy}
                   onChange={(event) => props.onImportProfileNameChange(event.target.value)}
                   placeholder={text.importNamePlaceholder}
                   className={PROFILE_DIALOG_INPUT_CLASS_NAME}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter" && !saving) {
+                    if (event.key === "Enter" && !saving && !busy) {
                       props.onImportProfile();
                     }
                   }}
@@ -263,7 +295,11 @@ export function SettingsProfileDialogs(props: SettingsProfileDialogsProps) {
                 <div className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">
                   {text.overwriteTarget}
                 </div>
-                <Select value={props.overwriteProfileName} onValueChange={props.onOverwriteProfileNameChange}>
+                <Select
+                  value={props.overwriteProfileName}
+                  disabled={busy}
+                  onValueChange={props.onOverwriteProfileNameChange}
+                >
                   <SelectTrigger className={PROFILE_DIALOG_SELECT_TRIGGER_CLASS_NAME}>
                     <SelectValue placeholder={text.selectOverwriteTarget} />
                   </SelectTrigger>
@@ -284,14 +320,14 @@ export function SettingsProfileDialogs(props: SettingsProfileDialogsProps) {
 
           <DialogFooter className="gap-2">
             <DialogClose asChild>
-              <Button variant="outline" className={PROFILE_DIALOG_SECONDARY_BUTTON_CLASS_NAME}>
+              <Button variant="outline" disabled={busy} className={PROFILE_DIALOG_SECONDARY_BUTTON_CLASS_NAME}>
                 {t.common.cancel}
               </Button>
             </DialogClose>
             <Button
               className={PROFILE_DIALOG_PRIMARY_BUTTON_CLASS_NAME}
               onClick={props.onImportProfile}
-              disabled={saving || !props.importFilePath || !props.importTargetName}
+              disabled={saving || busy || !props.importFilePath || !props.importTargetName}
             >
               {text.importAction}
             </Button>
