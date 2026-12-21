@@ -809,7 +809,7 @@ describe("buildServer scrape integration", () => {
     }
   });
 
-  it("applies configured poster tag badges with the same runtime rendering used by desktop", async () => {
+  it("applies configured badges to the poster and the landscape image, and drops the image once it is off", async () => {
     const root = await createTempRoot("scrape-runtime-watermark");
     await writeFile(join(root, "ABC-123.mp4"), "video");
     const sourcePoster = Buffer.concat([
@@ -840,22 +840,23 @@ describe("buildServer scrape integration", () => {
           downloadSceneImages: false,
           downloadTrailer: false,
           tagBadges: true,
+          landscapeBadges: true,
           tagBadgeItems: [{ condition: "censored", corner: "bottomRight" }],
         },
       },
     });
-
-    const startResponse = await fastify.inject({
-      method: "POST",
-      url: "/trpc/scrape.start",
-      headers: { authorization: `Bearer ${token}` },
-      payload: {
-        executionMode: "batch",
-        refs: [{ rootId, relativePath: "ABC-123.mp4" }],
-        libraryId,
-      },
-    });
-    await waitForScrapeRunStatus(fastify, token, startResponse.json().result.data.runId, "completed");
+    const scrape = async (relativePath: string) => {
+      const startResponse = await fastify.inject({
+        method: "POST",
+        url: "/trpc/scrape.start",
+        headers: { authorization: `Bearer ${token}` },
+        payload: { executionMode: "batch", refs: [{ rootId, relativePath }], libraryId },
+      });
+      expect(startResponse.statusCode, startResponse.body).toBe(200);
+      await waitForScrapeRunStatus(fastify, token, startResponse.json().result.data.runId, "completed");
+    };
+    const movieDir = "JAV_output/Actor A/ABC-123";
+    await scrape("ABC-123.mp4");
 
     const expectedPosterPath = join(root, "expected-poster.png");
     await writeFile(expectedPosterPath, sourcePoster);
@@ -865,7 +866,7 @@ describe("buildServer scrape integration", () => {
       (await services.config.get()).download,
     );
 
-    const serverPoster = await readFile(join(root, "JAV_output/Actor A/ABC-123/poster.png"));
+    const serverPoster = await readFile(join(root, movieDir, "poster.png"));
     const expectedPoster = await readFile(expectedPosterPath);
     const [serverPixels, expectedPixels, sourcePixels] = await Promise.all([
       sharp(serverPoster).raw().toBuffer(),
@@ -874,6 +875,16 @@ describe("buildServer scrape integration", () => {
     ]);
     expect(serverPixels.equals(sourcePixels)).toBe(false);
     expect(serverPixels).toEqual(expectedPixels);
+
+    const landscapePath = join(root, movieDir, "landscape.jpg");
+    const landscape = await readFile(landscapePath);
+    expect(await sharp(landscape).metadata()).toMatchObject({ width: 400, height: 225 });
+    await services.config.update({ download: { downloadPoster: false, tagBadges: false } });
+    await scrape(`${movieDir}/ABC-123.mp4`);
+    expect(await readFile(landscapePath)).toEqual(landscape);
+    await services.config.update({ download: { landscapeBadges: false } });
+    await scrape(`${movieDir}/ABC-123.mp4`);
+    await expect(readFile(landscapePath)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it.each([

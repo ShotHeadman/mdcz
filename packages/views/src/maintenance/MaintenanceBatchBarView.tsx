@@ -1,4 +1,10 @@
-import type { MaintenanceItemResult, MaintenancePresetId, PathDiff, PosterRebuild } from "@mdcz/shared/types";
+import type {
+  LandscapeUpdate,
+  MaintenanceItemResult,
+  MaintenancePresetId,
+  PathDiff,
+  PosterRebuild,
+} from "@mdcz/shared/types";
 import {
   Button,
   Dialog,
@@ -23,6 +29,7 @@ export interface MaintenanceBatchBarPreviewGroup {
   id: string;
   ready: boolean;
   poster?: PosterRebuild;
+  landscape?: LandscapeUpdate;
   subtitle: string;
   title: string;
 }
@@ -263,7 +270,9 @@ export function MaintenanceBatchBarView({
                           {group.hasPathChange && <span>{t.maintenance.pathWillChange}</span>}
                           {group.poster === "redraw" && <span>{t.maintenance.posterWillRedraw}</span>}
                           {group.poster === "kept" && <span>{t.maintenance.posterKept}</span>}
-                          {!group.hasPathChange && !group.poster && group.diffCount === 0 && (
+                          {group.landscape === "draw" && <span>{t.maintenance.landscapeWillDraw}</span>}
+                          {group.landscape === "remove" && <span>{t.maintenance.landscapeWillRemove}</span>}
+                          {!group.hasPathChange && !group.poster && !group.landscape && group.diffCount === 0 && (
                             <span>{t.maintenance.noExtraChanges}</span>
                           )}
                         </div>

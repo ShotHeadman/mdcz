@@ -80,6 +80,7 @@ const buildMaintenanceSnapshotView = (snapshot: MaintenanceActiveSessionSnapshot
           ...(preview.proposedCrawlerData ? { proposedCrawlerData: preview.proposedCrawlerData } : {}),
           ...(preview.imageAlternatives ? { imageAlternatives: preview.imageAlternatives } : {}),
           ...(preview.poster ? { poster: preview.poster } : {}),
+          ...(preview.landscape ? { landscape: preview.landscape } : {}),
         };
         return [item.fileId, item];
       }),

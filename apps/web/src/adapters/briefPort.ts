@@ -118,7 +118,7 @@ const createWebBriefPort = (navigate: {
     return library;
   },
   previewNaming: async (settings) => (await api.libraries.previewNaming(settings)).items,
-  previewPosterBadges: async (input) => (await api.app.previewPosterBadges(input)).imageDataUrl,
+  previewPosterBadges: (input) => api.app.previewPosterBadges(input),
   ignoreHealth: async (input) => {
     await api.library.ignoreHealth(input);
     await refreshLibraries();

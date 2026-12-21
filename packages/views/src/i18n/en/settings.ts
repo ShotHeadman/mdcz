@@ -95,7 +95,7 @@ export const settings = {
   translateFields: { title: "Title", plot: "Plot", genres: "Genres" } as Record<TranslationField, string>,
   badgePreview: {
     title: "Badge preview",
-    roundedCorners: "Rounded poster",
+    roundedCorners: "Rounded corners",
     failed: (error: string) => `Failed to render the badge preview: ${error}`,
   },
   badgeImages: {
@@ -299,11 +299,13 @@ export const settings = {
     fanart: "Fanart",
     sceneImages: "Scene images",
     trailer: "Trailer",
-    badges: "Poster badges",
+    badges: "Badges",
+    badgesHint:
+      "After changing tags or badge settings, maintenance tasks (Re-merge, Refresh in place, Organize locally) redraw the badges.",
     badgeLook: "Look",
     badgeLooks: { arrow: "Arrow", pill: "Pill", tag: "Tag", image: "Image" },
     badgeRows: {
-      hint: "Click a corner of the small poster to place a badge. Badges in the same corner stack in list order.",
+      hint: "Click a corner of the small frame to place a badge. Badges in the same corner stack in list order.",
       add: "Add badge",
       remove: (badge: string) => `Remove ${badge}`,
       corner: (badge: string) => `Corner of ${badge}`,

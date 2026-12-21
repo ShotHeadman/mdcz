@@ -3,11 +3,10 @@ import { toErrorMessage } from "@mdcz/shared/error";
 import type { CrawlerData, DownloadedAssets, FileInfo, NfoLocalState, VideoMeta } from "@mdcz/shared/types";
 import type { RuntimeScrapeSignalService } from "../FileScraper";
 import { PosterWatermarkService } from "../PosterWatermarkService";
-import { hashPosterFile, resolvePosterBadgeStamp } from "../posterBadges";
+import { hashImageFile, resolveBadgeStamp } from "../posterBadges";
 import { throwIfAborted } from "../utils/abort";
 
-/** Badges go only on a poster this run produced, so they never stack; the record says what the file carries. */
-export const applyPosterTagBadgesIfNeeded = async (input: {
+export interface BadgeOutputInput {
   assets: DownloadedAssets;
   config: Pick<Configuration, "download">;
   crawlerData: CrawlerData;
@@ -19,14 +18,19 @@ export const applyPosterTagBadgesIfNeeded = async (input: {
   signalService?: Pick<RuntimeScrapeSignalService, "showLogText">;
   /** What a scrape measured; maintenance leaves it out and the NFO's record stands in. */
   videoMeta?: VideoMeta;
-  watermarkService?: Pick<PosterWatermarkService, "applyTagBadges">;
-}): Promise<DownloadedAssets> => {
+}
+
+/** Badges go only on a poster this run produced, so they never stack; the record says what the file carries. */
+export const applyPosterTagBadgesIfNeeded = async (
+  input: BadgeOutputInput & { watermarkService?: Pick<PosterWatermarkService, "applyTagBadges"> },
+): Promise<DownloadedAssets> => {
   const posterPath = input.assets.poster;
   if (!posterPath || !input.assets.downloaded.includes(posterPath)) {
     return input.assets;
   }
 
-  const { badges, stamp } = resolvePosterBadgeStamp(
+  const { badges, stamp } = resolveBadgeStamp(
+    "poster",
     input.crawlerData,
     input.fileInfo,
     input.localState,
@@ -51,5 +55,5 @@ export const applyPosterTagBadgesIfNeeded = async (input: {
     throwIfAborted(input.signal);
   }
 
-  return { ...input.assets, posterRecord: { stamp: drawn, sha256: await hashPosterFile(posterPath) } };
+  return { ...input.assets, posterRecord: { stamp: drawn, sha256: await hashImageFile(posterPath) } };
 };

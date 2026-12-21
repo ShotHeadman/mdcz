@@ -61,7 +61,7 @@ const toStringArray = (value: unknown): string[] =>
 
 const getNodeText = (value: unknown): string | undefined => toStringValue(toRecord(value)?.["#text"] ?? value);
 
-const parsePosterRecord = (node: Record<string, unknown> | undefined): PosterRecord | undefined => {
+const parseImageRecord = (node: Record<string, unknown> | undefined): PosterRecord | undefined => {
   const sha256 = toStringValue(node?.["@_sha256"]);
   if (!sha256) return undefined;
   const record = { stamp: toStringValue(node?.["#text"]) ?? "", sha256 };
@@ -248,7 +248,8 @@ export const parseNfoSnapshot = (xml: string): ParsedNfoSnapshot => {
       fileinfo: toRecord(movieNode.fileinfo),
       sourcePin: pinnedSite && pinnedUrl ? { site: pinnedSite, url: pinnedUrl } : undefined,
       dateAdded: toStringValue(movieNode.dateadded),
-      posterRecord: parsePosterRecord(toRecord(mdczNode?.poster_record)),
+      posterRecord: parseImageRecord(toRecord(mdczNode?.poster_record)),
+      landscapeRecord: parseImageRecord(toRecord(mdczNode?.landscape_record)),
       foreignElements: Object.fromEntries(Object.entries(movieNode).filter(([name]) => !MDCZ_NFO_ELEMENTS.has(name))),
     }),
   };

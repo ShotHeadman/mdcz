@@ -203,7 +203,7 @@ export const nfoIgnoreFieldsToEnabledFields = (
 ): readonly NfoField[] | undefined =>
   ignoredFields === undefined ? undefined : NFO_FIELD_OPTIONS.filter((field) => !ignoredFields.includes(field));
 
-const buildPosterRecordNode = ({ stamp, sha256, cut }: PosterRecord): Record<string, unknown> => ({
+const buildImageRecordNode = ({ stamp, sha256, cut }: PosterRecord): Record<string, unknown> => ({
   ...(cut && {
     "@_source": cut.source,
     "@_crop": [cut.crop.x, cut.crop.y, cut.crop.width, cut.crop.height].join(","),
@@ -250,7 +250,8 @@ const buildMdczNode = (
     source_url: sourcePin ? { "@_site": sourcePin.site, "#text": sourcePin.url } : undefined,
     thumb_source_url: thumbSourceUrl,
     poster_source_url: posterSourceUrl,
-    poster_record: posterRecord && buildPosterRecordNode(posterRecord),
+    poster_record: posterRecord && buildImageRecordNode(posterRecord),
+    landscape_record: options?.assets?.landscapeRecord && buildImageRecordNode(options.assets.landscapeRecord),
     fanart_source_url: fanartSourceUrl,
     trailer_source_url: trailerSourceUrl,
     scene_images: sceneImageUrls.length > 0 ? { image: sceneImageUrls } : undefined,
@@ -402,7 +403,7 @@ export class NfoGenerator {
   mergePosterRecordXml(existingXml: string, record: PosterRecord): string {
     const root = requireXmlRecord(parser.parse(existingXml), "Invalid NFO root");
     const movie = requireXmlRecord(root.movie, "Invalid NFO movie node");
-    movie.mdcz = { ...toRecordOrEmpty(movie.mdcz), poster_record: buildPosterRecordNode(record) };
+    movie.mdcz = { ...toRecordOrEmpty(movie.mdcz), poster_record: buildImageRecordNode(record) };
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${builder.build(root)}`;
   }
 

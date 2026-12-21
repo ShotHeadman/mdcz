@@ -3,6 +3,7 @@ import type { RootFileRef } from "./mediaRef";
 import type {
   CrawlerData,
   FieldDiff,
+  LandscapeUpdate,
   LocalScanEntry,
   MaintenanceImageAlternatives,
   MaintenancePresetId,
@@ -102,6 +103,7 @@ export interface MaintenanceSessionPreview {
   proposedCrawlerData: CrawlerData | null;
   imageAlternatives?: MaintenanceImageAlternatives;
   poster?: PosterRebuild;
+  landscape?: LandscapeUpdate;
   entry?: LocalScanEntry;
   createdAt: Date;
   updatedAt: Date;

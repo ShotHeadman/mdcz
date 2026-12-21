@@ -8,7 +8,7 @@ import {
 } from "@mdcz/shared/posterBadges";
 import type { CrawlerData, FileInfo, NfoLocalState, VideoMeta } from "@mdcz/shared/types";
 import { describe, expect, it } from "vitest";
-import { resolvePosterBadgeStamp } from "./posterBadges";
+import { type BadgedImage, resolveBadgeStamp } from "./posterBadges";
 
 const createCrawlerData = (overrides: Partial<CrawlerData> = {}): CrawlerData => ({
   title: "Sample",
@@ -40,6 +40,7 @@ const allConditions = (): PosterBadgeItem[] => [
 
 const resolve = (
   input: {
+    image?: BadgedImage;
     data?: Partial<CrawlerData>;
     fileInfo?: Partial<FileInfo>;
     localState?: NfoLocalState;
@@ -47,7 +48,8 @@ const resolve = (
     download?: Partial<typeof defaultConfiguration.download>;
   } = {},
 ) =>
-  resolvePosterBadgeStamp(
+  resolveBadgeStamp(
+    input.image ?? "poster",
     createCrawlerData(input.data),
     createFileInfo(input.fileInfo),
     input.localState,
@@ -59,7 +61,7 @@ const recorded = (width: number, durationinseconds: number): NfoLocalState => ({
   fileinfo: { streamdetails: { video: { width, height: width / 2, durationinseconds } } },
 });
 
-describe("resolvePosterBadgeStamp", () => {
+describe("resolveBadgeStamp", () => {
   it.each<[string, Parameters<typeof resolve>[0], PosterBadgeCondition[]]>([
     [
       "a subtitled censored file named 4K",
@@ -112,8 +114,13 @@ describe("resolvePosterBadgeStamp", () => {
   });
 
   it("stamps default badges as 0.24 did and adds to the stamp only for a restyled badge", () => {
-    const stamp = (items: PosterBadgeItem[], download: Partial<typeof defaultConfiguration.download> = {}) =>
+    const stamp = (
+      items: PosterBadgeItem[],
+      download: Partial<typeof defaultConfiguration.download> = {},
+      image?: BadgedImage,
+    ) =>
       resolve({
+        image,
         fileInfo: { isSubtitled: true, subtitleTag: "中文字幕", resolution: "4K" },
         localState: { uncensoredChoice: "leak" },
         download: { tagBadgeItems: items, ...download },
@@ -134,6 +141,11 @@ describe("resolvePosterBadgeStamp", () => {
     expect(stamp([{ condition: "subtitle", corner: "topLeft", text: "CH" }])).toBe(
       'subtitle|topLeft|100|100|3|drawn|[["CH","#F04A3A"]]',
     );
-    expect(stamp(DEFAULT_POSTER_BADGE_ITEMS, { tagBadgeLook: "pill", tagBadges: false })).toBe("");
+    // Each image has a switch of its own, and both carry the same badges.
+    expect(stamp(DEFAULT_POSTER_BADGE_ITEMS, { tagBadges: false, landscapeBadges: true })).toBe("");
+    expect(stamp(DEFAULT_POSTER_BADGE_ITEMS, { tagBadges: false, landscapeBadges: true }, "landscape")).toBe(
+      stamp(DEFAULT_POSTER_BADGE_ITEMS),
+    );
+    expect(stamp(DEFAULT_POSTER_BADGE_ITEMS, {}, "landscape")).toBe("");
   });
 });

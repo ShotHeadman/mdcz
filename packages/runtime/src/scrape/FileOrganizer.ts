@@ -14,6 +14,7 @@ import {
 } from "./media";
 import { getNfoWritePaths } from "./nfo";
 import { NAMING_PREVIEW_SAMPLES, NamingEngine } from "./organize/NamingEngine";
+import { resolveBadgeStamp } from "./posterBadges";
 import { isStrmFile, prepareMovedStrmContent } from "./utils/strm";
 
 /** How a placed video reaches its target; the source stays on disk for `hardlink` and `copy`. */
@@ -148,6 +149,13 @@ export class FileOrganizer {
         downloadSceneImages: config.download.downloadSceneImages,
       });
       const assets = buildMovieAssetFileNames(basename(plan.nfoPath, ".nfo"), naming.assetNaming);
+      const landscape = resolveBadgeStamp(
+        "landscape",
+        sample.data,
+        sample.fileInfo,
+        sample.localState,
+        config.download,
+      );
       return {
         sample: sample.sample,
         folder: target.placement === "inPlace" ? "" : layout.folderRelativePath,
@@ -161,6 +169,7 @@ export class FileOrganizer {
             : []),
           ...(config.download.downloadThumb ? [assets.thumb] : []),
           ...(config.download.downloadPoster ? [assets.poster] : []),
+          ...(landscape.badges.length > 0 ? [assets.landscape] : []),
           ...(config.download.downloadFanart ? [assets.fanart] : []),
           ...(config.download.downloadTrailer ? [assets.trailer] : []),
           ...(naming.sceneImages ? [`${config.paths.sceneImagesFolder}/…`] : []),

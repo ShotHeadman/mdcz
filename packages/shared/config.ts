@@ -178,6 +178,7 @@ export const downloadSchema = z.object({
   downloadThumb: z.boolean().default(true),
   downloadPoster: z.boolean().default(true),
   tagBadges: z.boolean().default(false),
+  landscapeBadges: z.boolean().default(false),
   tagBadgeLook: z.enum(POSTER_BADGE_LOOKS).default("arrow"),
   tagBadgeItems: z.array(posterBadgeItemSchema).default(() => structuredClone(DEFAULT_POSTER_BADGE_ITEMS)),
   tagBadgeSizePercent: z.number().int().min(25).max(300).default(100),

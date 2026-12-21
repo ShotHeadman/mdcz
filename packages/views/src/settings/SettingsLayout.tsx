@@ -82,7 +82,7 @@ export function SettingsLayout({
           </div>
         </header>
 
-        <div ref={scrollContainerRef} className="flex-1 overflow-y-auto scroll-smooth">
+        <div ref={scrollContainerRef} className="relative flex-1 overflow-y-auto scroll-smooth">
           <div className="mx-auto flex max-w-6xl gap-6 px-6 pb-24 pt-8 md:px-10">
             <div className="min-w-0 flex-1">{children}</div>
             <FloatingToc />

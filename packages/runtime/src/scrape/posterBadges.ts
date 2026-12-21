@@ -8,7 +8,15 @@ import {
   posterBadgeColor,
   posterBadgeLabel,
 } from "@mdcz/shared/posterBadges";
-import type { CrawlerData, FileInfo, NfoLocalState, PosterRebuild, PosterRecord, VideoMeta } from "@mdcz/shared/types";
+import type {
+  CrawlerData,
+  FileInfo,
+  ImageRecord,
+  NfoLocalState,
+  PosterRebuild,
+  PosterRecord,
+  VideoMeta,
+} from "@mdcz/shared/types";
 import sharp from "sharp";
 import { buildMovieTags, normalizeNfoLocalState } from "../maintenance/movieTags";
 import type { ImageDimensions } from "./utils/image";
@@ -92,18 +100,22 @@ const matches = (item: PosterBadgeItem, facts: MovieFacts): boolean => {
   }
 };
 
+const BADGE_SWITCHES = { poster: "tagBadges", landscape: "landscapeBadges" } as const;
+export type BadgedImage = keyof typeof BADGE_SWITCHES;
+
 /**
- * The badges a poster should carry now, and a stamp of everything that decides how they look. The measured size and
- * length count only where the NFO records them, so a scrape and a later maintenance write decide alike.
+ * The badges one of a movie's images should carry now, and a stamp of everything that decides how they look. The
+ * measured size and length count only where the NFO records them, so a scrape and a later maintenance write decide alike.
  */
-export const resolvePosterBadgeStamp = (
+export const resolveBadgeStamp = (
+  image: BadgedImage,
   data: CrawlerData,
   fileInfo: FileInfo,
   localState: NfoLocalState | undefined,
   download: Configuration["download"],
   videoMeta?: VideoMeta,
 ): { badges: PosterBadgeItem[]; stamp: string } => {
-  if (!download.tagBadges) return { badges: [], stamp: "" };
+  if (!download[BADGE_SWITCHES[image]]) return { badges: [], stamp: "" };
   const ignoreFileinfo = download.nfoIgnoreFields.includes("fileinfo");
   const ignoreRuntime = download.nfoIgnoreFields.includes("runtime");
   const recorded = ignoreFileinfo ? undefined : recordedVideoMeta(localState?.fileinfo);
@@ -144,9 +156,9 @@ export const resolvePosterBadgeStamp = (
   return { badges, stamp };
 };
 
-export const hashPosterFile = async (posterPath: string): Promise<string> =>
+export const hashImageFile = async (path: string): Promise<string> =>
   createHash("sha256")
-    .update(await readFile(posterPath))
+    .update(await readFile(path))
     .digest("hex");
 
 /**
@@ -162,7 +174,35 @@ export const decidePosterRebuild = async (
   rebuildSize: () => Promise<ImageDimensions | undefined>,
 ): Promise<PosterRebuild | undefined> => {
   if (record ? record.stamp === stamp : stamp === "") return undefined;
-  if (record) return (await hashPosterFile(posterPath)) === record.sha256 ? "redraw" : "kept";
+  if (record) return (await hashImageFile(posterPath)) === record.sha256 ? "redraw" : "kept";
   const [current, rebuilt] = await Promise.all([sharp(posterPath).metadata(), rebuildSize()]);
   return rebuilt && rebuilt.width === current.width && rebuilt.height === current.height ? "redraw" : "kept";
+};
+
+export interface LandscapeSources {
+  /** What the image is cut from: the thumb, or without one the fanart, which media servers show in its place. */
+  cover?: string;
+  /** The movie's landscape image on disk, whoever made it. */
+  current?: string;
+  record?: ImageRecord;
+}
+
+/**
+ * What a write does with the movie's landscape image: draws it with these badges, or with none removes it. Only a file
+ * MDCz made is redrawn or removed; one that another tool or a person made stays as it is.
+ */
+export const planLandscapeImage = async (
+  data: CrawlerData,
+  fileInfo: FileInfo,
+  localState: NfoLocalState | undefined,
+  download: Configuration["download"],
+  { cover, current, record }: LandscapeSources,
+  videoMeta?: VideoMeta,
+): Promise<{ badges: PosterBadgeItem[]; stamp: string } | undefined> => {
+  if (current && (!record || (await hashImageFile(current)) !== record.sha256)) return undefined;
+  const { badges, stamp } = resolveBadgeStamp("landscape", data, fileInfo, localState, download, videoMeta);
+  if (badges.length === 0) return current ? { badges, stamp } : undefined;
+  if (!cover) return undefined;
+  const drawn = `${stamp}|${await hashImageFile(cover)}`;
+  return current && record?.stamp === drawn ? undefined : { badges, stamp: drawn };
 };

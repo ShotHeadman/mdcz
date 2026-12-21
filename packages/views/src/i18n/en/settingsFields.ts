@@ -251,9 +251,13 @@ const fields: Record<FieldKey, FieldText> = {
   "download.downloadPoster": { label: "Download poster" },
   "download.tagBadges": {
     label: "Poster badges",
-    description:
-      "Add badges to poster corners for the conditions you set. After changing tags or badge settings, maintenance tasks (Re-merge, Refresh in place, Organize locally) redraw badges on existing posters.",
     aliases: ["badge", "badges", "mark", "corner", "top left", "top right", "bottom left", "bottom right"],
+  },
+  "download.landscapeBadges": {
+    label: "Landscape image badges",
+    description:
+      "Movies with a matching badge get a separate 16:9 image with the badges (landscape.jpg), which Emby and Jellyfin show on landscape cards and in Continue Watching. Existing images stay unchanged.",
+    aliases: ["badge", "badges", "landscape", "landscape badges", "thumbnail badges", "continue watching"],
   },
   "download.tagBadgeLook": {
     label: "Badge look",
@@ -268,7 +272,7 @@ const fields: Record<FieldKey, FieldText> = {
   },
   "download.tagBadgeSizePercent": {
     label: "Badge size (%)",
-    description: "Relative to the default size (8% of the poster's short side).",
+    description: "Relative to the default size (8% of the image's short side).",
     aliases: ["badge size", "badge scale"],
   },
   "download.tagBadgeOpacity": {
@@ -278,7 +282,7 @@ const fields: Record<FieldKey, FieldText> = {
   "download.tagBadgeInsetPercent": {
     label: "Badge margin (%)",
     description:
-      "A percentage of the poster's short side. Media servers that round poster corners clip badges placed flush in the corner; a margin keeps them clear.",
+      "A percentage of the image's short side. Media servers that round image corners clip badges placed flush in the corner; a margin keeps them clear.",
     aliases: ["badge margin", "badge inset", "rounded corners", "offset"],
   },
   "download.downloadFanart": { label: "Download fanart" },

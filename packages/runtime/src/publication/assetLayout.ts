@@ -1,5 +1,5 @@
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
-import { buildMovieAssetFileNames } from "@mdcz/shared/assetNaming";
+import { buildMovieAssetFileNames, MOVIE_ASSET_KINDS } from "@mdcz/shared/assetNaming";
 import type { Configuration } from "@mdcz/shared/config";
 import { type MovieNaming, type NamingPolicy, resolveMovieNaming } from "@mdcz/shared/mediaLibrary";
 import type { CrawlerData, DiscoveredAssets, MaintenanceAssetDecisions } from "@mdcz/shared/types";
@@ -100,7 +100,7 @@ export const resolvePublicationAssetLayout = async (input: {
     }
 
     const assetKinds = (fileName: string) =>
-      (["thumb", "poster", "fanart", "trailer"] as const).filter((kind) => {
+      MOVIE_ASSET_KINDS.filter((kind) => {
         const exts: readonly string[] = kind === "trailer" ? [".mp4"] : imageExtensions;
         const { name, ext } = parse(fileName);
         return fileName === names[kind] || (name === parse(names[kind]).name && exts.includes(ext.toLowerCase()));
@@ -145,6 +145,8 @@ export const resolvePublicationAssetLayout = async (input: {
       staged.set(name, join(layout.metadataDir, name));
     }
   }
+
+  if (config.download.landscapeBadges) staged.set(names.landscape, join(layout.metadataDir, names.landscape));
 
   if (config.download.downloadFanart && input.assetDecisions?.fanart !== "preserve") {
     for (const ext of imageExtensions) {

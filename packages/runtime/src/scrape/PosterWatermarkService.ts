@@ -12,9 +12,10 @@ import {
   posterBadgeLabel,
 } from "@mdcz/shared/posterBadges";
 import sharp, { type OverlayOptions, type Sharp } from "sharp";
+import type { BadgedImage } from "./posterBadges";
 import { resolveWatermarkDirectory } from "./watermarkDirectory";
 
-/** Every setting but the rows that decides how badges look on a poster. */
+/** Every setting but the rows that decides how badges look. */
 export type PosterBadgeSettings = Pick<
   Configuration["download"],
   "tagBadgeLook" | "tagBadgeSizePercent" | "tagBadgeOpacity" | "tagBadgeInsetPercent"
@@ -26,6 +27,8 @@ const BADGE_HEIGHT_RATIO = 0.08;
 const MIN_BADGE_HEIGHT = 28;
 const BADGE_GAP_RATIO = 0.1;
 const MIN_ARROW_ASPECT = 2;
+const LANDSCAPE_ASPECT = 16 / 9;
+const LANDSCAPE_MAX_WIDTH = 1280;
 const FONT_STACK = [
   "'Microsoft YaHei'",
   "'PingFang SC'",
@@ -166,32 +169,41 @@ const findWatermarkFile = (files: WatermarkFiles, candidates: readonly string[])
   return undefined;
 };
 
-// Light and dark blocks at every corner make the badge's opacity and the poster edge visible.
-const PREVIEW_POSTER_SVG = `
-  <svg width="800" height="1200" viewBox="0 0 800 1200" xmlns="http://www.w3.org/2000/svg">
+const PREVIEW_SIZES: Record<BadgedImage, readonly [width: number, height: number]> = {
+  poster: [800, 1200],
+  landscape: [1280, 720],
+};
+
+// Light and dark blocks at every corner make the badge's opacity and the image's edge visible.
+const previewSvg = (width: number, height: number) => `
+  <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
     <defs>
-      <linearGradient id="sky" x1="0" y1="0" x2="800" y2="1200" gradientUnits="userSpaceOnUse">
+      <linearGradient id="sky" x1="0" y1="0" x2="${width}" y2="${height}" gradientUnits="userSpaceOnUse">
         <stop stop-color="#e9d8c4" />
         <stop offset="1" stop-color="#3b4a63" />
       </linearGradient>
     </defs>
-    <rect width="800" height="1200" fill="url(#sky)" />
+    <rect width="${width}" height="${height}" fill="url(#sky)" />
     <rect x="0" y="0" width="260" height="170" fill="#ffffff" fill-opacity="0.85" />
-    <rect x="540" y="0" width="260" height="170" fill="#1f2937" fill-opacity="0.85" />
-    <rect x="0" y="1030" width="260" height="170" fill="#1f2937" fill-opacity="0.85" />
-    <rect x="540" y="1030" width="260" height="170" fill="#ffffff" fill-opacity="0.85" />
-    <circle cx="400" cy="600" r="190" fill="#c2543f" fill-opacity="0.7" />
+    <rect x="${width - 260}" y="0" width="260" height="170" fill="#1f2937" fill-opacity="0.85" />
+    <rect x="0" y="${height - 170}" width="260" height="170" fill="#1f2937" fill-opacity="0.85" />
+    <rect x="${width - 260}" y="${height - 170}" width="260" height="170" fill="#ffffff" fill-opacity="0.85" />
+    <circle cx="${width / 2}" cy="${height / 2}" r="190" fill="#c2543f" fill-opacity="0.7" />
   </svg>
 `;
 
 export class PosterWatermarkService {
   constructor(private readonly options: { dataDir: string }) {}
 
-  /** Every row with text, on a sample poster. */
-  async renderPreview(settings: PosterBadgePreviewInput): Promise<Buffer> {
+  /** Every row with text, on a sample image. */
+  async renderPreview(image: BadgedImage, settings: PosterBadgePreviewInput): Promise<Buffer> {
+    const [width, height] = PREVIEW_SIZES[image];
     const badges = settings.tagBadgeItems.filter((item) => posterBadgeLabel(item));
-    const overlays = await this.renderOverlays(800, 1200, badges, settings);
-    return await sharp(Buffer.from(PREVIEW_POSTER_SVG)).composite(overlays).png().toBuffer();
+    const overlays = await this.renderOverlays(width, height, badges, settings);
+    return await sharp(Buffer.from(previewSvg(width, height)))
+      .composite(overlays)
+      .png()
+      .toBuffer();
   }
 
   async applyTagBadges(
@@ -220,26 +232,45 @@ export class PosterWatermarkService {
     }
   }
 
+  /** The centre 16:9 of a cover, all that a media server's landscape card shows of it, with badges in its corners. */
+  async drawLandscape(
+    coverPath: string,
+    targetPath: string,
+    badges: readonly PosterBadgeItem[],
+    settings: PosterBadgeSettings,
+    onWarn?: (message: string) => void,
+  ): Promise<void> {
+    const cover = sharp(coverPath, { animated: false });
+    const { width: coverWidth, height: coverHeight } = await cover.metadata();
+    const width = Math.round(Math.min(LANDSCAPE_MAX_WIDTH, coverWidth, coverHeight * LANDSCAPE_ASPECT));
+    const height = Math.round(width / LANDSCAPE_ASPECT);
+    await cover
+      .resize({ width, height, fit: "cover" })
+      .composite(await this.renderOverlays(width, height, badges, settings, onWarn))
+      .jpeg({ quality: 90, chromaSubsampling: "4:4:4" })
+      .toFile(targetPath);
+  }
+
   private async renderOverlays(
-    posterWidth: number,
-    posterHeight: number,
+    imageWidth: number,
+    imageHeight: number,
     badges: readonly PosterBadgeItem[],
     settings: PosterBadgeSettings,
     onWarn?: (message: string) => void,
   ): Promise<OverlayOptions[]> {
     if (badges.length === 0) return [];
 
-    const shortSide = Math.min(posterWidth, posterHeight);
+    const shortSide = Math.min(imageWidth, imageHeight);
     const inset = Math.round((shortSide * settings.tagBadgeInsetPercent) / 100);
-    const maxWidth = Math.max(1, posterWidth - 2 * inset);
+    const maxWidth = Math.max(1, imageWidth - 2 * inset);
     const leftCount = badges.filter(({ corner }) => corner.endsWith("Left")).length;
     const sideCount = Math.max(leftCount, badges.length - leftCount);
-    // All badges share one height, at which the fuller side of the poster holds the stacks of both its corners.
+    // All badges share one height, at which the fuller side of the image holds the stacks of both its corners.
     const badgeHeight = Math.max(
       1,
       Math.min(
         Math.max(MIN_BADGE_HEIGHT, Math.round((shortSide * BADGE_HEIGHT_RATIO * settings.tagBadgeSizePercent) / 100)),
-        Math.floor((posterHeight - 2 * inset) / (sideCount * (1 + BADGE_GAP_RATIO))),
+        Math.floor((imageHeight - 2 * inset) / (sideCount * (1 + BADGE_GAP_RATIO))),
         Math.floor(maxWidth / MIN_ARROW_ASPECT),
       ),
     );
@@ -258,7 +289,7 @@ export class PosterWatermarkService {
         const file = files ? findWatermarkFile(files, posterBadgeImageNames(badge)) : undefined;
         if (file) {
           const path = join(directory, file);
-          // A custom image keeps its own shape, so its visible edge, not a fixed box, meets the poster's inset.
+          // A custom image keeps its own shape, so its visible edge, not a fixed box, meets the image's inset.
           const image = sharp(path, { animated: false })
             .rotate()
             .resize({ width: maxWidth, height: badgeHeight, fit: "inside" });
@@ -280,9 +311,9 @@ export class PosterWatermarkService {
     return POSTER_BADGE_CORNERS.flatMap((corner) => {
       const stack = rendered.filter((badge) => badge.corner === corner);
       const stackHeight = stack.reduce((sum, { info }) => sum + info.height + gap, -gap);
-      let top = corner.startsWith("bottom") ? posterHeight - inset - stackHeight : inset;
+      let top = corner.startsWith("bottom") ? imageHeight - inset - stackHeight : inset;
       return stack.map(({ data, info }) => {
-        const left = corner.endsWith("Right") ? posterWidth - inset - info.width : inset;
+        const left = corner.endsWith("Right") ? imageWidth - inset - info.width : inset;
         const overlay = { input: data, left: Math.max(0, left), top: Math.max(0, top) };
         top += info.height + gap;
         return overlay;

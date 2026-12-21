@@ -14,6 +14,7 @@ import type {
   DownloadedAssets,
   FieldDiff,
   FileInfo,
+  LandscapeUpdate,
   LocalScanEntry,
   MaintenanceImageAlternatives,
   MaintenancePresetId,
@@ -45,6 +46,7 @@ import {
   type DownloadManager,
   downloadCrawlerAssets,
   type FileOrganizer,
+  type LandscapeOutput,
   type NfoGenerator,
   prepareOutputCrawlerData,
   type ResolvedPublicationLayout,
@@ -57,7 +59,7 @@ import { applyNameMappings } from "../scrape/applyNameMappings";
 import { DirectoryInventory } from "../scrape/DirectoryInventory";
 import { editedKeys, lockedKeys } from "../scrape/nfoEdits";
 import { assignVersionSuffixes } from "../scrape/organize/versionSuffixes";
-import { decidePosterRebuild, resolvePosterBadgeStamp } from "../scrape/posterBadges";
+import { decidePosterRebuild, planLandscapeImage, resolveBadgeStamp } from "../scrape/posterBadges";
 import { prepareOnlineMetadata } from "../scrape/prepareOnlineMetadata";
 import { publishMetadata } from "../scrape/publishMetadata";
 import type { PrepareScrapeItem } from "../scrape/ScrapeRunner";
@@ -106,6 +108,7 @@ export interface MaintenanceRuntimeDependencies {
     localState?: NfoLocalState;
     signal?: AbortSignal;
     signalService: Pick<MaintenanceSignalService, "showLogText" | "setProgress">;
+    landscape: LandscapeOutput;
   }) => Promise<DownloadedAssets>;
 }
 
@@ -139,6 +142,7 @@ export interface MaintenanceRuntimePreviewItem {
   proposedCrawlerData: CrawlerData | null;
   imageAlternatives?: MaintenanceImageAlternatives;
   poster?: PosterRebuild;
+  landscape?: LandscapeUpdate;
 }
 
 export interface MaintenanceRuntimeApplyEntryInput {
@@ -398,6 +402,14 @@ export class MaintenanceRuntime {
         preset.dataSource === "online" && (!config.download.keepPoster || applied.assetDecisions?.poster === "replace")
           ? undefined
           : entry.assets.poster;
+      const landscape =
+        writesNfo(preset, config) && applied.crawlerData
+          ? await planLandscapeImage(applied.crawlerData, entry.fileInfo, entry.nfoLocalState, config.download, {
+              cover: entry.assets.thumb ?? entry.assets.fanart,
+              current: entry.assets.landscape,
+              record: entry.nfoLocalState?.landscapeRecord,
+            })
+          : undefined;
 
       return {
         entry,
@@ -419,6 +431,7 @@ export class MaintenanceRuntime {
           entry.assets.thumb,
           signal,
         ),
+        landscape: landscape && (landscape.badges.length > 0 ? "draw" : "remove"),
         affectedFiles,
         files,
       };
@@ -588,6 +601,7 @@ export class MaintenanceRuntime {
     let stagingDir: string | undefined;
     try {
       const stagingParent = members[0].layout.metadataDir;
+      const assetNames = buildMovieAssetFileNames(movieBaseName, naming.assetNaming);
       if (preset.dataSource === "online") {
         stagingDir = await createStagingDirectory(stagingParent);
       }
@@ -666,10 +680,8 @@ export class MaintenanceRuntime {
       let rebuiltCut: PosterCut | undefined;
       if (keptPoster && posterRebuild === "redraw") {
         if (!this.deps.downloadManager) throw new Error("Rebuilding a poster requires the download service");
-        if (!stagingDir) {
-          stagingDir = await createStagingDirectory(stagingParent);
-        }
-        const posterName = parse(buildMovieAssetFileNames(movieBaseName, naming.assetNaming).poster).name;
+        stagingDir ??= await createStagingDirectory(stagingParent);
+        const posterName = parse(assetNames.poster).name;
         const cut = entry.nfoLocalState?.posterRecord?.cut;
         const plainPoster = await this.deps.downloadManager.downloadPlainPoster({
           data: preparedCrawlerData,
@@ -693,7 +705,7 @@ export class MaintenanceRuntime {
       }
       throwIfAborted(signal);
 
-      if (this.deps.postProcessAssets && stagingDir) {
+      if (this.deps.postProcessAssets && (stagingDir || writesNfo(preset, config))) {
         downloadedAssets = await this.deps.postProcessAssets({
           assets: downloadedAssets,
           configuration: config,
@@ -702,6 +714,15 @@ export class MaintenanceRuntime {
           localState: entry.nfoLocalState,
           signal,
           signalService: this.deps.signalService,
+          landscape: {
+            cover: thumbPath ?? downloadedAssets.fanart ?? entry.assets.fanart,
+            current: entry.assets.landscape,
+            record: entry.nfoLocalState?.landscapeRecord,
+            stagedPath: async () => {
+              stagingDir ??= await createStagingDirectory(stagingParent);
+              return join(stagingDir, assetNames.landscape);
+            },
+          },
         });
       }
       if (rebuiltCut && downloadedAssets.posterRecord)
@@ -766,6 +787,7 @@ export class MaintenanceRuntime {
             ["nfo", file.nfoPaths],
             ["thumb", [file.assets.thumb]],
             ["poster", [file.assets.poster]],
+            ["landscape", [file.assets.landscape]],
             ["fanart", [file.assets.fanart]],
             ["trailer", [file.assets.trailer]],
             ["scene", file.assets.sceneImages],
@@ -892,7 +914,7 @@ export class MaintenanceRuntime {
     signal: AbortSignal | undefined,
   ): Promise<PosterRebuild | undefined> {
     if (!posterPath || !crawlerData || !config.download.downloadPoster || !writesNfo(preset, config)) return undefined;
-    const { stamp } = resolvePosterBadgeStamp(crawlerData, entry.fileInfo, entry.nfoLocalState, config.download);
+    const { stamp } = resolveBadgeStamp("poster", crawlerData, entry.fileInfo, entry.nfoLocalState, config.download);
     return await decidePosterRebuild(posterPath, entry.nfoLocalState?.posterRecord, stamp, async () => {
       if (!this.deps.downloadManager) throw new Error("Rebuilding a poster requires the download service");
       return await this.deps.downloadManager.plainPosterSize({ data: crawlerData, thumbPath, signal });
