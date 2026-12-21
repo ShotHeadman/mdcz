@@ -29,7 +29,7 @@ export interface MaintenanceBatchBarPreviewGroup {
   id: string;
   ready: boolean;
   poster?: PosterRebuild;
-  landscape?: LandscapeUpdate;
+  landscape: LandscapeUpdate | undefined;
   subtitle: string;
   title: string;
 }
