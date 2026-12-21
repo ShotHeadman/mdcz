@@ -84,6 +84,33 @@ describe("PosterWatermarkService", () => {
     expect(await sharp(posterPath).metadata()).toMatchObject({ format: "jpeg", width: 400, height: 600 });
   });
 
+  it("cuts a landscape image from the centre of the cover and draws the badges in its own corners", async () => {
+    const { dataDir, service } = await setup();
+    const coverPath = join(dataDir, "thumb.jpg");
+    const targetPath = join(dataDir, "landscape.jpg");
+    const band = async (height: number) =>
+      await sharp({ create: { width: 2184, height, channels: 3, background: "#000000" } })
+        .png()
+        .toBuffer();
+    // 16:9 of a 2184 px wide cover is 1229 px high, so the black bands above and below it are cut off.
+    await sharp({ create: { width: 2184, height: 1468, channels: 3, background: "#f0f0f0" } })
+      .composite([
+        { input: await band(110), left: 0, top: 0 },
+        { input: await band(110), left: 0, top: 1358 },
+      ])
+      .jpeg({ quality: 100 })
+      .toFile(coverPath);
+
+    await service.drawLandscape(coverPath, targetPath, [badge("subtitle", "bottomRight")], settings());
+
+    const { data, info } = await sharp(targetPath).raw().toBuffer({ resolveWithObject: true });
+    const luma = (x: number, y: number) => data[(y * info.width + x) * info.channels + 1];
+    expect(info).toMatchObject({ width: 1280, height: 720 });
+    expect(Math.min(luma(0, 0), luma(1279, 0), luma(0, 719), luma(1279, 719))).toBeGreaterThan(200);
+    // The inset is 3% of 720 px, so the badge ends at 22 px from both edges.
+    expect(luma(1279 - 100, 719 - 26)).toBeLessThan(150);
+  });
+
   it("moves badges off the corner by the inset and blends them by the opacity", async () => {
     const greenAt = async (overrides: Partial<PosterBadgeSettings>, x: number, y: number) => {
       const { posterPath, service } = await setup();
@@ -171,13 +198,16 @@ describe("PosterWatermarkService", () => {
     await tiny.service.applyTagBadges(tiny.posterPath, [badge("subtitle", "topLeft", { text: "\u200B" })], settings());
   });
 
-  it("previews every row with text on a sample poster", async () => {
+  it.each([
+    ["poster", { width: 800, height: 1200 }],
+    ["landscape", { width: 1280, height: 720 }],
+  ] as const)("previews every row with text on a sample %s", async (image, size) => {
     const { service } = await setup();
     const preview = async (tagBadgeItems: PosterBadgeItem[]) =>
-      await service.renderPreview({ ...settings(), tagBadgeItems });
+      await service.renderPreview(image, { ...settings(), tagBadgeItems });
 
     const withBadges = await preview([badge("subtitle")]);
-    expect(await sharp(withBadges).metadata()).toMatchObject({ format: "png", width: 800, height: 1200 });
+    expect(await sharp(withBadges).metadata()).toMatchObject({ format: "png", ...size });
     expect(withBadges.equals(await preview([]))).toBe(false);
     expect((await preview([{ condition: "tag", corner: "topLeft", words: [] }])).equals(await preview([]))).toBe(true);
   });

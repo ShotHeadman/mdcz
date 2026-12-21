@@ -24,6 +24,10 @@ export const maintenance = {
   noFieldDiffs: "Current preview generated no field diffs",
   diffsWillShowHere: "Field diffs will be shown here after preview",
   unchangedFields: "Unchanged fields",
+  landscapeDrawNotice:
+    "The landscape image with badges (landscape.jpg) will be drawn from the current cover, tags and badge settings.",
+  landscapeRemoveNotice:
+    "Landscape image badges are off, or the movie no longer matches any badge, so the landscape.jpg MDCz made will be removed.",
   posterRedrawNotice:
     "The poster badges no longer match the current tags or badge settings, and will be redrawn with the current settings.",
   posterKeptNotice:
@@ -61,6 +65,8 @@ export const maintenance = {
   blockedDefaultReason: "Some disc parts could not complete preview",
   diffCount: (count: number) => `${count} field diff(s)`,
   pathWillChange: "Path will be adjusted",
+  landscapeWillDraw: "Landscape image will be drawn",
+  landscapeWillRemove: "Landscape image will be removed",
   posterWillRedraw: "Poster badges will be redrawn",
   posterKept: "Poster kept, badges not updated",
   noExtraChanges: "No extra changes",

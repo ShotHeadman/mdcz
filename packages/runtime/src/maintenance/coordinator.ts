@@ -6,6 +6,7 @@ import {
   resolveRootRelativePath,
 } from "@mdcz/media-store";
 import type { LibraryRepository } from "@mdcz/persistence";
+import { isMovieAssetKind } from "@mdcz/shared/assetNaming";
 import type { Configuration } from "@mdcz/shared/config";
 import type { DirectoryTaskScope, DiscoveryProgress } from "@mdcz/shared/directoryTasks";
 import { NotFoundError, toErrorMessage } from "@mdcz/shared/error";
@@ -191,8 +192,7 @@ const scanMembers = async (
       if (asset.kind === "nfo") location.nfoPaths.push(asset.path);
       else if (asset.kind === "scene") location.assets.sceneImages.push(asset.path);
       else if (asset.kind === "actor") location.assets.actorPhotos.push(asset.path);
-      else if (["thumb", "poster", "fanart", "trailer"].includes(asset.kind))
-        location.assets[asset.kind as "thumb" | "poster" | "fanart" | "trailer"] = asset.path;
+      else if (isMovieAssetKind(asset.kind)) location.assets[asset.kind] = asset.path;
     }
     if (assets.length)
       registeredOutputs.set(resolveRootRelativePath(await roots.get(member.rootId), member.relativePath), location);
@@ -886,6 +886,7 @@ export class MaintenanceSessionCoordinator {
       proposedCrawlerData: item.proposedCrawlerData,
       imageAlternatives: item.imageAlternatives,
       poster: item.poster,
+      landscape: item.landscape,
       affectedFiles: item.affectedFiles,
       files: item.files,
       entry: item.entry,

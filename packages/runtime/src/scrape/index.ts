@@ -22,6 +22,7 @@ export * from "./output/executeOutputSteps";
 export * from "./output/prepareCrawlerDataForMovieOutput";
 export * from "./output/prepareCrawlerDataForNfo";
 export * from "./output/prepareImageAlternativesForDownload";
+export * from "./output/updateLandscapeImage";
 export * from "./PosterCropService";
 export * from "./PosterWatermarkService";
 export * from "./posterBadges";

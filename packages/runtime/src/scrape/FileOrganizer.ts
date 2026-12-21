@@ -4,9 +4,9 @@ import { buildMovieAssetFileNames } from "@mdcz/shared/assetNaming";
 import type { Configuration } from "@mdcz/shared/config";
 import { type PublicationTarget, resolveMovieNaming } from "@mdcz/shared/mediaLibrary";
 import type { CrawlerData, FileInfo, NamingPreviewItem, NfoLocalState } from "@mdcz/shared/types";
+import { resolveNameSpelling } from "../publication/publicationPolicy";
 import { DirectoryInventory } from "./DirectoryInventory";
 import {
-  buildGeneratedVideoSidecarTargetPath,
   buildSubtitleSidecarTargetPath,
   findGeneratedVideoSidecars,
   findSubtitleSidecars,
@@ -14,6 +14,7 @@ import {
 } from "./media";
 import { getNfoWritePaths } from "./nfo";
 import { NAMING_PREVIEW_SAMPLES, NamingEngine } from "./organize/NamingEngine";
+import { resolveBadgeStamp } from "./posterBadges";
 import { isStrmFile, prepareMovedStrmContent } from "./utils/strm";
 
 /** How a placed video reaches its target; the source stays on disk for `hardlink` and `copy`. */
@@ -70,6 +71,8 @@ interface ResolveOutputPlanOptions {
 
 export interface OrganizePlanOptions {
   versionSuffix?: string;
+  /** From `resolveNameSpelling` for the output directory. */
+  spellName?: (name: string) => string;
 }
 
 export class FileOrganizer {
@@ -97,12 +100,12 @@ export class FileOrganizer {
     }
 
     const outputRoot = resolve(target.outputPath);
-    const outputDir = resolve(outputRoot, layout.folderRelativePath);
+    const spellName = options.spellName ?? ((name) => name);
+    const outputDir = resolve(outputRoot, spellName(layout.folderRelativePath));
     if (!isPathInside(outputRoot, outputDir)) throw new Error("Generated path is outside the library output directory");
-    const placedName = options.versionSuffix
-      ? `${parse(layout.targetVideoFileName).name}${options.versionSuffix}${parse(layout.targetVideoFileName).ext}`
-      : layout.targetVideoFileName;
-    const nfoPath = join(outputDir, layout.nfoFileName);
+    const { name: videoName, ext: videoExtension } = parse(layout.targetVideoFileName);
+    const placedName = spellName(`${videoName}${options.versionSuffix ?? ""}${videoExtension}`);
+    const nfoPath = join(outputDir, spellName(layout.nfoFileName));
     if (target.placement === "move" || target.placement === "hardlink" || target.placement === "copy") {
       return {
         outputDir,
@@ -148,6 +151,13 @@ export class FileOrganizer {
         downloadSceneImages: config.download.downloadSceneImages,
       });
       const assets = buildMovieAssetFileNames(basename(plan.nfoPath, ".nfo"), naming.assetNaming);
+      const landscape = resolveBadgeStamp(
+        "landscape",
+        sample.data,
+        sample.fileInfo,
+        sample.localState,
+        config.download,
+      );
       return {
         sample: sample.sample,
         folder: target.placement === "inPlace" ? "" : layout.folderRelativePath,
@@ -161,6 +171,7 @@ export class FileOrganizer {
             : []),
           ...(config.download.downloadThumb ? [assets.thumb] : []),
           ...(config.download.downloadPoster ? [assets.poster] : []),
+          ...(landscape.badges.length > 0 ? [assets.landscape] : []),
           ...(config.download.downloadFanart ? [assets.fanart] : []),
           ...(config.download.downloadTrailer ? [assets.trailer] : []),
           ...(naming.sceneImages ? [`${config.paths.sceneImagesFolder}/…`] : []),
@@ -193,13 +204,14 @@ export class FileOrganizer {
         targetPath,
       };
     });
-    for (const feature of await findGeneratedVideoSidecars(sourceFilePath, inventory)) {
+    const features = await findGeneratedVideoSidecars(sourceFilePath, inventory);
+    const spellName = moveMedia && features.length ? await resolveNameSpelling(plan.outputDir) : undefined;
+    for (const feature of features) {
+      const name = `${basename(plan.nfoPath, ".nfo")}${feature.suffix}${parse(feature.path).ext}`;
       sidecars.push({
         kind: "feature",
         sourcePath: feature.path,
-        targetPath: moveMedia
-          ? buildGeneratedVideoSidecarTargetPath(feature, dirname(plan.targetVideoPath), basename(plan.nfoPath, ".nfo"))
-          : feature.path,
+        targetPath: spellName ? join(plan.outputDir, spellName(name)) : feature.path,
       });
     }
     const mediaContent = moveMedia ? await prepareMovedStrmContent(sourceFilePath, plan.targetVideoPath) : undefined;

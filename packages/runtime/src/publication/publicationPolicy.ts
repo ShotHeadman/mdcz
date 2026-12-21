@@ -1,5 +1,8 @@
+import { execFile } from "node:child_process";
 import { readFile, realpath } from "node:fs/promises";
+import { release } from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { isPathInside } from "@mdcz/media-store";
 
 export interface CloudMountInfo {
@@ -59,11 +62,20 @@ export const parseLinuxMountInfo = (content: string): MountEntry[] => {
   return entries;
 };
 
+/** Parses `mount` output, e.g. `//user@nas/Media on /Volumes/Media (smbfs, nodev, nosuid, mounted by user)`. */
+export const parseMacMounts = (content: string): MountEntry[] =>
+  content.split("\n").flatMap((line) => {
+    const [, mountSource, mountPoint, fsType] = /^(.*?) on (\/.*) \(([^,)]+)/u.exec(line) ?? [];
+    return mountSource && mountPoint && fsType
+      ? [{ mountPoint: mountPoint.normalize("NFC"), fsType, mountSource }]
+      : [];
+  });
+
 const isCloudMountEntry = (entry: MountEntry): boolean =>
   CLOUD_FS_TYPES.has(entry.fsType) ||
   (entry.fsType === "fuse" && /^(clouddrive|rclone|alist|openlist|davfs)/iu.test(entry.mountSource));
 
-export const matchCloudMount = (targetPath: string, entries: readonly MountEntry[]): CloudMountInfo | undefined => {
+const findMount = (targetPath: string, entries: readonly MountEntry[]): MountEntry | undefined => {
   const normalized = path.posix.resolve(targetPath);
   let best: MountEntry | undefined;
   for (const entry of entries) {
@@ -71,7 +83,12 @@ export const matchCloudMount = (targetPath: string, entries: readonly MountEntry
     if (normalized !== mount && !normalized.startsWith(mount === "/" ? "/" : `${mount}/`)) continue;
     if (!best || mount.length > path.posix.resolve(best.mountPoint).length) best = entry;
   }
-  return best && isCloudMountEntry(best) ? { mountPoint: best.mountPoint, fsType: best.fsType } : undefined;
+  return best;
+};
+
+export const matchCloudMount = (targetPath: string, entries: readonly MountEntry[]): CloudMountInfo | undefined => {
+  const mount = findMount(targetPath, entries);
+  return mount && isCloudMountEntry(mount) ? { mountPoint: mount.mountPoint, fsType: mount.fsType } : undefined;
 };
 
 const resolveNearestRealPath = async (targetPath: string): Promise<string> => {
@@ -92,11 +109,14 @@ const resolveNearestRealPath = async (targetPath: string): Promise<string> => {
   }
 };
 
-const readLinuxMounts = async (): Promise<MountEntry[]> => {
+const readMounts = async (): Promise<MountEntry[]> => {
   const now = Date.now();
   if (mountCache && now < mountCache.expiresAt) return mountCache.entries;
   try {
-    const entries = parseLinuxMountInfo(await readFile("/proc/self/mountinfo", "utf8"));
+    const entries =
+      process.platform === "darwin"
+        ? parseMacMounts((await promisify(execFile)("/sbin/mount")).stdout)
+        : parseLinuxMountInfo(await readFile("/proc/self/mountinfo", "utf8"));
     mountCache = { expiresAt: now + MOUNT_CACHE_TTL_MS, entries };
     return entries;
   } catch {
@@ -106,9 +126,22 @@ const readLinuxMounts = async (): Promise<MountEntry[]> => {
 
 export const detectCloudMount = async (targetPath: string): Promise<CloudMountInfo | undefined> => {
   if (process.platform !== "linux" || !targetPath.trim()) return undefined;
-  const entries = await readLinuxMounts();
+  const entries = await readMounts();
   if (!entries.length) return undefined;
   return matchCloudMount(await resolveNearestRealPath(targetPath), entries);
+};
+
+const keepSpelling = (name: string): string => name;
+
+/**
+ * How names MDCz generates must be spelled in `directory`. Since macOS 27, a path on an SMB share resolves only in the
+ * decomposed form its listings use, while sites and templates give the composed one. The two differ for kana with
+ * sound marks, accented letters and Hangul; mkdir reports such a folder as existing and stat as missing.
+ */
+export const resolveNameSpelling = async (directory: string): Promise<(name: string) => string> => {
+  if (process.platform !== "darwin" || Number.parseInt(release(), 10) < 27 || !directory.trim()) return keepSpelling;
+  const mount = findMount((await resolveNearestRealPath(directory)).normalize("NFC"), await readMounts());
+  return mount?.fsType === "smbfs" ? (name) => name.normalize("NFD") : keepSpelling;
 };
 
 /**

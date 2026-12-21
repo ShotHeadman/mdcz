@@ -106,6 +106,9 @@ function ReplacementHarness({ onExecute }: { onExecute: () => void }) {
           executeDialogOpen: open,
           onExecuteDialogOpenChange: setOpen,
           onExecute,
+          entriesCount: 2,
+          selectedCount: 2,
+          readyCount: 2,
           groupedSelectedEntries: [
             {
               id: "entry-1",
@@ -113,8 +116,19 @@ function ReplacementHarness({ onExecute }: { onExecute: () => void }) {
               subtitle: "Remote Title",
               ready: true,
               diffCount: 1,
+              landscape: "draw",
               hasPathChange: true,
               changedPathItems: [{ fileId: "entry-1", fileName: "SSIS-497.mp4", pathDiff }],
+            },
+            {
+              id: "entry-2",
+              title: "ABC-123",
+              subtitle: "Local Title",
+              ready: true,
+              diffCount: 0,
+              landscape: "remove",
+              hasPathChange: false,
+              changedPathItems: [],
             },
           ],
         })}
@@ -165,6 +179,9 @@ test("diff presets expose replacement confirmation and changed path evidence", a
   await screen.getByRole("button", { name: "数据替换" }).click();
   await expect.element(screen.getByRole("dialog", { name: "确认数据替换" })).toBeVisible();
   await expect.element(screen.getByText("路径将调整")).toBeVisible();
-  await screen.getByRole("button", { name: "开始批量执行 1 项" }).click();
+  await expect.element(screen.getByText("将绘制带角标的横版图")).toBeVisible();
+  await expect.element(screen.getByText("将移除带角标的横版图")).toBeVisible();
+  await expect.element(screen.getByText("无额外变更")).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "开始批量执行 2 项" }).click();
   expect(onExecute).toHaveBeenCalledOnce();
 });

@@ -43,6 +43,7 @@ export const normalizeNfoLocalState = (localState: NfoLocalState | undefined): N
     !localState.sourcePin &&
     !localState.dateAdded &&
     !localState.posterRecord &&
+    !localState.landscapeRecord &&
     !foreignElements
   )
     return undefined;
@@ -56,6 +57,7 @@ export const normalizeNfoLocalState = (localState: NfoLocalState | undefined): N
     sourcePin: localState.sourcePin,
     dateAdded: localState.dateAdded,
     posterRecord: localState.posterRecord,
+    landscapeRecord: localState.landscapeRecord,
     foreignElements,
   };
 };

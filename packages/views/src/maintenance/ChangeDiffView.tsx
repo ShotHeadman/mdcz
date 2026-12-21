@@ -453,13 +453,21 @@ export function ChangeDiffView({
     );
   };
 
-  const posterNotice = preview?.poster ? (
-    <section className="rounded-quiet-lg bg-surface-low/75 p-4 text-sm text-foreground md:p-5">
-      {preview.poster === "redraw" ? t.maintenance.posterRedrawNotice : t.maintenance.posterKeptNotice}
-    </section>
-  ) : null;
+  const imageNotice =
+    preview?.poster || preview?.landscape ? (
+      <section className="space-y-2 rounded-quiet-lg bg-surface-low/75 p-4 text-sm text-foreground md:p-5">
+        {preview.poster && (
+          <p>{preview.poster === "redraw" ? t.maintenance.posterRedrawNotice : t.maintenance.posterKeptNotice}</p>
+        )}
+        {preview.landscape && (
+          <p>
+            {preview.landscape === "draw" ? t.maintenance.landscapeDrawNotice : t.maintenance.landscapeRemoveNotice}
+          </p>
+        )}
+      </section>
+    ) : null;
 
-  if (diffs.length === 0 && unchangedDiffs.length === 0 && !posterNotice) {
+  if (diffs.length === 0 && unchangedDiffs.length === 0 && !imageNotice) {
     const isProcessing = preview?.status === "processing";
     const isPending = preview?.status === "pending";
     return (
@@ -488,7 +496,7 @@ export function ChangeDiffView({
 
   return (
     <div className="space-y-6">
-      {posterNotice}
+      {imageNotice}
       {sortedDiffs.length > 0 && (
         <div className="space-y-4">{sortedDiffs.map((diff) => renderDiffCard(diff, "changed"))}</div>
       )}

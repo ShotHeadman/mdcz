@@ -1,5 +1,10 @@
 import { basename, isAbsolute, relative, resolve } from "node:path";
-import { filesystemPathKey, type MediaRoot, resolveRootRelativePath } from "@mdcz/media-store";
+import {
+  filesystemPathKey,
+  type MediaRoot,
+  resolveRootRelativePath,
+  spellingInsensitivePathKey,
+} from "@mdcz/media-store";
 import type { MovieNaming } from "@mdcz/shared/mediaLibrary";
 import type { AssetRef, RootFileRef } from "@mdcz/shared/mediaRef";
 import type { CrawlerData, DiscoveredAssets, DownloadedAssets, MaintenanceAssetDecisions } from "@mdcz/shared/types";
@@ -72,6 +77,7 @@ export const MANAGED_MOVIE_ASSET_KINDS = new Set([
   "poster",
   "fanart",
   "thumb",
+  "landscape",
   "trailer",
   "scene",
   "actor",
@@ -286,6 +292,10 @@ export const prepareMovieArtifacts = async (input: {
         ],
       },
       {
+        key: "landscape" as const,
+        paths: [downloaded.landscape ?? (downloaded.staleLandscape ? undefined : existing?.landscape)],
+      },
+      {
         key: "fanart" as const,
         paths: [
           input.assetDecisions?.fanart === "replace" ? downloaded.fanart : (downloaded.fanart ?? existing?.fanart),
@@ -318,7 +328,9 @@ export const prepareMovieArtifacts = async (input: {
         let targetPath = assetTargets.get(mappingKey);
         if (!targetPath) {
           const stagedName = input.stagingDir ? within(input.stagingDir, sourcePath) : undefined;
-          targetPath = stagedName ? file.assetLayout.staged.get(stagedName) : file.assetLayout.retained.get(sourcePath);
+          targetPath = stagedName
+            ? file.assetLayout.staged.get(stagedName.normalize("NFC"))
+            : file.assetLayout.retained.get(sourcePath);
           if (!targetPath) throw new Error(`Publication asset has no declared destination: ${sourcePath}`);
           if (stagedName || sourcePath !== targetPath) {
             const target = toRef(targetPath);
@@ -356,7 +368,12 @@ export const prepareMovieArtifacts = async (input: {
     ),
   );
   const existingNfoPath = first.existingNfoPath;
-  const writtenAssets = { ...assets, downloaded: [...downloadedTargets], posterRecord: downloaded.posterRecord };
+  const writtenAssets = {
+    ...assets,
+    downloaded: [...downloadedTargets],
+    posterRecord: downloaded.posterRecord,
+    landscapeRecord: downloaded.landscapeRecord,
+  };
   let nfoPath = await input.writeNfo(writtenAssets, async (targetPath, data) => {
     if (!allowedNfoPaths.has(resolve(targetPath)))
       throw new Error(`NFO writer selected an undeclared layout destination: ${targetPath}`);
@@ -421,21 +438,22 @@ export const prepareMovieArtifacts = async (input: {
       publishedTargets.push(target);
     }
   }
-  if (input.relocateExistingArtifacts) {
-    const kept = new Set(
-      [...assetTargets.values(), ...artifacts.map((artifact) => artifact.targetPath)].map((path) => resolve(path)),
-    );
-    // The new layout holds one NFO and image set per movie; owned files it does not carry (replaced NFOs, extra
-    // per-part artwork) would otherwise stay behind unregistered.
-    const obsolete = [
-      ...new Set([
-        ...input.members.flatMap((member) => member.existingNfoPath ?? []),
-        ...(input.ownedAssetPaths ?? []),
-      ]),
-    ].filter((path) => !kept.has(resolve(path)));
+  const kept = new Set(
+    [...assetTargets.values(), ...artifacts.map((artifact) => artifact.targetPath)].map(spellingInsensitivePathKey),
+  );
+  // The new layout holds one NFO and image set per movie; owned files it does not carry (replaced NFOs, extra
+  // per-part artwork) would otherwise stay behind unregistered.
+  const obsolete = [
+    ...new Set([
+      ...(downloaded.staleLandscape ? [downloaded.staleLandscape] : []),
+      ...(input.relocateExistingArtifacts
+        ? [...input.members.flatMap((member) => member.existingNfoPath ?? []), ...(input.ownedAssetPaths ?? [])]
+        : []),
+    ]),
+  ].filter((path) => !kept.has(spellingInsensitivePathKey(path)));
+  if (obsolete.length > 0)
     for (const artifact of artifacts)
       artifact.removeSourcesAfterCommit = [...(artifact.removeSourcesAfterCommit ?? []), ...obsolete];
-  }
 
   const movieAssets: AssetRef[] = [...locationAssets.values(), ...featureAssets.values()];
   for (const kind of ["thumb", "poster", "fanart", "trailer"] as const) {

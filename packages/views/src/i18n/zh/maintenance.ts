@@ -26,6 +26,8 @@ export const maintenance: Messages["maintenance"] = {
   noFieldDiffs: "当前预览未生成字段差异",
   diffsWillShowHere: "预览后将在此显示字段差异",
   unchangedFields: "未变更字段",
+  landscapeDrawNotice: "执行后将按当前封面、标签和角标设置绘制带角标的横版图（landscape.jpg）。",
+  landscapeRemoveNotice: "横版图角标已关闭，或影片不再有匹配的角标，执行后将移除 MDCz 生成的 landscape.jpg。",
   posterRedrawNotice: "海报角标与当前标签或角标设置不符，执行后将按当前设置重绘。",
   posterKeptNotice:
     "海报角标与当前标签或角标设置不符，但这张海报不是 MDCz 生成的，执行后将保留原样。如需更新角标：Amazon 海报请重新运行 Amazon 海报增强，其他海报请在详情面板重新裁剪。",
@@ -60,6 +62,8 @@ export const maintenance: Messages["maintenance"] = {
   blockedDefaultReason: "部分分盘文件无法完成预览",
   diffCount: (count: number) => `字段差异 ${count} 项`,
   pathWillChange: "路径将调整",
+  landscapeWillDraw: "将绘制带角标的横版图",
+  landscapeWillRemove: "将移除带角标的横版图",
   posterWillRedraw: "海报角标将重绘",
   posterKept: "海报将保留，角标不更新",
   noExtraChanges: "无额外变更",

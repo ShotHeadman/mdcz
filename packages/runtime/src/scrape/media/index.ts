@@ -3,7 +3,6 @@ export {
   resolveFileInfoWithSubtitles,
 } from "./fileInfoWithSubtitles";
 export {
-  buildGeneratedVideoSidecarTargetPath,
   findGeneratedVideoSidecars,
   type GeneratedVideoSidecarMatch,
   isGeneratedSidecarVideo,

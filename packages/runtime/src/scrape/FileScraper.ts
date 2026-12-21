@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { filesystemPathKey, type MediaRoot } from "@mdcz/media-store";
+import { buildMovieAssetFileNames } from "@mdcz/shared/assetNaming";
 import type { Configuration } from "@mdcz/shared/config";
 import { toErrorMessage } from "@mdcz/shared/error";
 import { formatBytes } from "@mdcz/shared/format";
@@ -28,6 +29,7 @@ import {
 } from "../publication/movieArtifacts";
 import { toRootFileRef } from "../publication/outputRefs";
 import { createStagingDirectory, removeStagingDirectory } from "../publication/publicationJournal";
+import { resolveNameSpelling } from "../publication/publicationPolicy";
 import type { RuntimeActorImageService, RuntimeActorSourceProvider } from "./actorOutput";
 import type { AggregationResult, AggregationService, ManualScrapeOptions } from "./aggregation";
 import { DirectoryInventory } from "./DirectoryInventory";
@@ -42,6 +44,7 @@ import {
   reportItemProgress,
   writePreparedNfo,
 } from "./output/executeOutputSteps";
+import type { LandscapeOutput } from "./output/updateLandscapeImage";
 import { prepareOnlineMetadata } from "./prepareOnlineMetadata";
 import { pendingOutcomeOf, ScrapeFailureError } from "./scrapeFailure";
 import { newestNfosFirst, preferredLocalNfoBaseNames, selectLocalNfoNames } from "./selectLocalNfo";
@@ -98,6 +101,7 @@ export interface FileScraperDependencies {
     signal?: AbortSignal;
     signalService: Pick<RuntimeScrapeSignalService, "showLogText" | "setProgress">;
     videoMeta?: VideoMeta;
+    landscape: LandscapeOutput;
   }): Promise<DownloadedAssets>;
   probeVideoMetadata?(sourcePath: string): Promise<VideoMeta | undefined>;
   readFileNumber?: TranslateService["readFileNumber"];
@@ -359,6 +363,7 @@ export class FileScraper {
         online = await searchOnline(aiNumber);
       }
       const { aggregation, crawlerData, translationError } = online;
+      const spellName = await resolveNameSpelling(options.target.outputPath);
       const planMember = (
         member: { fileInfo: FileInfo; localState?: NfoLocalState; options: FileScrapeOptions },
         versionSuffix?: string,
@@ -369,9 +374,7 @@ export class FileScraper {
           configuration,
           member.options.target,
           member.localState,
-          {
-            versionSuffix,
-          },
+          { versionSuffix, spellName },
         );
       const plans = inspected.map((member) => planMember(member));
       let movieId = inspected[0].groupMovieId ?? randomUUID();
@@ -525,14 +528,22 @@ export class FileScraper {
     try {
       throwIfAborted(signal);
       const toRef = (absolutePath: string) => toRootFileRef(absolutePath, roots);
+      const movieBaseName = path.basename(plan.nfoPath, ".nfo");
+      const landscapeName = buildMovieAssetFileNames(movieBaseName, naming.assetNaming).landscape;
       const members = await Promise.all(
         prepared.members.map(async (member) => {
           const { sourceVideoPath: _sourceVideoPath, ...layout } = member.outputPlan;
+          const [landscape] = await prepared.inventory.files(layout.metadataDir, (name) => name === landscapeName);
           return {
             source: toRef(member.fileInfo.filePath),
             layout,
             member,
             assetLayout: member.assetLayout,
+            existingAssets: {
+              landscape: landscape && path.join(layout.metadataDir, landscape.name),
+              sceneImages: [],
+              actorPhotos: [],
+            },
           };
         }),
       );
@@ -547,6 +558,19 @@ export class FileScraper {
       const directory = await createStagingDirectory(plan.metadataDir);
       stagingDir = directory;
       const metadataOutputDir = plan.metadataDir;
+      const existingNfoPath = await findExistingNfoInInventory(prepared.inventory, plan.nfoPath, naming.nfoNaming);
+      const landscape = members[0].existingAssets.landscape;
+      // The record lies with the image: a version scraped into the movie's folder brings an NFO of its own, or none.
+      let landscapeRecord: NfoLocalState["landscapeRecord"];
+      if (landscape && existingNfoPath) {
+        try {
+          landscapeRecord = (await prepared.inventory.loadNfo(existingNfoPath))?.localState?.landscapeRecord;
+        } catch (error) {
+          this.deps.logger.warn(
+            `Keeping ${landscape}: cannot read ownership from ${existingNfoPath}: ${toErrorMessage(error)}`,
+          );
+        }
+      }
       let crawlerData = prepared.crawlerData;
       if (!crawlerData.website) throw new Error("Scrape crawler website not initialized");
       signalService.showScrapeStep("download");
@@ -572,7 +596,7 @@ export class FileScraper {
         downloadManager: this.deps.downloadManager,
         fileInfo,
         imageAlternatives: aggregation.imageAlternatives,
-        movieBaseName: path.basename(plan.nfoPath, ".nfo"),
+        movieBaseName,
         outputDir: stagingDir,
         existingAssetDir: metadataOutputDir,
         inventory: prepared.inventory,
@@ -590,15 +614,18 @@ export class FileScraper {
                 signal,
                 signalService,
                 videoMeta: first.videoMeta,
+                landscape: {
+                  cover: assets.thumb ?? assets.fanart,
+                  current: landscape,
+                  record: landscapeRecord,
+                  stagedPath: async () => path.join(directory, landscapeName),
+                },
               })
           : undefined,
       });
       crawlerData = downloaded.crawlerData;
       throwIfAborted(signal);
       this.setProgress(progress, 80);
-      const preservedNfoPath = configuration.download.generateNfo
-        ? undefined
-        : await findExistingNfoInInventory(prepared.inventory, plan.nfoPath, naming.nfoNaming);
       const publication = await prepareMovieArtifacts({
         inventory: prepared.inventory,
         roots,
@@ -607,7 +634,7 @@ export class FileScraper {
           const { assets: _assets, ...memberIdentity } = member.identity;
           return {
             ...rest,
-            existingNfoPath: preservedNfoPath,
+            existingNfoPath: configuration.download.generateNfo ? undefined : existingNfoPath,
             scrape: {
               itemId: member.itemId,
               identity: memberIdentity,

@@ -50,11 +50,3 @@ export const findGeneratedVideoSidecars = async (
     .map((entry) => ({ path: join(directory, entry.name), suffix: suffixOf(entry.name) as string }))
     .sort((left, right) => left.path.localeCompare(right.path));
 };
-
-export const buildGeneratedVideoSidecarTargetPath = (
-  sidecar: GeneratedVideoSidecarMatch,
-  targetDirectory: string,
-  sharedMovieBaseName: string,
-): string => {
-  return join(targetDirectory, `${sharedMovieBaseName}${sidecar.suffix}${parse(sidecar.path).ext}`);
-};

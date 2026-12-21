@@ -4,6 +4,7 @@ import type { Website } from "@mdcz/shared/enums";
 import type {
   ApiKeyDto,
   AppPreviewPosterBadgesInput,
+  AppPreviewPosterBadgesResponse,
   IntegrationStatusResponse,
   LlmTestInputDto,
   LlmTestResponse,
@@ -79,7 +80,7 @@ export interface SettingsServices {
   listCrawlerSites: () => Promise<{ sites: SettingsCrawlerSiteInfo[] }>;
   openWatermarkDirectory: () => Promise<SettingsWatermarkDirectoryOpenResult | undefined>;
   /** Renders the badge settings as edited, saved or not, onto a sample poster; resolves to a PNG data URL. */
-  previewPosterBadges: (input: AppPreviewPosterBadgesInput) => Promise<string>;
+  previewPosterBadges: (input: AppPreviewPosterBadgesInput) => Promise<AppPreviewPosterBadgesResponse>;
   probeSiteConnectivity: (site: Website) => Promise<SiteConnectivityProbeResponse>;
   relaunchApp: () => Promise<void>;
   resetConfig: (path?: string) => Promise<unknown>;

@@ -1,5 +1,5 @@
 import { join, parse, resolve } from "node:path";
-import { buildGeneratedVideoSidecarTargetPath, FileOrganizer, isPrimaryVideoFile } from "@mdcz/runtime/scrape";
+import { FileOrganizer, isPrimaryVideoFile } from "@mdcz/runtime/scrape";
 import { parseFileInfo } from "@mdcz/runtime/scrape/utils/number";
 import { Website } from "@mdcz/shared/enums";
 import type { PlacementMode } from "@mdcz/shared/mediaLibrary";
@@ -441,7 +441,7 @@ describe("FileOrganizer naming rules", () => {
     });
   });
 
-  it("identifies generated FC2 sidecars and builds paths from the shared movie base name", () => {
+  it("identifies FC2 sidecars only by a trailing marker", () => {
     const names = [
       "FC2-123456_gift.mp4",
       "[Thz.la]fc2-ppv-1234567-特典.mp4",
@@ -464,16 +464,6 @@ describe("FileOrganizer naming rules", () => {
       "FC2-PPV-1234567 誕生日gift企画.mp4": true,
       "SNOS-301-特典.mp4": true,
     });
-    expect(
-      buildGeneratedVideoSidecarTargetPath(
-        {
-          path: "FC2-123456-花絮.mp4",
-          suffix: "-花絮",
-        },
-        "/library/FC2-123456",
-        "FC2-123456",
-      ),
-    ).toBe(join("/library/FC2-123456", "FC2-123456-花絮.mp4"));
   });
 
   it("supports originaltitle in folder and file templates without replacing title", () => {
@@ -574,6 +564,17 @@ describe("FileOrganizer naming rules", () => {
       metadataDir: folder,
     });
     expect(plan("metadataOnly").link).toBeUndefined();
+    // A share that resolves only decomposed names gets them in every generated path.
+    const named = createCrawlerData({ number: "XYZ-999", title: "ずっと", actors: ["可愛すずか"] });
+    const templates = createConfig({ target: { placement: "move", fileTemplate: "{number} {title}" } });
+    const composed = organizer.plan(source, named, ...templates);
+    const spelled = organizer.plan(source, named, ...templates, undefined, {
+      spellName: (name) => name.normalize("NFD"),
+    });
+    for (const key of ["outputDir", "targetVideoPath", "nfoPath"] as const) {
+      expect(spelled[key]).toBe(composed[key].normalize("NFD"));
+      expect(spelled[key]).not.toBe(composed[key]);
+    }
     expect(() =>
       organizer.plan(
         source,

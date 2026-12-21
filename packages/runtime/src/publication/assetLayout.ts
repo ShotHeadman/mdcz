@@ -1,5 +1,5 @@
 import { basename, dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
-import { buildMovieAssetFileNames } from "@mdcz/shared/assetNaming";
+import { buildMovieAssetFileNames, MOVIE_ASSET_KINDS } from "@mdcz/shared/assetNaming";
 import type { Configuration } from "@mdcz/shared/config";
 import { type MovieNaming, type NamingPolicy, resolveMovieNaming } from "@mdcz/shared/mediaLibrary";
 import type { CrawlerData, DiscoveredAssets, MaintenanceAssetDecisions } from "@mdcz/shared/types";
@@ -7,8 +7,10 @@ import { DirectoryInventory } from "../scrape/DirectoryInventory";
 import { buildSceneImageFileName, SCENE_IMAGE_FILE_PATTERN } from "../scrape/download/assets/helpers";
 import type { ResolvedPublicationLayout } from "../scrape/FileOrganizer";
 import { sanitizePathSegment } from "../scrape/utils/path";
+import { resolveNameSpelling } from "./publicationPolicy";
 
 export interface PublicationAssetLayout {
+  /** Keyed by composed name: staging may lie on another volume than the target, which spells names its own way. */
   staged: ReadonlyMap<string, string>;
   retained: ReadonlyMap<string, string>;
 }
@@ -48,12 +50,16 @@ export const resolvePublicationAssetLayout = async (input: {
   const { layout, config, naming } = input;
   const names = buildMovieAssetFileNames(input.movieBaseName ?? basename(layout.nfoPath, ".nfo"), naming.assetNaming);
   const staged = new Map<string, string>();
+  const spellName = await resolveNameSpelling(layout.metadataDir);
+  const stage = (name: string) => staged.set(name.normalize("NFC"), join(layout.metadataDir, spellName(name)));
   const retained = new Map<string, string>();
   const imageExtensions = [".jpg", ".jpeg", ".png", ".webp"] as const;
 
   for (const [kind, value] of Object.entries(input.existingAssets ?? {})) {
     if (kind === "sceneImages" && !naming.sceneImages) continue;
     for (const source of Array.isArray(value) ? value : value ? [value] : []) {
+      // Other tools may reference landscape.jpg as both the thumb and fanart. Keep its own name.
+      if (source === input.existingAssets?.landscape && kind !== "landscape") continue;
       const name = relative(layout.existingMetadataDir, source);
       const collection = kind === "sceneImages" || kind === "actorPhotos";
       const targetName = collection
@@ -100,7 +106,7 @@ export const resolvePublicationAssetLayout = async (input: {
     }
 
     const assetKinds = (fileName: string) =>
-      (["thumb", "poster", "fanart", "trailer"] as const).filter((kind) => {
+      MOVIE_ASSET_KINDS.filter((kind) => {
         const exts: readonly string[] = kind === "trailer" ? [".mp4"] : imageExtensions;
         const { name, ext } = parse(fileName);
         return fileName === names[kind] || (name === parse(names[kind]).name && exts.includes(ext.toLowerCase()));
@@ -129,27 +135,29 @@ export const resolvePublicationAssetLayout = async (input: {
     (input.crawlerData?.trailer_source_url || input.crawlerData?.trailer_url)
   ) {
     const name = `${parse(names.trailer).name}.mp4`;
-    staged.set(name, join(layout.metadataDir, name));
+    stage(name);
   }
 
   if (config.download.downloadThumb) {
     for (const ext of imageExtensions) {
       const name = `${parse(names.thumb).name}${ext}`;
-      staged.set(name, join(layout.metadataDir, name));
+      stage(name);
     }
   }
 
   if (config.download.downloadPoster) {
     for (const ext of imageExtensions) {
       const name = `${parse(names.poster).name}${ext}`;
-      staged.set(name, join(layout.metadataDir, name));
+      stage(name);
     }
   }
+
+  if (config.download.landscapeBadges) stage(names.landscape);
 
   if (config.download.downloadFanart && input.assetDecisions?.fanart !== "preserve") {
     for (const ext of imageExtensions) {
       const name = `${parse(names.fanart).name}${ext}`;
-      staged.set(name, join(layout.metadataDir, name));
+      stage(name);
     }
   }
 
@@ -161,7 +169,7 @@ export const resolvePublicationAssetLayout = async (input: {
           config.paths.sceneImagesFolder,
           buildSceneImageFileName(config.paths.sceneImagesFolder, index, `image${ext}`),
         );
-        staged.set(name, join(layout.metadataDir, name));
+        stage(name);
       }
     }
   }
@@ -171,7 +179,7 @@ export const resolvePublicationAssetLayout = async (input: {
     for (const actor of actors) {
       for (const ext of imageExtensions) {
         const name = join(".actors", `${sanitizePathSegment(actor) || "actor"}${ext}`);
-        staged.set(name, join(layout.metadataDir, name));
+        stage(name);
       }
     }
   }

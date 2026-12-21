@@ -278,6 +278,7 @@ export class MaintenanceSession {
       existing.proposedCrawlerData = preview.proposedCrawlerData ?? null;
       existing.imageAlternatives = preview.imageAlternatives;
       existing.poster = preview.poster;
+      existing.landscape = preview.landscape;
       existing.entry = preview.entry ?? existing.entry;
       existing.movieGroup = preview.movieGroup;
       existing.affectedFiles = preview.affectedFiles;

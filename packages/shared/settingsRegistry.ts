@@ -97,6 +97,7 @@ const RAW_FIELD_REGISTRY = [
   { key: "download.downloadThumb", anchor: "download" },
   { key: "download.downloadPoster", anchor: "download" },
   { key: "download.tagBadges", anchor: "download" },
+  { key: "download.landscapeBadges", anchor: "download" },
   { key: "download.tagBadgeLook", anchor: "download" },
   { key: "download.tagBadgeItems", anchor: "download" },
   { key: "download.tagBadgeSizePercent", anchor: "download" },

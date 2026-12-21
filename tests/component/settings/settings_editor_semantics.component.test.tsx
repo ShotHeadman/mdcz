@@ -33,7 +33,7 @@ const baseSettingsServices = {
   listCrawlerSites: vi.fn(async () => ({ sites: [] })),
   openWatermarkDirectory: vi.fn(async () => undefined),
   probeSiteConnectivity: vi.fn(async () => ({ ok: true, latencyMs: 0, status: 200 })),
-  previewPosterBadges: vi.fn(async () => "data:image/png;base64,"),
+  previewPosterBadges: vi.fn(async () => ({ landscape: "data:image/png;base64," })),
   relaunchApp: vi.fn(async () => undefined),
   resetConfig: vi.fn(async () => undefined),
   saveConfig: vi.fn(async () => undefined),
@@ -404,13 +404,23 @@ test("conditional sections hide inactive controls until enabled or searched", as
   const downloadOff = await render(
     <FormHarness
       values={{
-        download: { downloadPoster: false, tagBadges: true, generateNfo: false, nfoIgnoreFields: ["director"] },
+        download: {
+          ...defaultConfiguration.download,
+          downloadPoster: false,
+          tagBadges: true,
+          landscapeBadges: true,
+          generateNfo: false,
+          nfoIgnoreFields: ["director"],
+        },
       }}
     >
       <DownloadSection />
     </FormHarness>,
   );
-  await expect.element(downloadOff.getByRole("group", { name: "海报角标" })).not.toBeInTheDocument();
+  await expect.element(downloadOff.getByRole("checkbox", { name: "横版图角标" })).toBeChecked();
+  await expect.element(downloadOff.getByRole("checkbox", { name: "海报角标" })).not.toBeInTheDocument();
+  await expect.element(downloadOff.getByRole("radiogroup", { name: "中字的位置" })).toBeVisible();
+  await expect.element(downloadOff.getByAltText("横版图角标")).toBeInTheDocument();
   await expect.element(downloadOff.getByText("NFO 忽略字段")).not.toBeInTheDocument();
   await downloadOff.unmount();
 
@@ -428,7 +438,7 @@ test("conditional sections hide inactive controls until enabled or searched", as
       <DownloadSection />
     </FormHarness>,
   );
-  await expect.element(downloadOn.getByRole("switch", { name: "海报角标" })).toBeVisible();
+  await expect.element(downloadOn.getByRole("checkbox", { name: "海报角标" })).toBeVisible();
   await expect.element(downloadOn.getByRole("radiogroup", { name: "中字的位置" })).not.toBeInTheDocument();
   await expect.element(downloadOn.getByText("num（番号兼容字段）")).toBeVisible();
   await downloadOn.unmount();
@@ -436,9 +446,9 @@ test("conditional sections hide inactive controls until enabled or searched", as
   const searchWithBadgesOff = await render(<SettingsSurfaceHarness tagBadges={false} />);
   await searchWithBadgesOff.getByPlaceholder("搜索设置").fill("角标文字");
   await expect.element(searchWithBadgesOff.getByRole("radiogroup", { name: "中字的位置" })).toBeVisible();
-  await expect.element(searchWithBadgesOff.getByAltText("角标预览")).not.toBeInTheDocument();
+  await expect.element(searchWithBadgesOff.getByRole("switch", { name: "圆角" })).not.toBeInTheDocument();
   await searchWithBadgesOff.getByPlaceholder("搜索设置").fill("下载剧照");
-  await expect.element(searchWithBadgesOff.getByRole("group", { name: "海报角标" })).not.toBeInTheDocument();
+  await expect.element(searchWithBadgesOff.getByRole("group", { name: "角标", exact: true })).not.toBeInTheDocument();
 });
 
 test("download choices and badge rows save each change, and a topic resets with one undo", async () => {
@@ -475,7 +485,7 @@ test("download choices and badge rows save each change, and a topic resets with 
   await expect.poll(saved).toMatchObject({ "download.tagBadgeItems": others });
 
   saveConfig.mockClear();
-  await screen.getByRole("button", { name: "将 海报角标 恢复为默认值" }).click();
+  await screen.getByRole("button", { name: "将 角标 恢复为默认值" }).click();
   await expect
     .poll(() => resetConfig.mock.calls.map(([path]) => path))
     .toEqual(["download.tagBadges", "download.tagBadgeItems"]);

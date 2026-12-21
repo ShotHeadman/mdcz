@@ -195,9 +195,13 @@ export const settingsFields: Messages["settingsFields"] = {
     "download.downloadPoster": { label: "下载海报" },
     "download.tagBadges": {
       label: "海报角标",
-      description:
-        "按设定的条件在海报角落添加角标。修改标签或角标设置后，执行维护任务（重新合并、原地更新或本地整理）时会自动重新绘制。",
       aliases: ["角标", "标签角标", "封面角标", "左上", "右上", "左下", "右下"],
+    },
+    "download.landscapeBadges": {
+      label: "横版图角标",
+      description:
+        "为有匹配角标的影片另存一张带角标的 16:9 图片（landscape.jpg），供 Emby 和 Jellyfin 的横版卡片及“继续观看”显示。现有图片不变。",
+      aliases: ["角标", "横版", "横图", "横版角标", "缩略图角标", "继续观看", "landscape"],
     },
     "download.tagBadgeLook": {
       label: "角标外观",
@@ -212,7 +216,7 @@ export const settingsFields: Messages["settingsFields"] = {
     },
     "download.tagBadgeSizePercent": {
       label: "角标大小 (%)",
-      description: "相对默认大小（海报短边的 8%）的比例。",
+      description: "相对默认大小（图片短边的 8%）的比例。",
       aliases: ["角标大小", "角标尺寸", "badge size"],
     },
     "download.tagBadgeOpacity": {
@@ -221,7 +225,7 @@ export const settingsFields: Messages["settingsFields"] = {
     },
     "download.tagBadgeInsetPercent": {
       label: "角标边距 (%)",
-      description: "按海报短边的百分比计算；媒体库圆角海报会遮挡贴边的角标，可用此项避开。",
+      description: "按图片短边的百分比计算；媒体库的圆角会遮挡贴边的角标，可用此项避开。",
       aliases: ["角标边距", "角标偏移", "圆角", "margin"],
     },
     "download.downloadFanart": { label: "下载背景图" },

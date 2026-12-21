@@ -87,7 +87,7 @@ export const settings: Messages["settings"] = {
   translateFields: { title: "标题", plot: "简介", genres: "类别" },
   badgePreview: {
     title: "角标预览",
-    roundedCorners: "圆角海报",
+    roundedCorners: "圆角",
     failed: (error) => `生成角标预览失败: ${error}`,
   },
   badgeImages: {
@@ -279,11 +279,12 @@ export const settings: Messages["settings"] = {
     fanart: "背景图",
     sceneImages: "剧照",
     trailer: "预告片",
-    badges: "海报角标",
+    badges: "角标",
+    badgesHint: "修改标签或角标设置后，执行维护任务（重新合并、原地更新或本地整理）时会自动重新绘制。",
     badgeLook: "外观",
     badgeLooks: { arrow: "箭头", pill: "胶囊", tag: "方签", image: "图片" },
     badgeRows: {
-      hint: "点击小海报的一角选择位置。同一角落的角标按列表顺序堆叠。",
+      hint: "点击小图的一角选择位置。同一角落的角标按列表顺序堆叠。",
       add: "添加角标",
       remove: (badge) => `移除${badge}`,
       corner: (badge) => `${badge}的位置`,

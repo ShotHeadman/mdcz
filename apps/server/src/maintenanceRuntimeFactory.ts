@@ -11,6 +11,7 @@ import {
   NfoGenerator,
   type SiteResultSink,
   TranslateService,
+  updateLandscapeImage,
 } from "@mdcz/runtime/scrape";
 import { runtimeLoggerService } from "@mdcz/runtime/shared";
 import type { TranslationMappingStore } from "@mdcz/runtime/translate";
@@ -48,13 +49,10 @@ export const createServerMaintenanceRuntime = (deps: ServerMaintenanceRuntimeDep
     }),
     fileOrganizer: new FileOrganizer(),
     nfoGenerator: new NfoGenerator(),
-    postProcessAssets: async ({ configuration, ...input }) =>
-      await applyPosterTagBadgesIfNeeded({
-        ...input,
-        config: configuration,
-        dataDir: deps.config.runtimePaths.dataDir,
-        logger,
-      }),
+    postProcessAssets: async ({ configuration, ...input }) => {
+      const output = { ...input, config: configuration, dataDir: deps.config.runtimePaths.dataDir, logger };
+      return await updateLandscapeImage({ ...output, assets: await applyPosterTagBadgesIfNeeded(output) });
+    },
     signalService: {
       setProgress: () => undefined,
       showLogText: () => undefined,

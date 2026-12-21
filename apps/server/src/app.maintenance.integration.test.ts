@@ -564,6 +564,95 @@ describe("buildServer maintenance integration", () => {
     expect(await sharp(join(root, "ABC-601", "poster.jpg")).metadata()).toMatchObject({ width: 379, height: 538 });
   });
 
+  it("draws landscape images with badges, keeps them current and movable, and removes only its own", async () => {
+    const root = await createTempRoot("maintenance-landscape-images");
+    const picture = async (width: number, height: number, red: number) =>
+      await sharp({ create: { width, height, channels: 3, background: { r: red, g: 90, b: 90 } } })
+        .jpeg()
+        .toBuffer();
+    const cover = await picture(800, 538, 200);
+    const foreign = await picture(640, 360, 30);
+    const movies = [
+      { number: "ABC-701", genres: ["Drama"], images: { "thumb.jpg": cover } },
+      { number: "ABC-702", genres: ["Drama"], images: { "thumb.jpg": cover, "landscape.jpg": foreign } },
+      { number: "ABC-703", genres: ["Comedy"], images: { "thumb.jpg": cover } },
+      { number: "ABC-704", genres: ["Drama"], images: { "fanart.jpg": cover } },
+      { number: "ABC-705", genres: ["Drama"], images: { "landscape.jpg": foreign }, thumb: "landscape.jpg" },
+    ];
+    const { fastify, services } = await createTestServer();
+    const token = await loginAsAdmin(fastify);
+    const library = await createTestLibrary(fastify, token, root, organizedLibrary);
+    const { repositories } = await services.persistence.getState();
+    for (const { number, genres, images, thumb } of movies) {
+      await mkdir(join(root, number));
+      await writeFile(join(root, number, `${number}.mp4`), "video");
+      const data = { title: number, number, actors: [], genres, scene_images: [], website: Website.JAVDB };
+      await writeFile(join(root, number, `${number}.nfo`), new NfoGenerator().buildXml({ ...data, thumb_url: thumb }));
+      for (const [name, bytes] of Object.entries(images)) await writeFile(join(root, number, name), bytes);
+      repositories.siteResults.record(number, [{ site: Website.JAVDB, status: "success", elapsedMs: 1, data }]);
+    }
+    const setLandscapeBadges = async (landscapeBadges: boolean) =>
+      await services.config.update({
+        translate: { enableTranslation: false },
+        download: {
+          landscapeBadges,
+          tagBadgeItems: [{ condition: "tag", words: ["Drama"], text: "剧情", corner: "topLeft" }],
+        },
+      });
+    const run = async (presetId: MaintenancePresetId, folder: string) => {
+      const previewed = await startMaintenancePreview(
+        fastify,
+        token,
+        library,
+        presetId,
+        movies.map(({ number }) => join(folder, number, `${number}.mp4`)),
+      );
+      await fastify.inject({
+        method: "POST",
+        url: "/trpc/maintenance.execute",
+        headers: { authorization: `Bearer ${token}` },
+        payload: { sessionId: previewed.sessionId },
+      });
+      const applied = await waitForMaintenanceSession(fastify, token, previewed.sessionId, "apply", "completed");
+      expect(applied.currentBatch?.items.map((item) => item.status)).toEqual(movies.map(() => "success"));
+      return movies.map(
+        ({ number }) =>
+          previewed.session.previews.find((item) => item.relativePath.endsWith(`${number}.mp4`))?.landscape,
+      );
+    };
+    const landscapes = async (folder: string) =>
+      await Promise.all(
+        movies.map(
+          async ({ number }) => await readFile(join(root, folder, number, "landscape.jpg")).catch(() => undefined),
+        ),
+      );
+
+    await setLandscapeBadges(true);
+    expect(await run("remerge", "")).toEqual(["draw", undefined, undefined, "draw", undefined]);
+    const drawn = await landscapes("");
+    expect(drawn[1]).toEqual(foreign);
+    expect(drawn[4]).toEqual(foreign);
+    expect(drawn[2]).toBeUndefined();
+    expect(drawn[3]).toEqual(drawn[0]);
+    expect(await sharp(drawn[0]).metadata()).toMatchObject({ format: "jpeg", width: 800, height: 450 });
+    expect(await readFile(join(root, "ABC-701", "thumb.jpg"))).toEqual(cover);
+
+    // A new cover is drawn again under the movie's new folder; an image still current, or not MDCz's, moves along.
+    await writeFile(join(root, "ABC-701", "thumb.jpg"), await picture(800, 538, 20));
+    await writeFile(join(root, "ABC-701", "notes.txt"), "mine");
+    expect(await run("local_organize", "")).toEqual(["draw", undefined, undefined, undefined, undefined]);
+    const organized = await landscapes("JAV_output");
+    expect(organized[0]).not.toEqual(drawn[0]);
+    expect(organized.slice(1)).toEqual(drawn.slice(1));
+    expect(await readFile(join(root, "JAV_output", "ABC-701", "notes.txt"), "utf8")).toBe("mine");
+    expect(await readdir(root)).toEqual(["JAV_output"]);
+
+    await setLandscapeBadges(false);
+    expect(await run("remerge", "JAV_output")).toEqual(["remove", undefined, undefined, "remove", undefined]);
+    expect(await landscapes("JAV_output")).toEqual([undefined, foreign, undefined, undefined, foreign]);
+    expect(await run("remerge", "JAV_output")).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
+
   it("pauses and resumes previews through HTTP, refusing scrapes while one is live", async () => {
     const root = await createTempRoot("maintenance-pause-resume-root");
     await writeMaintenanceInput(root, "ABC-211", "Local Title ABC-211");

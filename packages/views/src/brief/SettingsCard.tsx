@@ -34,6 +34,7 @@ import { useState } from "react";
 import { useLoad } from "../common/useLoad";
 import { type Messages, useT } from "../i18n";
 import { mergeConfigWithFlatPayload } from "../settings/autoSaveUtils";
+import { BADGE_KEYS, BadgePreviewImages } from "../settings/PosterBadgePreview";
 import type { BriefFieldRecord } from "./briefStore";
 import {
   type BriefCardProps,
@@ -476,8 +477,8 @@ function AddField({ onAdd }: { onAdd: (key: FieldKey) => void }) {
 }
 
 /**
- * The field's own preview, for the values a change gives it: the poster badges as they would be drawn, and a trial
- * translation with an edited prompt. A value worked out from a description is judged here, next to the saved one.
+ * The field's own preview, for the values a change gives it: the images that get badges as they would be drawn, and a
+ * trial translation with an edited prompt. A value worked out from a description is judged here, next to the saved one.
  */
 function SettingsPreview({
   port,
@@ -489,13 +490,13 @@ function SettingsPreview({
   values: ReadonlyMap<FieldKey, unknown>;
 }) {
   const t = useT();
-  const badgeKeys = [...values.keys()].filter((key) => key.startsWith("download.tagBadge"));
+  const changesBadges = BADGE_KEYS.some((key) => values.has(key));
   const badgeInput = appPreviewPosterBadgesInputSchema.safeParse(
     mergeConfigWithFlatPayload(configuration, Object.fromEntries(values)).download,
   );
-  const badges = useLoad(
+  const { data: images } = useLoad(
     async () => (badgeInput.success ? await port.previewPosterBadges(badgeInput.data) : null),
-    badgeKeys.length && badgeInput.success ? JSON.stringify(badgeInput.data) : null,
+    changesBadges && badgeInput.success ? JSON.stringify(badgeInput.data) : null,
   );
   const prompt = values.get("translate.llmPrompt");
   const [trial, setTrial] = useState<{ prompt: unknown; text: string } | null>(null);
@@ -503,10 +504,12 @@ function SettingsPreview({
 
   return (
     <>
-      {badges.data ? (
+      {images?.poster || images?.landscape ? (
         <CardRow label={t.settings.badgePreview.title}>
           {() => (
-            <img src={badges.data ?? ""} alt={t.settings.badgePreview.title} className="h-40 w-auto rounded-quiet" />
+            <div className="flex flex-wrap items-start gap-3">
+              <BadgePreviewImages images={images} className="max-h-40 w-auto rounded-quiet" />
+            </div>
           )}
         </CardRow>
       ) : null}

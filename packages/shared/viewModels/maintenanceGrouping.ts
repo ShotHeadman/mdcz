@@ -1,4 +1,5 @@
 import type {
+  LandscapeUpdate,
   LocalScanEntry,
   MaintenanceItemResult,
   MaintenancePreviewItem,
@@ -48,6 +49,7 @@ interface MaintenanceGroupPreviewState {
   hasPreview: boolean;
   ready: boolean;
   poster?: PosterRebuild;
+  landscape?: LandscapeUpdate;
 }
 
 export interface MaintenanceEntryGroupViewModel extends MaintenanceEntryGroup {
@@ -247,8 +249,9 @@ const buildPreviewState = (
     diffCount: Math.max(0, ...group.previewItems.map((preview) => preview.fieldDiffs?.length ?? 0)),
     changedPathItems,
     hasPathChange: changedPathItems.length > 0,
-    // The parts of a movie share its poster, so they agree.
+    // The parts of a movie share its images, so they agree.
     poster: group.previewItems.find((preview) => preview.poster)?.poster,
+    landscape: group.previewItems.find((preview) => preview.landscape)?.landscape,
   };
 };
 

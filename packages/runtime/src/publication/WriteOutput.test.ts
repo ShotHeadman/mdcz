@@ -44,6 +44,16 @@ describe("WriteOutput", () => {
     await expect(readFile(newPoster, "utf8")).resolves.toBe("poster");
     await expect(readFile(oldPoster)).rejects.toMatchObject({ code: "ENOENT" });
     expect(flush).toHaveBeenCalledOnce();
+    // macOS resolves both spellings of a name to one file, so the old one is the artifact just written.
+    vi.spyOn(process, "platform", "get").mockReturnValue("darwin");
+    const respelled = path.join(directory, "ずっと.jpg");
+    const rm = vi.fn(outputFileSystem.rm);
+    await new WriteOutput({ ...outputFileSystem, rm }).install(
+      [{ targetPath: respelled.normalize("NFD"), data: "new", removeSourcesAfterCommit: [respelled] }],
+      { commit: () => undefined },
+    );
+    expect(rm).not.toHaveBeenCalledWith(respelled, expect.anything());
+    vi.restoreAllMocks();
     for (const multipleTargets of [false, true]) {
       const stagingPath = path.join(directory, ".mdcz-staging-poster.part");
       const secondPoster = path.join(directory, "second", "poster.jpg");

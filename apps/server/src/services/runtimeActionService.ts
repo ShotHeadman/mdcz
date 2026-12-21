@@ -2,9 +2,14 @@ import { type CrawlerProvider, probeSiteConnectivity } from "@mdcz/runtime/crawl
 import { LlmApiClient, type LlmJsonSchema, toLlmTextRequest } from "@mdcz/runtime/llm";
 import { checkEmbyConnection, checkJellyfinConnection } from "@mdcz/runtime/mediaserver";
 import { checkConfiguredSiteCookies, type NetworkClient } from "@mdcz/runtime/network";
-import { ensureWatermarkDirectory, type PosterBadgePreviewInput, PosterWatermarkService } from "@mdcz/runtime/scrape";
+import {
+  type BadgedImage,
+  ensureWatermarkDirectory,
+  type PosterBadgePreviewInput,
+  PosterWatermarkService,
+} from "@mdcz/runtime/scrape";
 import { type TranslateTestInput, testTranslation } from "@mdcz/runtime/translate";
-import type { LlmConnectionSettings } from "@mdcz/shared/config";
+import type { Configuration, LlmConnectionSettings } from "@mdcz/shared/config";
 import { toErrorMessage } from "@mdcz/shared/error";
 import { missingLlmSetting } from "@mdcz/shared/llm";
 import type {
@@ -45,9 +50,18 @@ export class RuntimeActionService {
     };
   }
 
-  async previewPosterBadges(input: PosterBadgePreviewInput): Promise<AppPreviewPosterBadgesResponse> {
-    const image = await new PosterWatermarkService({ dataDir: this.config.runtimePaths.dataDir }).renderPreview(input);
-    return { imageDataUrl: `data:image/png;base64,${image.toString("base64")}` };
+  async previewPosterBadges(
+    input: PosterBadgePreviewInput &
+      Pick<Configuration["download"], "downloadPoster" | "tagBadges" | "landscapeBadges">,
+  ): Promise<AppPreviewPosterBadgesResponse> {
+    const service = new PosterWatermarkService({ dataDir: this.config.runtimePaths.dataDir });
+    const draw = async (image: BadgedImage) =>
+      `data:image/png;base64,${(await service.renderPreview(image, input)).toString("base64")}`;
+    const [poster, landscape] = await Promise.all([
+      input.downloadPoster && input.tagBadges ? draw("poster") : undefined,
+      input.landscapeBadges ? draw("landscape") : undefined,
+    ]);
+    return { poster, landscape };
   }
 
   async listCrawlerSites(): Promise<CrawlerListSitesResponse> {

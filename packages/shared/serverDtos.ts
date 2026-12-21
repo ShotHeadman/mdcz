@@ -1086,6 +1086,9 @@ export const appEnsureWatermarkDirectoryResponseSchema = z.object({
 export type AppEnsureWatermarkDirectoryResponse = z.infer<typeof appEnsureWatermarkDirectoryResponseSchema>;
 
 export const appPreviewPosterBadgesInputSchema = downloadSchema.pick({
+  downloadPoster: true,
+  tagBadges: true,
+  landscapeBadges: true,
   tagBadgeLook: true,
   tagBadgeItems: true,
   tagBadgeSizePercent: true,
@@ -1095,8 +1098,10 @@ export const appPreviewPosterBadgesInputSchema = downloadSchema.pick({
 
 export type AppPreviewPosterBadgesInput = z.input<typeof appPreviewPosterBadgesInputSchema>;
 
+/** Each image that gets badges, as a data URL of a sample. */
 export const appPreviewPosterBadgesResponseSchema = z.object({
-  imageDataUrl: z.string(),
+  poster: z.string().optional(),
+  landscape: z.string().optional(),
 });
 
 export type AppPreviewPosterBadgesResponse = z.infer<typeof appPreviewPosterBadgesResponseSchema>;

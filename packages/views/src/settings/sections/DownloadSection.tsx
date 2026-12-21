@@ -6,10 +6,17 @@ import { type ReactNode, useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { useLoad } from "../../common/useLoad";
-import { BaseField, BoolField, ChipArrayFieldWrapper, NumberField, TextField } from "../../config-form/FieldRenderer";
+import {
+  BaseField,
+  BoolField,
+  CheckboxField,
+  ChipArrayFieldWrapper,
+  NumberField,
+  TextField,
+} from "../../config-form/FieldRenderer";
 import { useT } from "../../i18n";
 import { BADGE_LABEL_CLASS, PosterBadgeItemsField } from "../PosterBadgeItemsField";
-import { POSTER_BADGE_LOOK_KEYS, PosterBadgePreview } from "../PosterBadgePreview";
+import { BADGE_KEYS, PosterBadgePreview } from "../PosterBadgePreview";
 import { SegmentedChoice } from "../SegmentedChoice";
 import { useOptionalSettingsSearch } from "../SettingsSearchContext";
 import { useSettingsServices } from "../SettingsServices";
@@ -25,9 +32,16 @@ export function DownloadSection() {
   const t = useT();
   const text = t.settings.downloadTopics;
   const searching = useOptionalSettingsSearch()?.hasActiveFilters;
-  const [downloadPoster, downloadSceneImages, tagBadges, generateNfo] = useWatch({
-    name: ["download.downloadPoster", "download.downloadSceneImages", "download.tagBadges", "download.generateNfo"],
+  const [downloadPoster, downloadSceneImages, tagBadges, landscapeBadges, generateNfo] = useWatch({
+    name: [
+      "download.downloadPoster",
+      "download.downloadSceneImages",
+      "download.tagBadges",
+      "download.landscapeBadges",
+      "download.generateNfo",
+    ],
   }) as Array<boolean | undefined>;
+  const drawsBadges = Boolean((downloadPoster && tagBadges) || landscapeBadges);
 
   return (
     <div className="space-y-9">
@@ -52,12 +66,16 @@ export function DownloadSection() {
         </AssetTopic>
       </div>
 
-      {(downloadPoster || searching) && (
-        <SettingTopic title={text.badges} fields={["download.tagBadges", ...POSTER_BADGE_LOOK_KEYS]}>
-          <BoolField name="download.tagBadges" />
-          {(tagBadges || searching) && <BadgeLook showPreview={Boolean(downloadPoster && tagBadges)} />}
-        </SettingTopic>
-      )}
+      <SettingTopic title={text.badges} fields={BADGE_KEYS}>
+        {(downloadPoster || searching) && <CheckboxField name="download.tagBadges" />}
+        <CheckboxField name="download.landscapeBadges" />
+        {(drawsBadges || searching) && (
+          <>
+            <SettingHint>{text.badgesHint}</SettingHint>
+            <BadgeLook showPreview={drawsBadges} />
+          </>
+        )}
+      </SettingTopic>
 
       <SettingTopic title="NFO" fields={["download.generateNfo", "download.nfoIgnoreFields"]}>
         <BoolField name="download.generateNfo" />

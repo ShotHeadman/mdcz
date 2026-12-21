@@ -13,9 +13,9 @@ import {
   type ImageHostCooldownStore,
   NfoGenerator,
   PosterCropService,
-  PosterWatermarkService,
   type PrepareScrapeItem,
   ScrapeRunner,
+  updateLandscapeImage,
 } from "@mdcz/runtime/scrape";
 import { runtimeLoggerService } from "@mdcz/runtime/shared";
 import type { LibraryTaskGate } from "@mdcz/runtime/tasks";
@@ -80,7 +80,6 @@ export class ScrapeService {
   private readonly aggregationService?: ScrapeServiceResources["aggregationService"];
   private readonly prepareScrapeItem?: PrepareScrapeItem;
   private readonly probeVideo?: ReturnType<typeof createVideoProbe>;
-  private posterWatermarkService: PosterWatermarkService | null = null;
   private runnerInstance: ScrapeRunner | null = null;
   private runnerInitPromise: Promise<ScrapeRunner> | null = null;
   private scrapeInvalidationTimer: ReturnType<typeof setTimeout> | null = null;
@@ -125,8 +124,6 @@ export class ScrapeService {
     this.runnerInitPromise ??= (async () => {
       const state = await this.persistence.initialize();
       if (this.closed) throw new Error("Scrape queue is closing");
-      this.posterWatermarkService ??= new PosterWatermarkService({ dataDir: this.config.runtimePaths.dataDir });
-      const posterWatermarkService = this.posterWatermarkService;
       this.runnerInstance = new ScrapeRunner({
         persistence: {
           scrapeRuns: state.repositories.scrapeRuns,
@@ -169,29 +166,15 @@ export class ScrapeService {
         aggregationService: this.aggregationService,
         prepareScrapeItem: this.prepareScrapeItem,
         probeVideo: this.probeVideo,
-        postProcessAssets: async ({
-          assets,
-          configuration,
-          crawlerData,
-          fileInfo,
-          localState,
-          signal,
-          signalService,
-          videoMeta,
-        }) =>
-          await applyPosterTagBadgesIfNeeded({
-            assets,
+        postProcessAssets: async ({ configuration, ...input }) => {
+          const output = {
+            ...input,
             config: configuration,
-            crawlerData,
             dataDir: this.config.runtimePaths.dataDir,
-            fileInfo,
-            localState,
             logger: runtimeLoggerService.getLogger("ScrapeRunner"),
-            signal,
-            signalService,
-            videoMeta,
-            watermarkService: posterWatermarkService,
-          }),
+          };
+          return await updateLandscapeImage({ ...output, assets: await applyPosterTagBadgesIfNeeded(output) });
+        },
         platform: "server",
         logger: runtimeLoggerService.getLogger("ScrapeRunner"),
         onCommitted: (runId, result) => {

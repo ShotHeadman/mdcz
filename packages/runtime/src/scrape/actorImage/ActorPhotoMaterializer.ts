@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { copyFile, link, mkdir, rename, rm } from "node:fs/promises";
 import { basename, extname, join, relative } from "node:path";
 import { canonicalPath } from "@mdcz/media-store";
+import { resolveNameSpelling } from "../../publication/publicationPolicy";
 import { pathExists } from "../utils/filesystem";
 import { sanitizePathSegment } from "../utils/path";
 
@@ -28,7 +29,8 @@ export class ActorPhotoMaterializer {
 
     const extension = extname(sourcePath).toLowerCase() || ".jpg";
     const actorsDirectory = join(movieDirectory, ".actors");
-    const targetFileName = buildActorPhotoFileName(actorName, extension);
+    const spellName = await resolveNameSpelling(movieDirectory);
+    const targetFileName = spellName(buildActorPhotoFileName(actorName, extension));
     const targetPath = join(actorsDirectory, targetFileName);
     const temporaryPath = join(actorsDirectory, `.${basename(targetFileName)}.${randomUUID()}.tmp`);
 

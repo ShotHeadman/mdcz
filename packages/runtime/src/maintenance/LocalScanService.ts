@@ -1,6 +1,11 @@
 import { basename, dirname, extname, join, parse, resolve } from "node:path";
 import { deterministicMediaRootId, type MediaRoot, toRootRelativePath } from "@mdcz/media-store";
-import { buildMovieAssetFileNames, isMovieNfoBaseName } from "@mdcz/shared/assetNaming";
+import {
+  buildMovieAssetFileNames,
+  isMovieNfoBaseName,
+  type MovieAssetFileNames,
+  type MovieAssetKind,
+} from "@mdcz/shared/assetNaming";
 import { toErrorMessage } from "@mdcz/shared/error";
 import { buildFileId } from "@mdcz/shared/mediaIdentity";
 import type { CrawlerData, DiscoveredAssets, LocalScanEntry } from "@mdcz/shared/types";
@@ -60,28 +65,6 @@ const buildMovieBaseNameCandidates = (input: {
   }
 
   push(input.fileName);
-  return outputs;
-};
-
-const buildFollowVideoAssetCandidates = (
-  dir: string,
-  movieBaseNames: string[],
-): Record<"thumb" | "poster" | "fanart" | "trailer", string[]> => {
-  const outputs = {
-    thumb: [] as string[],
-    poster: [] as string[],
-    fanart: [] as string[],
-    trailer: [] as string[],
-  };
-
-  for (const movieBaseName of movieBaseNames) {
-    const fileNames = buildMovieAssetFileNames(movieBaseName, "followVideo");
-    outputs.thumb.push(join(dir, fileNames.thumb));
-    outputs.poster.push(join(dir, fileNames.poster));
-    outputs.fanart.push(join(dir, fileNames.fanart));
-    outputs.trailer.push(join(dir, fileNames.trailer));
-  }
-
   return outputs;
 };
 
@@ -304,21 +287,34 @@ export class LocalScanService {
       }
     }
 
-    const listed =
+    const assetDir = nfoPath ? dirname(nfoPath) : metadataDir;
+    const allowDirectoryWideAssets =
+      resolve(assetDir) !== resolve(dir) || !(await inventory.holdsOtherMovies(dir, fileInfo.filePath, rules));
+    const fileNames = [
+      ...buildMovieBaseNameCandidates({ fileName: fileInfo.fileName, part: fileInfo.part, nfoPath }).map((name) =>
+        buildMovieAssetFileNames(name, "followVideo"),
+      ),
+      ...(allowDirectoryWideAssets ? [buildMovieAssetFileNames("", "fixed")] : []),
+    ];
+    const listed: DiscoveredAssets =
       registered?.assets ??
       (registered && !registeredNfos.length
         ? { sceneImages: [], actorPhotos: [] }
         : await this.discoverAssets({
-            dir: nfoPath ? dirname(nfoPath) : metadataDir,
-            videoDir: dir,
-            fileInfo,
-            nfoPath,
+            dir: assetDir,
+            fileNames,
             crawlerData,
             sceneImagesFolder,
             inventory,
-            filenameRules: rules,
+            allowDirectoryWideAssets,
             signal,
           }));
+    // Other tools make this image too and MDCz draws a lost one again, so the disk decides and not the library.
+    const [found] = await inventory.files(assetDir, (name) => fileNames.some((names) => names.landscape === name));
+    const landscape =
+      listed.landscape && (await fileExists(listed.landscape, inventory))
+        ? listed.landscape
+        : found && join(assetDir, found.name);
     const missing = new Set<string>();
     for (const path of [
       listed.thumb,
@@ -337,6 +333,7 @@ export class LocalScanService {
     const assets: DiscoveredAssets = {
       thumb: onDisk(listed.thumb),
       poster: onDisk(listed.poster),
+      landscape,
       fanart: onDisk(listed.fanart),
       trailer: onDisk(listed.trailer),
       sceneImages: listed.sceneImages.filter((path) => !missing.has(path)),
@@ -361,66 +358,33 @@ export class LocalScanService {
   /** Discover assets (NFO, images, trailer, actor photos) in a video directory. */
   private async discoverAssets(input: {
     dir: string;
-    videoDir: string;
-    fileInfo: LocalScanEntry["fileInfo"];
-    nfoPath?: string;
+    fileNames: readonly MovieAssetFileNames[];
     crawlerData?: CrawlerData;
     sceneImagesFolder: string;
     inventory: DirectoryInventory;
-    filenameRules: FilenameRules;
+    allowDirectoryWideAssets: boolean;
     signal?: AbortSignal;
   }): Promise<DiscoveredAssets> {
     throwIfAborted(input.signal);
-
-    const allowDirectoryWideAssets =
-      resolve(input.dir) !== resolve(input.videoDir) ||
-      !(await input.inventory.holdsOtherMovies(input.videoDir, input.fileInfo.filePath, input.filenameRules));
-    const movieBaseNames = buildMovieBaseNameCandidates({
-      fileName: input.fileInfo.fileName,
-      part: input.fileInfo.part,
-      nfoPath: input.nfoPath,
-    });
-    const followVideoAssetCandidates = buildFollowVideoAssetCandidates(input.dir, movieBaseNames);
-    const fixedAssetNames = buildMovieAssetFileNames("", "fixed");
+    const find = async (kind: MovieAssetKind, reference: string | undefined) =>
+      await findFirstExistingPath(
+        uniqueDefinedPaths([
+          resolveLocalAssetReference(input.dir, reference),
+          ...input.fileNames.map((names) => join(input.dir, names[kind])),
+        ]),
+        input.inventory,
+      );
 
     const [thumb, poster, fanart, trailer, sceneImages, actorPhotos] = await Promise.all([
-      findFirstExistingPath(
-        uniqueDefinedPaths([
-          resolveLocalAssetReference(input.dir, input.crawlerData?.thumb_url),
-          ...followVideoAssetCandidates.thumb,
-          ...(allowDirectoryWideAssets ? [join(input.dir, fixedAssetNames.thumb)] : []),
-        ]),
-        input.inventory,
-      ),
-      findFirstExistingPath(
-        uniqueDefinedPaths([
-          resolveLocalAssetReference(input.dir, input.crawlerData?.poster_url),
-          ...followVideoAssetCandidates.poster,
-          ...(allowDirectoryWideAssets ? [join(input.dir, fixedAssetNames.poster)] : []),
-        ]),
-        input.inventory,
-      ),
-      findFirstExistingPath(
-        uniqueDefinedPaths([
-          resolveLocalAssetReference(input.dir, input.crawlerData?.fanart_url),
-          ...followVideoAssetCandidates.fanart,
-          ...(allowDirectoryWideAssets ? [join(input.dir, fixedAssetNames.fanart)] : []),
-        ]),
-        input.inventory,
-      ),
-      findFirstExistingPath(
-        uniqueDefinedPaths([
-          resolveLocalAssetReference(input.dir, input.crawlerData?.trailer_url),
-          ...followVideoAssetCandidates.trailer,
-          ...(allowDirectoryWideAssets ? [join(input.dir, fixedAssetNames.trailer)] : []),
-        ]),
-        input.inventory,
-      ),
+      find("thumb", input.crawlerData?.thumb_url),
+      find("poster", input.crawlerData?.poster_url),
+      find("fanart", input.crawlerData?.fanart_url),
+      find("trailer", input.crawlerData?.trailer_url),
       this.resolveSceneImages(
         input.dir,
         input.sceneImagesFolder,
         input.crawlerData,
-        allowDirectoryWideAssets,
+        input.allowDirectoryWideAssets,
         input.inventory,
       ),
       this.resolveActorPhotos(input.dir, input.crawlerData, input.inventory),

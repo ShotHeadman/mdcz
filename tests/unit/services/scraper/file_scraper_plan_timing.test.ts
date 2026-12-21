@@ -143,7 +143,7 @@ describe("FileScraper plan timing", () => {
       expect.objectContaining({ naming: expect.objectContaining({ actorNameMax: 2 }) }),
       target,
       undefined,
-      { versionLabel: undefined },
+      expect.any(Object),
     );
     expect(downloadAll.mock.calls[0]?.[6]).toMatchObject({
       movieBaseName: "ABC-123",

@@ -13,6 +13,7 @@ import type {
 } from "@mdcz/shared/pending";
 import type {
   AppPreviewPosterBadgesInput,
+  AppPreviewPosterBadgesResponse,
   ConfigProfileListResponse,
   ConfigUpdateInput,
   LibraryEntryDto,
@@ -97,7 +98,7 @@ export interface BriefPort {
   updateLibrary(id: string, settings: MediaLibrarySettingsInput): Promise<MediaLibraryDto>;
   previewNaming(settings: MediaLibrarySettingsInput): Promise<NamingPreviewItem[]>;
   /** A sample poster with the badges drawn as these settings would draw them, as a data URL. */
-  previewPosterBadges(input: AppPreviewPosterBadgesInput): Promise<string>;
+  previewPosterBadges(input: AppPreviewPosterBadgesInput): Promise<AppPreviewPosterBadgesResponse>;
   ignoreHealth(input: LibraryIgnoreHealthInput): Promise<void>;
   restoreIgnored(input: LibraryRestoreIgnoredInput): Promise<void>;
   profiles(): Promise<ConfigProfileListResponse>;

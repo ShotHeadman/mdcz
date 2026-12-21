@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises";
 import { filesystemPathKey, type MediaRoot, resolveRootRelativePath } from "@mdcz/media-store";
 import type { LibraryEntryRecord } from "@mdcz/persistence";
+import { isMovieAssetKind } from "@mdcz/shared/assetNaming";
 import type { RootFileRef } from "@mdcz/shared/mediaRef";
 import type { CrawlerData, DiscoveredAssets } from "@mdcz/shared/types";
 import type { PublicationLibraryAsset } from "../publication/outputLibrary";
@@ -57,8 +58,7 @@ export const registeredMediaLocations = async (
     if (asset.kind === "nfo") location.nfoPaths.push(path);
     else if (asset.kind === "scene") location.assets.sceneImages.push(path);
     else if (asset.kind === "actor") location.assets.actorPhotos.push(path);
-    else if (["thumb", "poster", "fanart", "trailer"].includes(asset.kind))
-      location.assets[asset.kind as "thumb" | "poster" | "fanart" | "trailer"] = path;
+    else if (isMovieAssetKind(asset.kind)) location.assets[asset.kind] = path;
   }
   return new Map(
     snapshot.files.map((file) => [

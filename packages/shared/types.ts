@@ -102,6 +102,8 @@ export interface DownloadedAssets {
   rootId?: string;
   thumb?: string;
   poster?: string;
+  /** Set when this run drew it. */
+  landscape?: string;
   fanart?: string;
   sceneImages: string[];
   trailer?: string;
@@ -109,16 +111,24 @@ export interface DownloadedAssets {
   downloaded: string[];
   /** Set when this run produced `poster`. */
   posterRecord?: PosterRecord;
+  /** The record of the landscape image this run drew or kept. */
+  landscapeRecord?: ImageRecord;
+  /** The landscape image MDCz made earlier that this run replaces or drops. */
+  staleLandscape?: string;
 }
 
 /**
- * How MDCz made a poster, so every rebuild repeats it: what it was cut from and how, the badges drawn on it, and a hash
- * of the file as written. A poster that no longer matches the hash was changed since and is not MDCz's to rebuild.
+ * An image as MDCz wrote it. A file that no longer matches the hash was changed since and is not MDCz's to redraw or
+ * remove.
  */
-export interface PosterRecord {
-  /** Badge ids and look settings, or empty when nothing was drawn. */
+export interface ImageRecord {
+  /** Everything that decided how the image looks, or empty when no badge was drawn. */
   stamp: string;
   sha256: string;
+}
+
+/** How MDCz made a poster, so every rebuild repeats it. */
+export interface PosterRecord extends ImageRecord {
   /** Absent when scraping made the poster, whose rebuild then follows the scrape's rule. */
   cut?: PosterCut;
 }
@@ -191,6 +201,7 @@ export interface NfoLocalState {
   /** `<dateadded>` as first written; a rewrite keeps it. */
   dateAdded?: string;
   posterRecord?: PosterRecord;
+  landscapeRecord?: ImageRecord;
   /** `<movie>` children (and root attributes) MDCz doesn't write, as parsed; a rewrite carries them over. */
   foreignElements?: Record<string, unknown>;
 }
@@ -227,6 +238,7 @@ export type MaintenancePresetId = "import_local" | "refresh_metadata" | "remerge
 export interface DiscoveredAssets {
   thumb?: string;
   poster?: string;
+  landscape?: string;
   fanart?: string;
   sceneImages: string[];
   trailer?: string;
@@ -335,9 +347,12 @@ export interface MaintenancePreviewItem {
    * `kept` when MDCz can't tell the poster is its own and leaves it as it is.
    */
   poster?: PosterRebuild;
+  /** Set when applying draws the landscape image with badges, or removes the one MDCz made. */
+  landscape?: LandscapeUpdate;
 }
 
 export type PosterRebuild = "redraw" | "kept";
+export type LandscapeUpdate = "draw" | "remove";
 
 export interface MaintenanceImageAlternatives {
   thumb_url?: string[];
