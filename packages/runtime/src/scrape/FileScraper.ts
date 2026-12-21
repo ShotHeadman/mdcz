@@ -561,10 +561,16 @@ export class FileScraper {
       const existingNfoPath = await findExistingNfoInInventory(prepared.inventory, plan.nfoPath, naming.nfoNaming);
       const landscape = members[0].existingAssets.landscape;
       // The record lies with the image: a version scraped into the movie's folder brings an NFO of its own, or none.
-      const landscapeRecord =
-        landscape && existingNfoPath
-          ? (await prepared.inventory.loadNfo(existingNfoPath))?.localState?.landscapeRecord
-          : undefined;
+      let landscapeRecord: NfoLocalState["landscapeRecord"];
+      if (landscape && existingNfoPath) {
+        try {
+          landscapeRecord = (await prepared.inventory.loadNfo(existingNfoPath))?.localState?.landscapeRecord;
+        } catch (error) {
+          this.deps.logger.warn(
+            `Keeping ${landscape}: cannot read ownership from ${existingNfoPath}: ${toErrorMessage(error)}`,
+          );
+        }
+      }
       let crawlerData = prepared.crawlerData;
       if (!crawlerData.website) throw new Error("Scrape crawler website not initialized");
       signalService.showScrapeStep("download");

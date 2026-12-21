@@ -885,6 +885,15 @@ describe("buildServer scrape integration", () => {
     await services.config.update({ download: { landscapeBadges: false } });
     await scrape(`${movieDir}/ABC-123.mp4`);
     await expect(readFile(landscapePath)).rejects.toMatchObject({ code: "ENOENT" });
+
+    const destination = join(root, "JAV_output", "Actor A", "ABC-124");
+    await mkdir(destination);
+    await writeFile(join(root, "ABC-124.mp4"), "video");
+    await writeFile(join(destination, "movie.nfo"), "invalid NFO");
+    await writeFile(join(destination, "landscape.jpg"), "foreign");
+    await scrape("ABC-124.mp4");
+    expect(await readFile(join(destination, "ABC-124.mp4"), "utf8")).toBe("video");
+    expect(await readFile(join(destination, "landscape.jpg"), "utf8")).toBe("foreign");
   });
 
   it.each([
