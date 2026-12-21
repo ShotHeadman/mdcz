@@ -1,11 +1,12 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { defaultConfiguration } from "@mdcz/shared/config";
 import { Website } from "@mdcz/shared/enums";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveLibraryDirectWrite } from "../library/mediaLibraryService";
+import { FileOrganizer } from "../scrape/FileOrganizer";
 import { resolvePublicationAssetLayout } from "./assetLayout";
 import { createStagingDirectory, removeStagingDirectory } from "./publicationJournal";
 import { matchCloudMount, parseLinuxMountInfo, publicationPolicy, resolveNameSpelling } from "./publicationPolicy";
@@ -76,6 +77,29 @@ describe("publicationPolicy", () => {
 
     vi.spyOn(process, "platform", "get").mockReturnValue("darwin");
     mac.release = "27.0.0";
+    const source = await mkdtemp(path.join(tmpdir(), "mdcz-fc2-"));
+    directories.push(source);
+    const bonus = "FC2-123456 メイキング2.mp4".normalize("NFD");
+    await writeFile(path.join(source, bonus), "bonus");
+    const layout = await new FileOrganizer().resolveOutputPlan(
+      {
+        mode: "move",
+        outputDir: share,
+        metadataDir: share,
+        targetVideoPath: path.join(share, "FC2-123456-CD1.mp4"),
+        nfoPath: path.join(share, "FC2-123456 Title.nfo"),
+        renameSubtitles: true,
+      },
+      path.join(source, "FC2-123456.mp4"),
+    );
+    expect(layout.sidecars).toEqual([
+      {
+        kind: "feature",
+        sourcePath: path.join(source, bonus),
+        targetPath: path.join(share, "FC2-123456 Title メイキング2.mp4".normalize("NFD")),
+      },
+    ]);
+
     const video = path.join(share, `${decomposed}.mp4`);
     const { staged } = await resolvePublicationAssetLayout({
       layout: {

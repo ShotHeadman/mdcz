@@ -4,9 +4,9 @@ import { buildMovieAssetFileNames } from "@mdcz/shared/assetNaming";
 import type { Configuration } from "@mdcz/shared/config";
 import { type PublicationTarget, resolveMovieNaming } from "@mdcz/shared/mediaLibrary";
 import type { CrawlerData, FileInfo, NamingPreviewItem, NfoLocalState } from "@mdcz/shared/types";
+import { resolveNameSpelling } from "../publication/publicationPolicy";
 import { DirectoryInventory } from "./DirectoryInventory";
 import {
-  buildGeneratedVideoSidecarTargetPath,
   buildSubtitleSidecarTargetPath,
   findGeneratedVideoSidecars,
   findSubtitleSidecars,
@@ -204,13 +204,14 @@ export class FileOrganizer {
         targetPath,
       };
     });
-    for (const feature of await findGeneratedVideoSidecars(sourceFilePath, inventory)) {
+    const features = await findGeneratedVideoSidecars(sourceFilePath, inventory);
+    const spellName = moveMedia && features.length ? await resolveNameSpelling(plan.outputDir) : undefined;
+    for (const feature of features) {
+      const name = `${basename(plan.nfoPath, ".nfo")}${feature.suffix}${parse(feature.path).ext}`;
       sidecars.push({
         kind: "feature",
         sourcePath: feature.path,
-        targetPath: moveMedia
-          ? buildGeneratedVideoSidecarTargetPath(feature, dirname(plan.targetVideoPath), basename(plan.nfoPath, ".nfo"))
-          : feature.path,
+        targetPath: spellName ? join(plan.outputDir, spellName(name)) : feature.path,
       });
     }
     const mediaContent = moveMedia ? await prepareMovedStrmContent(sourceFilePath, plan.targetVideoPath) : undefined;
