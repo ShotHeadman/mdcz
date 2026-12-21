@@ -29,6 +29,7 @@ import {
 } from "../publication/movieArtifacts";
 import { toRootFileRef } from "../publication/outputRefs";
 import { createStagingDirectory, removeStagingDirectory } from "../publication/publicationJournal";
+import { resolveNameSpelling } from "../publication/publicationPolicy";
 import type { RuntimeActorImageService, RuntimeActorSourceProvider } from "./actorOutput";
 import type { AggregationResult, AggregationService, ManualScrapeOptions } from "./aggregation";
 import { DirectoryInventory } from "./DirectoryInventory";
@@ -362,6 +363,7 @@ export class FileScraper {
         online = await searchOnline(aiNumber);
       }
       const { aggregation, crawlerData, translationError } = online;
+      const spellName = await resolveNameSpelling(options.target.outputPath);
       const planMember = (
         member: { fileInfo: FileInfo; localState?: NfoLocalState; options: FileScrapeOptions },
         versionSuffix?: string,
@@ -372,9 +374,7 @@ export class FileScraper {
           configuration,
           member.options.target,
           member.localState,
-          {
-            versionSuffix,
-          },
+          { versionSuffix, spellName },
         );
       const plans = inspected.map((member) => planMember(member));
       let movieId = inspected[0].groupMovieId ?? randomUUID();

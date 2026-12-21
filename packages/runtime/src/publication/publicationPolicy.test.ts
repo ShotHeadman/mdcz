@@ -2,10 +2,21 @@ import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { defaultConfiguration } from "@mdcz/shared/config";
+import { Website } from "@mdcz/shared/enums";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveLibraryDirectWrite } from "../library/mediaLibraryService";
+import { resolvePublicationAssetLayout } from "./assetLayout";
 import { createStagingDirectory, removeStagingDirectory } from "./publicationJournal";
-import { matchCloudMount, parseLinuxMountInfo, publicationPolicy } from "./publicationPolicy";
+import { matchCloudMount, parseLinuxMountInfo, publicationPolicy, resolveNameSpelling } from "./publicationPolicy";
+
+const mac = vi.hoisted(() => ({ release: "", mounts: "" }));
+vi.mock("node:os", async (original) => ({ ...(await original<object>()), release: () => mac.release }));
+vi.mock("node:child_process", async (original) => ({
+  ...(await original<object>()),
+  execFile: (_file: string, done: (error: null, output: { stdout: string }) => void) =>
+    done(null, { stdout: mac.mounts }),
+}));
 
 const SAMPLE_MOUNTINFO = [
   "22 1 0:21 / / rw,relatime shared:1 - ext4 /dev/sda1 rw",
@@ -19,12 +30,13 @@ const SAMPLE_MOUNTINFO = [
 const directories: string[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   publicationPolicy.reset();
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
 describe("publicationPolicy", () => {
-  it("parses Linux mountinfo and matches the deepest cloud FUSE mount only", () => {
+  it("reads mount tables for cloud mounts and for macOS 27 SMB shares, which take decomposed names", async () => {
     const entries = parseLinuxMountInfo(SAMPLE_MOUNTINFO);
     expect(matchCloudMount("/mnt/cloud/movies/ABC-123", entries)).toEqual({
       mountPoint: "/mnt/cloud",
@@ -41,6 +53,57 @@ describe("publicationPolicy", () => {
     });
     expect(matchCloudMount("/mnt/ntfs/sub", entries)).toBeUndefined();
     expect(matchCloudMount("/var/media/sub", entries)).toBeUndefined();
+
+    mac.mounts = [
+      "/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)",
+      `//user@nas._smb._tcp.local/Media on ${"/Volumes/ビデオ (Bak)".normalize("NFD")} (smbfs, nodev, nosuid, mounted by user)`,
+      "/dev/disk5s1 on /Volumes/ビデオ (Bak)/usb (exfat, local, nodev, nosuid, noowners)",
+    ].join("\n");
+    const share = "/Volumes/ビデオ (Bak)/Fin";
+    const composed = "可愛すずか";
+    const decomposed = composed.normalize("NFD");
+    for (const [platform, release, directory, expected] of [
+      ["darwin", "27.0.0", share, decomposed],
+      ["darwin", "27.0.0", "/Volumes/ビデオ (Bak)/usb/Fin", composed],
+      ["darwin", "27.0.0", "/Users/user/Movies", composed],
+      ["darwin", "25.6.0", share, composed],
+      ["linux", "27.0.0", share, composed],
+    ] as const) {
+      vi.spyOn(process, "platform", "get").mockReturnValue(platform);
+      mac.release = release;
+      expect((await resolveNameSpelling(directory))(composed)).toBe(expected);
+    }
+
+    vi.spyOn(process, "platform", "get").mockReturnValue("darwin");
+    mac.release = "27.0.0";
+    const video = path.join(share, `${decomposed}.mp4`);
+    const { staged } = await resolvePublicationAssetLayout({
+      layout: {
+        mode: "preserve",
+        sourceVideoPath: video,
+        targetVideoPath: video,
+        outputDir: share,
+        metadataDir: share,
+        existingMetadataDir: share,
+        nfoPath: path.join(share, `${decomposed}.nfo`),
+        sidecars: [],
+      },
+      config: {
+        ...defaultConfiguration,
+        personSync: { ...defaultConfiguration.personSync, downloadActorPhotos: true, personImageSources: ["local"] },
+      },
+      crawlerData: {
+        title: composed,
+        number: "ABC-123",
+        actors: [composed],
+        genres: [],
+        scene_images: [],
+        website: Website.DMM,
+      },
+      naming: { sharedFolder: false, assetNaming: "followVideo", nfoNaming: "both", sceneImages: false },
+    });
+    for (const name of [`${composed}-poster.jpg`, `.actors/${composed}.jpg`])
+      expect(staged.get(name)).toBe(path.join(share, name.normalize("NFD")));
   });
 
   it("redirects staging to local storage only for direct-write libraries and learned EIO roots", async () => {

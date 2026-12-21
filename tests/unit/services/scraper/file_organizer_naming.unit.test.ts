@@ -574,6 +574,17 @@ describe("FileOrganizer naming rules", () => {
       metadataDir: folder,
     });
     expect(plan("metadataOnly").link).toBeUndefined();
+    // A share that resolves only decomposed names gets them in every generated path.
+    const named = createCrawlerData({ number: "XYZ-999", title: "ずっと", actors: ["可愛すずか"] });
+    const templates = createConfig({ target: { placement: "move", fileTemplate: "{number} {title}" } });
+    const composed = organizer.plan(source, named, ...templates);
+    const spelled = organizer.plan(source, named, ...templates, undefined, {
+      spellName: (name) => name.normalize("NFD"),
+    });
+    for (const key of ["outputDir", "targetVideoPath", "nfoPath"] as const) {
+      expect(spelled[key]).toBe(composed[key].normalize("NFD"));
+      expect(spelled[key]).not.toBe(composed[key]);
+    }
     expect(() =>
       organizer.plan(
         source,

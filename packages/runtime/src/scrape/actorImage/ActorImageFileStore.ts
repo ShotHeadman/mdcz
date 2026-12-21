@@ -5,6 +5,7 @@ import { atomicCopyFile } from "@mdcz/media-store";
 import { toUniqueActorNames } from "@mdcz/shared/actorNames";
 import type { Configuration } from "@mdcz/shared/config";
 import { isUnrecoverableNetworkError, type RuntimeNetworkClient } from "../../network";
+import { resolveNameSpelling } from "../../publication/publicationPolicy";
 import { CachedAsyncResolver, toErrorMessage } from "../../shared";
 import { isAbortError, throwIfAborted } from "../utils/abort";
 import { pathExists } from "../utils/filesystem";
@@ -303,6 +304,7 @@ export class ActorImageFileStore {
   }
 
   private async findManualImage(libraryRoot: string, actorNames: string[]): Promise<string | undefined> {
+    const spellName = await resolveNameSpelling(libraryRoot);
     const candidatePaths = Array.from(
       new Set(
         actorNames.flatMap((name) => {
@@ -310,7 +312,9 @@ export class ActorImageFileStore {
           const sanitizedName = sanitizePathSegment(trimmedName);
           return [trimmedName, trimmedName.replaceAll(" ", ""), sanitizedName, sanitizedName.replaceAll(" ", "")]
             .filter((value) => value.length > 0)
-            .flatMap((baseName) => PHOTO_EXTENSIONS.map((extension) => join(libraryRoot, `${baseName}${extension}`)));
+            .flatMap((baseName) =>
+              PHOTO_EXTENSIONS.map((extension) => join(libraryRoot, spellName(`${baseName}${extension}`))),
+            );
         }),
       ),
     );

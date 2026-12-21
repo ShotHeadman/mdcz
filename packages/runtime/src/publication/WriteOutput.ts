@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { spellingInsensitivePathKey as pathKey } from "@mdcz/media-store";
 import { type RuntimeLogger, runtimeLoggerService, toErrorMessage } from "../shared";
 import { CreatedDirectories, outputFileSystem, writeVerifiedFile } from "./outputFileSystem";
 import { isArtifactBackupPath, publicationJournal, TemporaryPaths } from "./publicationJournal";
@@ -57,8 +58,6 @@ export class WriteOutput {
     const temporaryPaths = new TemporaryPaths();
     let committed = false;
     const stagingId = randomUUID();
-    const pathKey = (value: string) =>
-      process.platform === "win32" ? path.resolve(value).toLowerCase() : path.resolve(value);
     const protectedMedia = new Set((options.protectedMediaFiles ?? []).map(pathKey));
     const targets = new Set<string>();
     const consumedSources = new Map<string, WriteArtifact>();

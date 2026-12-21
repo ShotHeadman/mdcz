@@ -226,7 +226,7 @@ describe("FileScraper .strm support", () => {
       expect.any(Object),
       expect.objectContaining({ placement: "move" }),
       { uncensoredChoice: "umr" },
-      { versionLabel: undefined },
+      expect.any(Object),
     );
     expect(group.output?.files[0].scrape?.uncensoredAmbiguous).toBe(false);
   });

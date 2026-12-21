@@ -1,5 +1,10 @@
 import { basename, isAbsolute, relative, resolve } from "node:path";
-import { filesystemPathKey, type MediaRoot, resolveRootRelativePath } from "@mdcz/media-store";
+import {
+  filesystemPathKey,
+  type MediaRoot,
+  resolveRootRelativePath,
+  spellingInsensitivePathKey,
+} from "@mdcz/media-store";
 import type { MovieNaming } from "@mdcz/shared/mediaLibrary";
 import type { AssetRef, RootFileRef } from "@mdcz/shared/mediaRef";
 import type { CrawlerData, DiscoveredAssets, DownloadedAssets, MaintenanceAssetDecisions } from "@mdcz/shared/types";
@@ -323,7 +328,9 @@ export const prepareMovieArtifacts = async (input: {
         let targetPath = assetTargets.get(mappingKey);
         if (!targetPath) {
           const stagedName = input.stagingDir ? within(input.stagingDir, sourcePath) : undefined;
-          targetPath = stagedName ? file.assetLayout.staged.get(stagedName) : file.assetLayout.retained.get(sourcePath);
+          targetPath = stagedName
+            ? file.assetLayout.staged.get(stagedName.normalize("NFC"))
+            : file.assetLayout.retained.get(sourcePath);
           if (!targetPath) throw new Error(`Publication asset has no declared destination: ${sourcePath}`);
           if (stagedName || sourcePath !== targetPath) {
             const target = toRef(targetPath);
@@ -432,7 +439,7 @@ export const prepareMovieArtifacts = async (input: {
     }
   }
   const kept = new Set(
-    [...assetTargets.values(), ...artifacts.map((artifact) => artifact.targetPath)].map((path) => resolve(path)),
+    [...assetTargets.values(), ...artifacts.map((artifact) => artifact.targetPath)].map(spellingInsensitivePathKey),
   );
   // The new layout holds one NFO and image set per movie; owned files it does not carry (replaced NFOs, extra
   // per-part artwork) would otherwise stay behind unregistered.
@@ -443,7 +450,7 @@ export const prepareMovieArtifacts = async (input: {
         ? [...input.members.flatMap((member) => member.existingNfoPath ?? []), ...(input.ownedAssetPaths ?? [])]
         : []),
     ]),
-  ].filter((path) => !kept.has(resolve(path)));
+  ].filter((path) => !kept.has(spellingInsensitivePathKey(path)));
   if (obsolete.length > 0)
     for (const artifact of artifacts)
       artifact.removeSourcesAfterCommit = [...(artifact.removeSourcesAfterCommit ?? []), ...obsolete];

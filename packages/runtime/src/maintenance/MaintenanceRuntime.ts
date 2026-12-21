@@ -40,6 +40,7 @@ import {
 import { acquireOutputDirectories } from "../publication/outputMutex";
 import { toRootFileRef } from "../publication/outputRefs";
 import { createStagingDirectory, removeStagingDirectory } from "../publication/publicationJournal";
+import { resolveNameSpelling } from "../publication/publicationPolicy";
 import type { PublicationOutputPort } from "../publication/types";
 import { WriteOutput } from "../publication/WriteOutput";
 import {
@@ -939,7 +940,7 @@ export class MaintenanceRuntime {
         ? assignVersionSuffixes(
             await Promise.all(
               files.map(async (file) => {
-                const playedPath = this.planMove(file, config, crawlerData).targetVideoPath;
+                const playedPath = (await this.planMove(file, config, crawlerData)).targetVideoPath;
                 return {
                   sourcePath: file.fileInfo.filePath,
                   playedPath,
@@ -959,7 +960,12 @@ export class MaintenanceRuntime {
   }
 
   // Organizing moves files already in the library, whatever transfer first placed them there.
-  private planMove(entry: LocalScanEntry, config: Configuration, crawlerData: CrawlerData, versionSuffix?: string) {
+  private async planMove(
+    entry: LocalScanEntry,
+    config: Configuration,
+    crawlerData: CrawlerData,
+    versionSuffix?: string,
+  ) {
     if (!this.target) throw new Error("Organizing needs a library to organize into");
     return this.deps.fileOrganizer.plan(
       entry.fileInfo,
@@ -967,7 +973,7 @@ export class MaintenanceRuntime {
       config,
       { ...this.target, placement: "move" },
       entry.nfoLocalState,
-      { versionSuffix },
+      { versionSuffix, spellName: await resolveNameSpelling(this.target.outputPath) },
     );
   }
 
@@ -1025,7 +1031,7 @@ export class MaintenanceRuntime {
     }
 
     const plan = await this.deps.fileOrganizer.resolveOutputPlan(
-      this.planMove(entry, config, crawlerData, versionSuffix),
+      await this.planMove(entry, config, crawlerData, versionSuffix),
       entry.fileInfo.filePath,
       {
         existingMetadataDir: entry.nfoPath ? dirname(entry.nfoPath) : entry.currentDir,

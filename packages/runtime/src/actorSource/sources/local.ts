@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, parse, resolve } from "node:path";
+import { spellingInsensitivePathKey } from "@mdcz/media-store";
 import { resolveActorPhotoFolderPath } from "@mdcz/runtime/scrape/actorImage/actorPhotoPath";
 import { listFiles, pathExists } from "@mdcz/runtime/scrape/utils/filesystem";
 import { sanitizePathSegment } from "@mdcz/runtime/scrape/utils/path";
@@ -135,7 +136,7 @@ const buildLocalActorRecordIndex = async (
   const movieActorPhotos = new Map(
     files
       .filter((filePath) => basename(dirname(filePath)) === ".actors")
-      .map((filePath) => [join(dirname(filePath), parse(filePath).name), filePath]),
+      .map((filePath) => [spellingInsensitivePathKey(join(dirname(filePath), parse(filePath).name)), filePath]),
   );
   const index = new Map<string, IndexedActorRecord>();
 
@@ -155,7 +156,9 @@ const buildLocalActorRecordIndex = async (
         profilesByName.set(normalizeActorName(name), {
           name,
           aliases: [],
-          photo_url: movieActorPhotos.get(join(dirname(nfoPath), ".actors", sanitizePathSegment(name) || "actor")),
+          photo_url: movieActorPhotos.get(
+            spellingInsensitivePathKey(join(dirname(nfoPath), ".actors", sanitizePathSegment(name) || "actor")),
+          ),
         });
       }
 

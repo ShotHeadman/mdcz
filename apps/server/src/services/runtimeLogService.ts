@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { LogEntryDto, LogListInput, LogListResponse } from "@mdcz/shared/serverDtos";
 import type { TaskEventBus } from "../taskEvents";
 
@@ -54,7 +55,7 @@ export class RuntimeLogService {
   append(sourceName: string, level: "debug" | "info" | "warn" | "error", message: string): LogEntryDto {
     const createdAt = new Date().toISOString();
     const entry: LogEntryDto = {
-      id: `runtime-${createdAt}-${this.entries.length}`,
+      id: randomUUID(),
       taskId: sourceName,
       type: level,
       message,
