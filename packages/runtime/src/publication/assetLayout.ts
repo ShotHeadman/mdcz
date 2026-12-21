@@ -58,6 +58,8 @@ export const resolvePublicationAssetLayout = async (input: {
   for (const [kind, value] of Object.entries(input.existingAssets ?? {})) {
     if (kind === "sceneImages" && !naming.sceneImages) continue;
     for (const source of Array.isArray(value) ? value : value ? [value] : []) {
+      // Other tools may reference landscape.jpg as both the thumb and fanart. Keep its own name.
+      if (source === input.existingAssets?.landscape && kind !== "landscape") continue;
       const name = relative(layout.existingMetadataDir, source);
       const collection = kind === "sceneImages" || kind === "actorPhotos";
       const targetName = collection

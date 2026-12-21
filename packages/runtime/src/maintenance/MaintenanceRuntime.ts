@@ -601,7 +601,12 @@ export class MaintenanceRuntime {
 
     let stagingDir: string | undefined;
     try {
-      const stagingParent = members[0].layout.metadataDir;
+      const metadataDir = members[0].layout.metadataDir;
+      // Creating the destination before MoveOutput runs prevents a whole-folder rename.
+      const stagingParent =
+        preset.id === "local_organize" && this.target && metadataDir !== resolve(this.target.outputPath)
+          ? dirname(metadataDir)
+          : metadataDir;
       const assetNames = buildMovieAssetFileNames(movieBaseName, naming.assetNaming);
       if (preset.dataSource === "online") {
         stagingDir = await createStagingDirectory(stagingParent);
@@ -645,7 +650,7 @@ export class MaintenanceRuntime {
           imageAlternatives: committed?.imageAlternatives,
           movieBaseName,
           outputDir: stagingDir,
-          existingAssetDir: stagingParent,
+          existingAssetDir: metadataDir,
           existingAssets: entry.assets,
           inventory: this.inventory,
           sources: undefined,

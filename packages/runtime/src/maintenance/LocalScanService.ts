@@ -333,8 +333,7 @@ export class LocalScanService {
     const assets: DiscoveredAssets = {
       thumb: onDisk(listed.thumb),
       poster: onDisk(listed.poster),
-      // An NFO another tool wrote may name this file as the thumb.
-      landscape: landscape === listed.thumb ? undefined : landscape,
+      landscape,
       fanart: onDisk(listed.fanart),
       trailer: onDisk(listed.trailer),
       sceneImages: listed.sceneImages.filter((path) => !missing.has(path)),

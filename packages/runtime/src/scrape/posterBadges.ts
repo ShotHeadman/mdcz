@@ -199,7 +199,7 @@ export const planLandscapeImage = async (
   { cover, current, record }: LandscapeSources,
   videoMeta?: VideoMeta,
 ): Promise<{ badges: PosterBadgeItem[]; stamp: string } | undefined> => {
-  if (current && (!record || (await hashImageFile(current)) !== record.sha256)) return undefined;
+  if (current && (current === cover || !record || (await hashImageFile(current)) !== record.sha256)) return undefined;
   const { badges, stamp } = resolveBadgeStamp("landscape", data, fileInfo, localState, download, videoMeta);
   if (badges.length === 0) return current ? { badges, stamp } : undefined;
   if (!cover) return undefined;
