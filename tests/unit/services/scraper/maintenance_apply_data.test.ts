@@ -400,7 +400,7 @@ describe("resolveMaintenanceDiffImageOption", () => {
 });
 
 describe("getDefaultMaintenanceFieldSelection", () => {
-  it("prefers old when only old has value, except for cleared translations, otherwise new", () => {
+  it("fills empty fields, preserves nonempty edits and accepts cleared translations", () => {
     const onlyOldDiff = createMaintenanceValueDiff({
       field: "plot",
       oldValue: "Existing outline",
@@ -417,6 +417,7 @@ describe("getDefaultMaintenanceFieldSelection", () => {
       changed: true,
     });
     expect(getDefaultMaintenanceFieldSelection(onlyNewDiff)).toBe("new");
+    expect(getDefaultMaintenanceFieldSelection({ ...onlyNewDiff, userEdited: true })).toBe("new");
 
     const bothDiff = createMaintenanceValueDiff({
       field: "plot",
@@ -425,5 +426,6 @@ describe("getDefaultMaintenanceFieldSelection", () => {
       changed: true,
     });
     expect(getDefaultMaintenanceFieldSelection(bothDiff)).toBe("new");
+    expect(getDefaultMaintenanceFieldSelection({ ...bothDiff, userEdited: true })).toBe("old");
   });
 });

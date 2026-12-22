@@ -37,10 +37,10 @@ describe("publishMetadata", () => {
     },
     {
       name: "keeps fields locked in the media server",
-      merged: movie({ title: "New Title", actors: ["Actor B"], rating: 5 }),
+      merged: movie({ title: "New Title", actors: ["Actor B"], rating: 5, plot: "Site plot" }),
       published: movie({ title_zh: "手改译名", actors: ["Actor A"], rating: 3.55 }),
-      localState: { lockedFields: ["name", "Cast", "CommunityRating"] },
-      expected: { title: "Source Title", title_zh: "手改译名", actors: ["Actor A"], rating: 3.55 },
+      localState: { lockedFields: ["name", "Cast", "CommunityRating", "Overview"] },
+      expected: { title: "Source Title", title_zh: "手改译名", actors: ["Actor A"], rating: 3.55, plot: undefined },
       translated: [],
     },
     {

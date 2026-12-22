@@ -298,7 +298,7 @@ interface BaseFieldDiff {
   oldValue: unknown;
   newValue: unknown;
   changed: boolean;
-  /** The old value is an edit made after MDCz published the NFO, so it is kept unless the user picks the new one. */
+  /** The field changed after MDCz published the NFO. Maintenance preserves nonempty edits by default. */
   userEdited?: boolean;
 }
 

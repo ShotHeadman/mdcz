@@ -1117,27 +1117,26 @@ describe("buildServer maintenance integration", () => {
     await writeFile(join(root, "extrafanart", "fanart1.jpg"), "scene");
     const imageServer = await startTestImageServer();
     const imageUrl = `${imageServer.url}/image.png`;
-    await writeFile(
-      join(root, "ABC-401.nfo"),
-      new NfoGenerator().buildXml(
-        {
-          number: "ABC-401",
-          title: "Local Title ABC-401",
-          actors: [],
-          genres: [],
-          scene_images: [],
-          website: Website.JAVDB,
-          poster_source_url: imageUrl,
+    const localMovie: CrawlerData = {
+      number: "ABC-401",
+      title: "Local Title ABC-401",
+      actors: [],
+      genres: [],
+      scene_images: [],
+      website: Website.JAVDB,
+      poster_source_url: imageUrl,
+    };
+    const nfoBefore = new NfoGenerator().buildXml(
+      { ...localMovie, plot: "Previous plot" },
+      {
+        assets: {
+          poster: join(root, "poster.jpg"),
+          sceneImages: [join(root, "extrafanart", "fanart1.jpg")],
+          downloaded: [],
         },
-        {
-          assets: {
-            poster: join(root, "poster.jpg"),
-            sceneImages: [join(root, "extrafanart", "fanart1.jpg")],
-            downloaded: [],
-          },
-        },
-      ),
+      },
     );
+    await writeFile(join(root, "ABC-401.nfo"), nfoBefore.replace(/<(plot|outline)>Previous plot<\/\1>/gu, ""));
     const network = new NetworkClient();
     const download = vi.spyOn(network, "download");
     const manager = new DownloadManager(network, { imageHostCooldownStore: new MemoryImageHostCooldownStore() });
@@ -1163,6 +1162,7 @@ describe("buildServer maintenance integration", () => {
     await state.repositories.library.upsertEntry({
       movie: {
         id: "shared-folder-movie",
+        crawlerDataJson: JSON.stringify(localMovie),
         assets: [
           ["nfo", "ABC-401.nfo"],
           ["poster", "poster.jpg"],
@@ -1178,7 +1178,19 @@ describe("buildServer maintenance integration", () => {
       files: [{ rootId: library.rootId, rootRelativePath: "ABC-401.mp4", assets: [], fileId: "shared-folder-file" }],
     });
 
-    const { sessionId } = await startMaintenancePreview(fastify, token, library, "refresh_metadata", ["ABC-401.mp4"]);
+    const summary = () => services.library.summary({ libraryId: library.libraryId });
+    await expect(summary()).resolves.toMatchObject({ missing: { missingSynopsis: 1 } });
+    const onLibraryChange = vi.fn();
+    const unsubscribe = services.taskEvents.subscribe((event) => {
+      if (event.kind === "invalidate" && event.resources.includes("library")) onLibraryChange();
+    });
+    const { session, sessionId } = await startMaintenancePreview(fastify, token, library, "refresh_metadata", [
+      "ABC-401.mp4",
+    ]);
+    expect(session.previews[0].fieldDiffs).toContainEqual(
+      expect.objectContaining({ field: "plot", newValue: "Runtime plot" }),
+    );
+    expect(onLibraryChange).not.toHaveBeenCalled();
     await fastify.inject({
       method: "POST",
       url: "/trpc/maintenance.execute",
@@ -1194,10 +1206,20 @@ describe("buildServer maintenance integration", () => {
     await expect(readFile(join(root, "extrafanart", "fanart1.jpg"), "utf8")).resolves.toBe("scene");
     const nfo = await readFile(join(root, "ABC-401.nfo"), "utf8");
     expect(nfo).toContain("Remote Title ABC-401");
+    expect(nfo).toContain("<plot>Runtime plot</plot>");
     expect(nfo).toContain("ABC-401-poster.jpg");
     expect(nfo).not.toContain("extrafanart");
     expect(download).not.toHaveBeenCalled();
     const movie = await state.repositories.library.getEntryById("shared-folder-movie");
+    if (!movie.crawlerDataJson) throw new Error("Missing record metadata");
+    expect(JSON.parse(movie.crawlerDataJson)).toMatchObject({ plot: "Runtime plot" });
+    await expect(summary()).resolves.toMatchObject({
+      total: 1,
+      missing: { missingSynopsis: 0 },
+      issues: { missingSynopsis: 0 },
+    });
+    unsubscribe();
+    expect(onLibraryChange).toHaveBeenCalledTimes(1);
     expect(movie.assets.filter((asset) => asset.relativePath).map((asset) => [asset.kind, asset.relativePath])).toEqual(
       expect.arrayContaining([
         ["poster", "ABC-401-poster.jpg"],

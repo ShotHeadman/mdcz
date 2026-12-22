@@ -193,16 +193,22 @@ export class MaintenanceService {
 
   private async publishCoordinatorEvent(event: MaintenanceCoordinatorEvent): Promise<void> {
     switch (event.kind) {
-      case "session-changed":
+      case "session-changed": {
+        const { phase, successCount, timestamps } = event.session;
         this.taskEvents.lifecycle(
           await this.toLifecycleEvent({
             ...event.session,
-            startedAt: event.session.timestamps.startedAt,
-            completedAt: event.session.timestamps.completedAt,
+            startedAt: timestamps.startedAt,
+            completedAt: timestamps.completedAt,
           }),
         );
-        this.taskEvents.invalidate("maintenance");
+        if (phase === "apply" && timestamps.completedAt && successCount > 0) {
+          this.taskEvents.invalidate("maintenance", "library");
+        } else {
+          this.taskEvents.invalidate("maintenance");
+        }
         return;
+      }
       case "log": {
         const dto = toTaskEventDto({ ...event.event, taskId: event.sessionId });
         this.taskEvents.log(decorateTaskLog(dto));
