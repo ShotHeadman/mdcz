@@ -206,7 +206,7 @@ export const parseNfoSnapshot = (xml: string): ParsedNfoSnapshot => {
   const shownTitle = (!edits.title && toStringValue(mdczNode?.raw_title)) || title;
   const sourceTitle = originaltitle ?? shownTitle;
   const shownPlot = plot ?? toStringValue(movieNode.outline);
-  const sourcePlot = toStringValue(mdczNode?.original_plot) ?? shownPlot;
+  const sourcePlot = shownPlot && (toStringValue(mdczNode?.original_plot) ?? shownPlot);
   const durationSeconds = parseDurationSeconds(movieNode);
 
   return {

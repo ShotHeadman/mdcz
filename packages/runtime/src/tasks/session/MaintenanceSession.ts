@@ -4,16 +4,16 @@ import type {
   MaintenanceActiveSessionSnapshot,
   MaintenanceApplyItemResult,
   MaintenanceApplySelection,
+  MaintenanceMovieGroup,
   MaintenanceSessionApplyItemStatus,
   MaintenanceSessionApplyLog,
   MaintenanceSessionDraft,
   MaintenanceSessionPreview,
   MaintenanceSessionProgress,
-  MaintenanceSessionRef,
   MaintenanceSessionSnapshot,
   MaintenanceSessionStatus,
 } from "@mdcz/shared/maintenanceTasks";
-import type { LocalScanEntry, MaintenancePresetId } from "@mdcz/shared/types";
+import type { LocalScanEntry, MaintenanceFileOutcome, MaintenancePresetId } from "@mdcz/shared/types";
 
 export const ACTIVE_MAINTENANCE_STATUSES: readonly MaintenanceSessionStatus[] = [
   "queued",
@@ -24,6 +24,33 @@ export const ACTIVE_MAINTENANCE_STATUSES: readonly MaintenanceSessionStatus[] = 
 ];
 
 const TERMINAL_ITEM_STATUSES = new Set<MaintenanceSessionApplyItemStatus>(["success", "failed", "skipped"]);
+
+const EMPTY_FILE_OUTCOME: MaintenanceFileOutcome = {
+  pathDiff: null,
+  affectedFiles: [],
+  poster: undefined,
+  landscape: undefined,
+  additions: [],
+};
+
+/** A movie to maintain; its entry holds only what the path tells until its preview scans the files. */
+export interface MaintenanceSessionMovie {
+  entry: LocalScanEntry;
+  movieGroup: MaintenanceMovieGroup;
+}
+
+export type MaintenancePreviewResult = Omit<
+  MaintenanceSessionPreview,
+  "id" | "sessionId" | "rootId" | "relativePath" | "presetId" | "movieGroup" | "createdAt" | "updatedAt"
+>;
+
+const isEditable = (preview: MaintenanceSessionPreview): boolean =>
+  preview.status === "ready" || preview.status === "blocked";
+
+const { compare } = new Intl.Collator("zh-CN");
+
+const byPath = (left: MaintenanceSessionPreview, right: MaintenanceSessionPreview): number =>
+  compare(`${left.rootId}\0${left.relativePath}`, `${right.rootId}\0${right.relativePath}`);
 
 export interface MaintenanceBatchItem {
   id: string;
@@ -41,14 +68,14 @@ export class MaintenanceSession {
   readonly id: string;
   readonly directoryScope?: DirectoryTaskScope;
   private discoveryValue?: DiscoveryProgress;
-  private manifestFixed: boolean;
+  private manifestFixedValue = false;
   readonly rootId: string;
   readonly presetId: MaintenancePresetId;
   readonly outputRootId: string;
   readonly outputRelativeDirectory: string;
+  readonly libraryId: string | null;
   private phaseValue: "preview" | "apply" = "preview";
   private statusValue: MaintenanceSessionStatus = "queued";
-  private refsValue: MaintenanceSessionRef[];
   private timestamps: {
     createdAt: Date;
     updatedAt: Date;
@@ -66,21 +93,23 @@ export class MaintenanceSession {
     directoryScope?: DirectoryTaskScope;
     rootId: string;
     presetId: MaintenancePresetId;
-    refs: readonly MaintenanceSessionRef[];
+    /** Left out when a directory scan is still to find them. */
+    movies?: readonly MaintenanceSessionMovie[];
     now?: Date;
     outputRootId?: string;
     outputRelativeDirectory?: string;
+    libraryId?: string | null;
   }) {
     const now = input.now ?? new Date();
     this.id = input.id;
     this.directoryScope = input.directoryScope;
-    this.manifestFixed = !input.directoryScope;
     this.rootId = input.rootId;
     this.presetId = input.presetId;
     this.outputRootId = input.outputRootId ?? input.rootId;
     this.outputRelativeDirectory = input.outputRelativeDirectory ?? "";
-    this.refsValue = input.refs.map((ref) => ({ ...ref }));
+    this.libraryId = input.libraryId ?? null;
     this.timestamps = { createdAt: now, updatedAt: now, startedAt: null, completedAt: null, earlierPhasesMs: 0 };
+    if (input.movies) this.fixManifest(input.movies);
   }
 
   get phase(): "preview" | "apply" {
@@ -91,12 +120,12 @@ export class MaintenanceSession {
     return this.statusValue;
   }
 
-  get refs(): readonly MaintenanceSessionRef[] {
-    return this.refsValue;
+  get manifestFixed(): boolean {
+    return this.manifestFixedValue;
   }
 
-  get error(): string | null {
-    return this.errorValue;
+  get batchId(): string | null {
+    return this.currentBatch?.id ?? null;
   }
 
   isActive(): boolean {
@@ -134,13 +163,38 @@ export class MaintenanceSession {
     this.touch();
   }
 
-  fixDiscoveredRefs(refs: readonly MaintenanceSessionRef[]): void {
+  fixDiscoveredMovies(movies: readonly MaintenanceSessionMovie[]): void {
     this.assertActive(["discovering"]);
-    if (this.manifestFixed) throw new Error("Maintenance file manifest is already fixed");
-    this.refsValue = refs.map((ref) => ({ ...ref }));
-    this.manifestFixed = true;
+    this.fixManifest(movies);
     this.statusValue = "running";
     this.touch();
+  }
+
+  private fixManifest(movies: readonly MaintenanceSessionMovie[]): void {
+    if (this.manifestFixedValue) throw new Error("Maintenance file manifest is already fixed");
+    this.manifestFixedValue = true;
+    const now = new Date();
+    for (const { entry, movieGroup } of movies) {
+      const id = randomUUID();
+      this.previews.set(id, {
+        id,
+        sessionId: this.id,
+        rootId: entry.ref.rootId,
+        relativePath: entry.ref.relativePath,
+        presetId: this.presetId,
+        status: "pending",
+        error: null,
+        translationError: null,
+        fieldDiffs: [],
+        unchangedFieldDiffs: [],
+        proposedCrawlerData: null,
+        ...EMPTY_FILE_OUTCOME,
+        entry,
+        movieGroup,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
   }
 
   pause(): boolean {
@@ -159,7 +213,7 @@ export class MaintenanceSession {
     if (new Set(previewIds).size !== previewIds.length) throw new Error("Duplicate maintenance preview IDs");
     for (const previewId of previewIds) {
       const preview = this.previews.get(previewId);
-      if (!preview || (preview.status !== "ready" && preview.status !== "blocked")) {
+      if (!preview || !isEditable(preview)) {
         throw new Error(
           "Some maintenance previews do not exist, are already submitted, or do not belong to the current session",
         );
@@ -221,122 +275,64 @@ export class MaintenanceSession {
     this.timestamps = { ...this.timestamps, completedAt: now, updatedAt: now };
   }
 
-  private populateInitialEntries(entries: readonly LocalScanEntry[], now: Date): void {
-    for (const entry of entries) {
-      const item: MaintenanceSessionPreview = {
-        id: randomUUID(),
-        sessionId: this.id,
-        rootId: entry.ref.rootId,
-        relativePath: entry.ref.relativePath,
-        presetId: this.presetId,
-        status: "pending",
-        error: null,
-        fieldDiffs: [],
-        unchangedFieldDiffs: [],
-        pathDiff: null,
-        proposedCrawlerData: null,
-        entry,
-        createdAt: now,
-        updatedAt: now,
-      };
-      this.previews.set(item.id, item);
-    }
+  pendingPreviews(): MaintenanceSessionPreview[] {
+    return [...this.previews.values()].filter((preview) => preview.status === "pending");
   }
 
-  initializeEntries(entries: readonly LocalScanEntry[]): void {
-    this.assertActive(["running"]);
-    if (this.previews.size) throw new Error("Maintenance file manifest is already initialized");
-    this.populateInitialEntries(entries, new Date());
-  }
-
-  markPreviewProcessing(rootId: string, relativePath: string): MaintenanceSessionPreview | undefined {
-    this.assertActive(["running"]);
-    const preview = [...this.previews.values()].find(
-      (item) => item.rootId === rootId && item.relativePath === relativePath,
-    );
-    if (!preview) return undefined;
+  markPreviewProcessing(previewId: string): void {
+    // An item the executor had already picked may start just after a pause.
+    this.assertActive(["running", "paused"]);
+    const preview = this.previews.get(previewId);
+    if (preview?.status !== "pending") throw new Error("Maintenance preview is not waiting to run");
     preview.status = "processing";
     preview.updatedAt = new Date();
     this.touch(preview.updatedAt);
-    return this.clonePreview(preview);
   }
 
-  commitPreview(
-    preview: Omit<MaintenanceSessionPreview, "id" | "sessionId" | "presetId" | "createdAt" | "updatedAt">,
-  ): MaintenanceSessionPreview {
+  commitPreview(previewId: string, result: Partial<MaintenancePreviewResult>): void {
     this.assertActive(["running", "paused", "stopping"]);
-    const existing = [...this.previews.values()].find(
-      (item) => item.rootId === preview.rootId && item.relativePath === preview.relativePath,
-    );
+    const preview = this.previews.get(previewId);
+    if (!preview) throw new Error("Maintenance preview does not exist");
     const now = new Date();
-    if (existing) {
-      existing.status = preview.status;
-      existing.error = preview.error ?? null;
-      existing.fieldDiffs = preview.fieldDiffs;
-      existing.unchangedFieldDiffs = preview.unchangedFieldDiffs;
-      existing.pathDiff = preview.pathDiff ?? null;
-      existing.proposedCrawlerData = preview.proposedCrawlerData ?? null;
-      existing.imageAlternatives = preview.imageAlternatives;
-      existing.poster = preview.poster;
-      existing.landscape = preview.landscape;
-      existing.entry = preview.entry ?? existing.entry;
-      existing.movieGroup = preview.movieGroup;
-      existing.affectedFiles = preview.affectedFiles;
-      existing.files = preview.files;
-      existing.updatedAt = now;
-      this.touch(now);
-      return this.clonePreview(existing);
-    }
-    const item: MaintenanceSessionPreview = {
-      ...preview,
-      id: randomUUID(),
-      sessionId: this.id,
-      presetId: this.presetId,
-      createdAt: now,
-      updatedAt: now,
-    };
-    this.previews.set(item.id, item);
+    Object.assign(preview, result, { updatedAt: now });
     this.touch(now);
-    return this.clonePreview(item);
   }
 
   preview(previewId: string): MaintenanceSessionPreview | undefined {
     const preview = this.previews.get(previewId);
-    return preview ? this.clonePreview(preview) : undefined;
+    return preview && { ...preview };
+  }
+
+  draftSelections(previewId: string): MaintenanceApplySelection["fieldSelections"] {
+    return this.draft.fieldSelections[previewId];
   }
 
   updateDraft(
     previewId: string,
-    fieldSelections?: Record<string, "old" | "new">,
-    paths?: Pick<MaintenanceSessionPreview, "pathDiff" | "affectedFiles">,
+    fieldSelections: Record<string, "old" | "new">,
+    outcome: MaintenanceFileOutcome,
   ): void {
     const preview = this.previews.get(previewId);
-    if (!preview || (preview.status !== "ready" && preview.status !== "blocked")) {
+    if (!preview || !isEditable(preview)) {
       throw new Error("Maintenance preview does not exist or is already submitted");
     }
-    if (fieldSelections) this.draft.fieldSelections[previewId] = { ...fieldSelections };
-    if (paths) {
-      preview.pathDiff = paths.pathDiff;
-      preview.affectedFiles = paths.affectedFiles;
-      preview.updatedAt = new Date();
-    }
+    this.draft.fieldSelections[previewId] = { ...fieldSelections };
+    Object.assign(preview, outcome, { updatedAt: new Date() });
     this.touch();
   }
 
-  markApplyProcessing(item: MaintenanceBatchItem): {
-    item: MaintenanceBatchItem;
-    preview?: MaintenanceSessionPreview;
-  } {
-    this.assertActive(["running"]);
+  markApplyProcessing(item: MaintenanceBatchItem): MaintenanceSessionPreview {
+    this.assertActive(["running", "paused"]);
     const current = this.currentBatch?.items.get(item.selection.previewId);
-    if (!current || current.id !== item.id || current.status !== "pending") {
+    const preview = this.preview(item.selection.previewId);
+    if (!preview || current?.id !== item.id || current.status !== "pending") {
       throw new InactiveMaintenanceSessionError(`Inactive maintenance item for ${this.id}`);
     }
     current.status = "processing";
     current.error = null;
     current.updatedAt = new Date();
     this.touch();
-    return { item: this.cloneBatchItem(current), preview: this.preview(item.selection.previewId) };
+    return preview;
   }
 
   commitItem(item: MaintenanceBatchItem, result: MaintenanceApplyItemResult): boolean {
@@ -373,33 +369,15 @@ export class MaintenanceSession {
       ? [...this.currentBatch.items.values()]
           .filter((item) => item.status === "pending")
           .sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime())
-          .map((item) => this.cloneBatchItem(item))
+          .map((item) => ({ ...item }))
       : [];
   }
 
   editablePreviews(): MaintenanceSessionPreview[] {
     return [...this.previews.values()]
-      .filter((preview) => preview.status === "ready" || preview.status === "blocked")
-      .sort((left, right) =>
-        `${left.rootId}\0${left.relativePath}`.localeCompare(`${right.rootId}\0${right.relativePath}`, "zh-CN"),
-      )
-      .map((preview) => this.clonePreview(preview));
-  }
-
-  activePreviews(): MaintenanceSessionPreview[] {
-    return [...this.previews.values()]
-      .filter(
-        (preview) =>
-          preview.status === "ready" ||
-          preview.status === "blocked" ||
-          preview.status === "failed" ||
-          preview.status === "pending" ||
-          preview.status === "processing",
-      )
-      .sort((left, right) =>
-        `${left.rootId}\0${left.relativePath}`.localeCompare(`${right.rootId}\0${right.relativePath}`, "zh-CN"),
-      )
-      .map((preview) => this.clonePreview(preview));
+      .filter(isEditable)
+      .sort(byPath)
+      .map((preview) => ({ ...preview }));
   }
 
   applyLogs(): MaintenanceSessionApplyLog[] {
@@ -428,12 +406,12 @@ export class MaintenanceSession {
       });
   }
 
-  progress(): MaintenanceSessionProgress & { totalEntries: number } {
+  progress(): MaintenanceSessionProgress {
     if (this.phaseValue === "preview") {
       const previews = [...this.previews.values()];
-      const completed = previews.filter((preview) => preview.status === "ready" || preview.status === "blocked");
+      const completed = previews.filter(isEditable);
       return {
-        totalEntries: this.refsValue.length,
+        totalEntries: this.manifestFixedValue ? previews.length : null,
         completedEntries: completed.length,
         successCount: previews.filter((preview) => preview.status === "ready").length,
         failedCount: previews.filter((preview) => preview.status === "blocked").length,
@@ -453,13 +431,11 @@ export class MaintenanceSession {
     return {
       id: this.id,
       rootId: this.rootId,
+      phase: this.phaseValue,
+      batchId: this.batchId,
       status: this.statusValue,
       ...this.progress(),
-      totalEntries: this.manifestFixed ? this.progress().totalEntries : null,
-      createdAt: new Date(this.timestamps.createdAt),
-      updatedAt: new Date(this.timestamps.updatedAt),
-      startedAt: this.timestamps.startedAt ? new Date(this.timestamps.startedAt) : null,
-      completedAt: this.timestamps.completedAt ? new Date(this.timestamps.completedAt) : null,
+      ...this.timestamps,
       error: this.errorValue,
     };
   }
@@ -468,30 +444,30 @@ export class MaintenanceSession {
     return {
       directoryScope: this.directoryScope,
       discovery: this.discoveryValue ? structuredClone(this.discoveryValue) : undefined,
-      manifestFixed: this.manifestFixed,
+      manifestFixed: this.manifestFixedValue,
       id: this.id,
       rootId: this.rootId,
       outputRootId: this.outputRootId,
       outputRelativeDirectory: this.outputRelativeDirectory,
+      libraryId: this.libraryId,
       presetId: this.presetId,
       phase: this.phaseValue,
       status: this.statusValue,
-      refs: this.refsValue.map((ref) => ({ ...ref })),
+      refs: [...this.previews.values()].map(({ rootId, relativePath }) => ({ rootId, relativePath })),
       ...this.progress(),
-      totalEntries: this.manifestFixed ? this.progress().totalEntries : null,
-      timestamps: {
-        createdAt: new Date(this.timestamps.createdAt),
-        updatedAt: new Date(this.timestamps.updatedAt),
-        startedAt: this.timestamps.startedAt ? new Date(this.timestamps.startedAt) : null,
-        completedAt: this.timestamps.completedAt ? new Date(this.timestamps.completedAt) : null,
-        earlierPhasesMs: this.timestamps.earlierPhasesMs,
-      },
+      timestamps: { ...this.timestamps },
       error: this.errorValue,
-      previews: this.activePreviews(),
+      previews: [...this.previews.values()]
+        .filter((preview) => preview.status !== "applied")
+        .sort(byPath)
+        .map(({ files: _files, movieGroup: _movieGroup, ...preview }) => ({
+          ...preview,
+          entry: { ...preview.entry, nfoLocalState: undefined },
+        })),
       currentBatch: this.currentBatch
         ? {
             id: this.currentBatch.id,
-            items: [...this.currentBatch.items.values()].map((item) => this.cloneBatchItem(item)),
+            items: [...this.currentBatch.items.values()].map((item) => ({ ...item })),
           }
         : null,
       draft: {
@@ -504,13 +480,5 @@ export class MaintenanceSession {
 
   private touch(now = new Date()): void {
     this.timestamps.updatedAt = now;
-  }
-
-  private clonePreview(preview: MaintenanceSessionPreview): MaintenanceSessionPreview {
-    return structuredClone(preview);
-  }
-
-  private cloneBatchItem(item: MaintenanceBatchItem): MaintenanceBatchItem {
-    return structuredClone(item);
   }
 }

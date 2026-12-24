@@ -191,7 +191,7 @@ const createScraper = (
     showFailedInfo: vi.fn(),
   };
   const signalService = overrides.signalService ?? defaultSignalService;
-  const translateCrawlerData = vi.fn(async (data: CrawlerData) => ({ data, error: null }));
+  const translateCrawlerData = vi.fn(async (data: CrawlerData) => ({ data, error: null, failed: [] }));
   const scraper = createFileScraper({
     aggregationService: {
       aggregate,

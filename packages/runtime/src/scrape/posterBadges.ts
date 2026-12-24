@@ -8,15 +8,7 @@ import {
   posterBadgeColor,
   posterBadgeLabel,
 } from "@mdcz/shared/posterBadges";
-import type {
-  CrawlerData,
-  FileInfo,
-  ImageRecord,
-  NfoLocalState,
-  PosterRebuild,
-  PosterRecord,
-  VideoMeta,
-} from "@mdcz/shared/types";
+import type { CrawlerData, FileInfo, ImageRecord, NfoLocalState, PosterRecord, VideoMeta } from "@mdcz/shared/types";
 import sharp from "sharp";
 import { buildMovieTags, normalizeNfoLocalState } from "../maintenance/movieTags";
 import type { ImageDimensions } from "./utils/image";
@@ -162,21 +154,17 @@ export const hashImageFile = async (path: string): Promise<string> =>
     .digest("hex");
 
 /**
- * What a write does with a poster whose badges are out of date. MDCz rebuilds only a poster it can tell is its own: the
- * file still has the hash it was written with, or it has no record and its rebuild comes out at exactly its size, which
- * holds for a poster MDCz made because MDCz never resizes one. A poster with no record that shouldn't carry badges is
- * left alone, since nothing says whether it carries any.
+ * Whether MDCz can tell a poster is its own: the file still has the hash it was written with, or it has no record and
+ * its rebuild comes out at exactly its size, which holds for a poster MDCz made because MDCz never resizes one.
  */
-export const decidePosterRebuild = async (
+export const isOwnPoster = async (
   posterPath: string,
   record: PosterRecord | undefined,
-  stamp: string,
   rebuildSize: () => Promise<ImageDimensions | undefined>,
-): Promise<PosterRebuild | undefined> => {
-  if (record ? record.stamp === stamp : stamp === "") return undefined;
-  if (record) return (await hashImageFile(posterPath)) === record.sha256 ? "redraw" : "kept";
+): Promise<boolean> => {
+  if (record) return (await hashImageFile(posterPath)) === record.sha256;
   const [current, rebuilt] = await Promise.all([sharp(posterPath).metadata(), rebuildSize()]);
-  return rebuilt && rebuilt.width === current.width && rebuilt.height === current.height ? "redraw" : "kept";
+  return rebuilt !== undefined && rebuilt.width === current.width && rebuilt.height === current.height;
 };
 
 export interface LandscapeSources {
@@ -185,6 +173,7 @@ export interface LandscapeSources {
   /** The movie's landscape image on disk, whoever made it. */
   current?: string;
   record?: ImageRecord;
+  hash?: typeof hashImageFile;
 }
 
 /**
@@ -196,13 +185,13 @@ export const planLandscapeImage = async (
   fileInfo: FileInfo,
   localState: NfoLocalState | undefined,
   download: Configuration["download"],
-  { cover, current, record }: LandscapeSources,
+  { cover, current, record, hash = hashImageFile }: LandscapeSources,
   videoMeta?: VideoMeta,
 ): Promise<{ badges: PosterBadgeItem[]; stamp: string } | undefined> => {
-  if (current && (current === cover || !record || (await hashImageFile(current)) !== record.sha256)) return undefined;
+  if (current && (current === cover || !record || (await hash(current)) !== record.sha256)) return undefined;
   const { badges, stamp } = resolveBadgeStamp("landscape", data, fileInfo, localState, download, videoMeta);
   if (badges.length === 0) return current ? { badges, stamp } : undefined;
   if (!cover) return undefined;
-  const drawn = `${stamp}|${await hashImageFile(cover)}`;
+  const drawn = `${stamp}|${await hash(cover)}`;
   return current && record?.stamp === drawn ? undefined : { badges, stamp: drawn };
 };

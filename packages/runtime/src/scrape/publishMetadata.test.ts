@@ -22,10 +22,10 @@ const config = (enableTranslation: boolean) =>
 describe("publishMetadata", () => {
   it.each([
     {
-      name: "keeps an existing translation, whoever wrote it, while the source is unchanged",
-      merged: movie({ plot: "Source Plot" }),
-      published: movie({ title_zh: "外部译名", plot: "Source Plot", plot_zh: "外部简介" }),
-      expected: { title: "Source Title", title_zh: "外部译名", plot_zh: "外部简介" },
+      name: "keeps an existing translation, whoever wrote it, and the measured runtime while the source is unchanged",
+      merged: movie({ plot: "Source Plot", durationSeconds: 7380 }),
+      published: movie({ title_zh: "外部译名", plot: "Source Plot", plot_zh: "外部简介", durationSeconds: 7377 }),
+      expected: { title: "Source Title", title_zh: "外部译名", plot_zh: "外部简介", durationSeconds: 7377 },
       translated: [],
     },
     {
@@ -70,11 +70,12 @@ describe("publishMetadata", () => {
       translated: [],
     },
     {
-      name: "keeps the runtime the NFO measured from the video over the sites' catalog runtime",
-      merged: movie({ durationSeconds: 7380 }),
-      published: movie({ title_zh: "译名", durationSeconds: 7377 }),
-      expected: { durationSeconds: 7377 },
-      translated: [],
+      name: "keeps the published title with its translation when translating the changed one fails",
+      merged: movie({ title: "New Title", plot: "New Plot" }),
+      published: movie({ title_zh: "旧译名" }),
+      failing: true,
+      expected: { title: "Source Title", title_zh: "旧译名", plot: "New Plot", plot_zh: undefined },
+      translated: ["New Title"],
     },
     {
       name: "publishes the source when it changed and translation is off",
@@ -92,6 +93,7 @@ describe("publishMetadata", () => {
     keepEdits?: boolean;
     keepPublishedGenres?: boolean;
     enableTranslation?: boolean;
+    failing?: boolean;
     expected: Partial<CrawlerData>;
     translated: string[];
   }>)("$name", async ({
@@ -101,13 +103,14 @@ describe("publishMetadata", () => {
     keepEdits = true,
     keepPublishedGenres,
     enableTranslation = true,
+    failing = false,
     expected,
     translated,
   }) => {
     const translateService = new TranslateService(new NetworkClient());
     const translateMetadata = vi.spyOn(translateService, "translateMetadata").mockImplementation(async (input) => ({
-      title: input.title && `译:${input.title}`,
-      plot: input.plot && `译:${input.plot}`,
+      title: failing || !input.title ? null : `译:${input.title}`,
+      plot: failing || !input.plot ? null : `译:${input.plot}`,
       genres: input.genres.map((genre) => `译:${genre}`),
     }));
 
@@ -121,6 +124,7 @@ describe("publishMetadata", () => {
     });
 
     expect(result.data).toMatchObject(expected);
+    expect(Boolean(result.error)).toBe(failing);
     expect(translateMetadata.mock.calls.map(([input]) => input.title).filter(Boolean)).toEqual(translated);
   });
 });

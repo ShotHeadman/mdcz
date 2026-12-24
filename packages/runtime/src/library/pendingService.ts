@@ -27,7 +27,7 @@ import {
 } from "@mdcz/shared/pending";
 import type { ScrapeStartInput } from "@mdcz/shared/serverDtos";
 import { z } from "zod";
-import type { MaintenanceRuntime } from "../maintenance/MaintenanceRuntime";
+import type { MaintenancePublication, MaintenanceRuntime } from "../maintenance/MaintenanceRuntime";
 import { committedMovieRows } from "../publication/committedMovie";
 import { acquireOutputDirectories } from "../publication/outputMutex";
 import { toRootFileRef } from "../publication/outputRefs";
@@ -53,6 +53,8 @@ export interface PendingServiceDependencies {
   updateConfiguration: (patch: DeepPartial<Configuration>) => Promise<unknown>;
   maintenanceRuntime: Pick<MaintenanceRuntime, "applyLibraryEntry">;
   onChanged?: () => void;
+  /** Told about every movie a confirmation wrote again. */
+  onPublished?: (published: MaintenancePublication & { configuration: Configuration }) => void;
 }
 
 const logger = runtimeLoggerService.getLogger("PendingService");
@@ -184,6 +186,7 @@ export class PendingService {
           },
         });
         if (result.status === "failed") throw new Error(result.error);
+        if (result.publication) this.deps.onPublished?.({ ...result.publication, configuration });
       } catch (error) {
         logger.warn(`Failed to confirm the uncensored type of pending entry ${id}: ${toErrorMessage(error)}`);
         failures.push(error);

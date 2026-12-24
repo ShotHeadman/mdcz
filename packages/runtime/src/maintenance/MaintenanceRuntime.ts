@@ -1,24 +1,23 @@
 import { basename, dirname, extname, join, parse, resolve } from "node:path";
 import type { MediaRoot } from "@mdcz/media-store";
-import { filesystemPathKey, resolveRootRelativePath, toRootRelativePath } from "@mdcz/media-store";
+import { filesystemPathKey, resolveRootRelativePath } from "@mdcz/media-store";
 import type { LibraryEntryRecord } from "@mdcz/persistence";
 import { buildMovieAssetFileNames, isMovieNfoBaseName } from "@mdcz/shared/assetNaming";
 import type { Configuration, DeepPartial } from "@mdcz/shared/config";
 import type { Website } from "@mdcz/shared/enums";
 import { toErrorMessage } from "@mdcz/shared/error";
-import type { MaintenanceMovieGroup } from "@mdcz/shared/maintenanceTasks";
+import type { MaintenanceFieldSelectionSide, MaintenanceMovieGroup } from "@mdcz/shared/maintenanceTasks";
 import type { NamingPolicy, PublicationTarget } from "@mdcz/shared/mediaLibrary";
 import type {
   CrawlerData,
-  DiscoveredAssets,
   DownloadedAssets,
   FieldDiff,
   FileInfo,
-  LandscapeUpdate,
   LocalScanEntry,
+  MaintenanceAddition,
+  MaintenanceFileOutcome,
   MaintenanceImageAlternatives,
   MaintenancePresetId,
-  MaintenancePreviewStatus,
   NfoLocalState,
   PathDiff,
   PosterCut,
@@ -33,7 +32,6 @@ import { assertFoldersHoldNoOtherMovie, PublicationConflictError } from "../publ
 import { MoveOutput } from "../publication/MoveOutput";
 import {
   MANAGED_MOVIE_ASSET_KINDS,
-  type MovieArtifacts,
   prepareMovieArtifacts,
   retainedRegisteredFeatures,
 } from "../publication/movieArtifacts";
@@ -60,13 +58,14 @@ import { applyNameMappings } from "../scrape/applyNameMappings";
 import { DirectoryInventory } from "../scrape/DirectoryInventory";
 import { editedKeys, lockedKeys } from "../scrape/nfoEdits";
 import { assignVersionSuffixes } from "../scrape/organize/versionSuffixes";
-import { decidePosterRebuild, planLandscapeImage, resolveBadgeStamp } from "../scrape/posterBadges";
+import { hashImageFile, isOwnPoster, planLandscapeImage, resolveBadgeStamp } from "../scrape/posterBadges";
 import { prepareOnlineMetadata } from "../scrape/prepareOnlineMetadata";
 import { publishMetadata } from "../scrape/publishMetadata";
 import type { PrepareScrapeItem } from "../scrape/ScrapeRunner";
 import { isAbortError, throwIfAborted } from "../scrape/utils/abort";
 import { type RuntimeLogger, runtimeLoggerService } from "../shared";
-import { buildMaintenanceApplyData } from "./applyData";
+import type { MaintenancePreviewResult } from "../tasks/session/MaintenanceSession";
+import { buildMaintenanceApplyData, type MaintenanceCommitPreview } from "./applyData";
 import { partitionCrawlerDataWithOptions } from "./diffCrawlerData";
 import { diffPaths } from "./diffPaths";
 import { LocalScanService } from "./LocalScanService";
@@ -114,36 +113,18 @@ export interface MaintenanceRuntimeDependencies {
 }
 
 export interface MaintenanceRuntimePreviewMovieInput {
-  root: MediaRoot;
   presetId: MaintenancePresetId;
   entry: LocalScanEntry;
   files: LocalScanEntry[];
   signal?: AbortSignal;
 }
 
-export interface MaintenanceRuntimePreviewPathsInput {
-  presetId: MaintenancePresetId;
+export interface MaintenanceRuntimeOutcomeInput {
   entry: LocalScanEntry;
   files: LocalScanEntry[];
-  crawlerData: CrawlerData | undefined;
+  preview: MaintenanceCommitPreview;
+  fieldSelections?: Record<string, MaintenanceFieldSelectionSide>;
   signal?: AbortSignal;
-}
-
-export interface MaintenanceRuntimePreviewItem {
-  files?: LocalScanEntry[];
-  affectedFiles?: Array<{ fileId: string; currentPath: string; targetPath: string }>;
-  entry: LocalScanEntry;
-  rootId: string;
-  relativePath: string;
-  status: MaintenancePreviewStatus;
-  error: string | null;
-  fieldDiffs: FieldDiff[];
-  unchangedFieldDiffs: FieldDiff[];
-  pathDiff: PathDiff | null;
-  proposedCrawlerData: CrawlerData | null;
-  imageAlternatives?: MaintenanceImageAlternatives;
-  poster?: PosterRebuild;
-  landscape?: LandscapeUpdate;
 }
 
 export interface MaintenanceRuntimeApplyEntryInput {
@@ -181,10 +162,18 @@ const IN_PLACE_TARGET = {
   fileTemplate: "",
 } as const;
 
+/** What media servers need to know about an applied movie. */
+export interface MaintenancePublication {
+  /** The folders it was written to, and those its files left. */
+  directories: string[];
+  /** Actors its NFO did not name before. */
+  newActors: string[];
+}
+
 export interface MaintenanceRuntimeApplySuccess {
   status: "success";
-  crawlerData?: CrawlerData;
-  output?: MovieArtifacts & { assets: DiscoveredAssets; nfoPath?: string };
+  /** Absent when only the library changed. */
+  publication?: MaintenancePublication;
   error?: string | null;
 }
 
@@ -218,8 +207,24 @@ const mergeDeep = <T>(base: T, override: DeepPartial<T>): T => {
   return merged as T;
 };
 
+const recall = async <T extends string | boolean>(
+  known: Map<string, T>,
+  key: string,
+  read: () => Promise<T>,
+): Promise<T> => {
+  const answer = known.get(key) ?? (await read());
+  known.set(key, answer);
+  return answer;
+};
+
 export class MaintenanceRuntime {
   private readonly localScanService = new LocalScanService();
+
+  /**
+   * What the review read from images. Every changed selection needs it again, and some of it takes a request. Applying
+   * replaces files, so it reads them itself.
+   */
+  private readonly reviewed = { ownPosters: new Map<string, boolean>(), hashes: new Map<string, string>() };
 
   constructor(
     private readonly deps: MaintenanceRuntimeDependencies,
@@ -234,7 +239,6 @@ export class MaintenanceRuntime {
   async createSession(input: {
     inventory: DirectoryInventory;
     configuration?: Configuration;
-    root: MediaRoot;
     target?: PublicationTarget;
     signal?: AbortSignal;
   }): Promise<MaintenanceRuntime> {
@@ -274,202 +278,198 @@ export class MaintenanceRuntime {
     });
   }
 
-  async previewMovie(input: MaintenanceRuntimePreviewMovieInput): Promise<MaintenanceRuntimePreviewItem> {
+  async previewMovie(input: MaintenanceRuntimePreviewMovieInput): Promise<MaintenancePreviewResult> {
     const preset = getMaintenancePreset(input.presetId);
     const config = await this.getPresetConfig(input.presetId);
     const { entry, files, signal } = input;
-    try {
-      throwIfAborted(signal);
+    throwIfAborted(signal);
 
-      if (preset.dataSource === "local" && entry.scanError) {
-        throw new Error(entry.scanError);
+    if (preset.dataSource === "local" && entry.scanError) {
+      throw new Error(entry.scanError);
+    }
+
+    let crawlerData: CrawlerData | undefined;
+    let translationError: string | null = null;
+    let imageAlternatives: MaintenanceImageAlternatives = {};
+    const published = { crawlerData: entry.crawlerData, localState: entry.nfoLocalState };
+    const { translateService } = this.deps;
+    if (preset.dataSource === "online") {
+      if (!this.deps.aggregationService || !translateService) {
+        throw new Error("Online preset lacks required aggregation or translation services");
       }
-
-      let crawlerData: CrawlerData | undefined;
-      let imageAlternatives: MaintenanceImageAlternatives = {};
-      const published = { crawlerData: entry.crawlerData, localState: entry.nfoLocalState };
-      const { translateService } = this.deps;
-      if (preset.dataSource === "online") {
-        if (!this.deps.aggregationService || !translateService) {
-          throw new Error("Online preset lacks required aggregation or translation services");
-        }
-        // A manual-URL fix pinned its detail page; refreshing by number would undo it.
-        const pin = entry.nfoLocalState?.sourcePin;
-        const caseId = this.deps.prepareScrapeItem?.({
-          fileInfo: entry.fileInfo,
-          caseId: undefined as string | undefined,
-        }).caseId;
-        const { aggregationService } = this.deps;
-        const prepared = await runWithScrapeItem(
-          { caseId, execution: {} },
-          async () =>
-            await prepareOnlineMetadata({
-              number: entry.fileInfo.number,
-              configuration: config,
-              aggregationService,
-              translateService,
-              published,
-              keepEdits: false,
-              manualScrape: pin ? { site: pin.site, detailUrl: pin.url } : undefined,
-              signal,
-            }),
-        );
-        crawlerData = prepared.crawlerData;
-        imageAlternatives = prepared.aggregation.imageAlternatives;
-      } else if (preset.dataSource === "stored") {
-        if (!this.deps.loadSiteResults || !translateService) {
-          throw new Error("Stored preset lacks site result storage or translation services");
-        }
-        // A pinned movie re-merges only what its pinned page returned; a number search may describe another work.
-        const pin = entry.nfoLocalState?.sourcePin;
-        const siteData = new Map(
-          (await this.deps.loadSiteResults(entry.fileInfo.number)).flatMap(({ site, data, sourceUrl }) =>
-            data && (!pin || (site === pin.site && sourceUrl === pin.url))
-              ? [[site as Website, data as CrawlerData] as const]
-              : [],
-          ),
-        );
-        if (siteData.size === 0) {
-          throw new Error(
-            pin
-              ? `No stored result from the pinned page ${pin.url}; refresh it online`
-              : `No stored site results for ${entry.fileInfo.number}`,
-          );
-        }
-        const merged = mergeSiteData(siteData, config);
-        imageAlternatives = merged.imageAlternatives;
-        const publication = await publishMetadata({
-          // Re-merging never fetches remote media, so keep the published artwork fields alongside actor photos.
-          data: {
-            ...merged.data,
-            actor_profiles: entry.crawlerData?.actor_profiles,
-            ...(entry.crawlerData
-              ? {
-                  thumb_url: entry.crawlerData.thumb_url,
-                  thumb_source_url: entry.crawlerData.thumb_source_url,
-                  poster_url: entry.crawlerData.poster_url,
-                  poster_source_url: entry.crawlerData.poster_source_url,
-                  fanart_url: entry.crawlerData.fanart_url,
-                  fanart_source_url: entry.crawlerData.fanart_source_url,
-                }
-              : {}),
-          },
-          published,
-          keepEdits: false,
-          keepPublishedGenres: true,
-          configuration: config,
-          translateService,
-          signal,
-        });
-        crawlerData = publication.data;
-      } else {
-        crawlerData =
-          entry.crawlerData &&
-          applyNameMappings(entry.crawlerData, config.nameMappings, lockedKeys(entry.nfoLocalState));
-        if (!crawlerData && preset.output === "none") {
-          crawlerData = {
-            title: entry.fileInfo.fileName,
+      // A manual-URL fix pinned its detail page; refreshing by number would undo it.
+      const pin = entry.nfoLocalState?.sourcePin;
+      const caseId = this.deps.prepareScrapeItem?.({
+        fileInfo: entry.fileInfo,
+        caseId: undefined as string | undefined,
+      }).caseId;
+      const { aggregationService } = this.deps;
+      const prepared = await runWithScrapeItem(
+        { caseId, execution: {} },
+        async () =>
+          await prepareOnlineMetadata({
             number: entry.fileInfo.number,
-            actors: [],
-            genres: [],
-            scene_images: [],
-          };
-        }
-      }
-
-      const { fieldDiffs, unchangedFieldDiffs } = this.partitionDiffs(
-        entry,
-        preset,
-        config,
-        crawlerData,
-        imageAlternatives,
+            configuration: config,
+            aggregationService,
+            translateService,
+            published,
+            keepEdits: false,
+            manualScrape: pin ? { site: pin.site, detailUrl: pin.url } : undefined,
+            signal,
+          }),
       );
-
-      const { pathDiff, affectedFiles } = await this.previewPaths({
-        presetId: input.presetId,
-        entry,
-        files,
-        crawlerData,
+      crawlerData = prepared.crawlerData;
+      translationError = prepared.translationError;
+      imageAlternatives = prepared.aggregation.imageAlternatives;
+    } else if (preset.dataSource === "stored") {
+      if (!this.deps.loadSiteResults || !translateService) {
+        throw new Error("Stored preset lacks site result storage or translation services");
+      }
+      // A pinned movie re-merges only what its pinned page returned; a number search may describe another work.
+      const pin = entry.nfoLocalState?.sourcePin;
+      const siteData = new Map(
+        (await this.deps.loadSiteResults(entry.fileInfo.number)).flatMap(({ site, data, sourceUrl }) =>
+          data && (!pin || (site === pin.site && sourceUrl === pin.url))
+            ? [[site as Website, data as CrawlerData] as const]
+            : [],
+        ),
+      );
+      if (siteData.size === 0) {
+        throw new Error(
+          pin
+            ? `No stored result from the pinned page ${pin.url}; refresh it online`
+            : `No stored site results for ${entry.fileInfo.number}`,
+        );
+      }
+      const merged = mergeSiteData(siteData, config);
+      imageAlternatives = merged.imageAlternatives;
+      const publication = await publishMetadata({
+        // Re-merging never fetches remote media, so keep the published artwork fields alongside actor photos.
+        data: {
+          ...merged.data,
+          actor_profiles: entry.crawlerData?.actor_profiles,
+          ...(entry.crawlerData
+            ? {
+                thumb_url: entry.crawlerData.thumb_url,
+                thumb_source_url: entry.crawlerData.thumb_source_url,
+                poster_url: entry.crawlerData.poster_url,
+                poster_source_url: entry.crawlerData.poster_source_url,
+                fanart_url: entry.crawlerData.fanart_url,
+                fanart_source_url: entry.crawlerData.fanart_source_url,
+              }
+            : {}),
+        },
+        published,
+        keepEdits: false,
+        keepPublishedGenres: true,
+        configuration: config,
+        translateService,
         signal,
       });
-      // The poster is judged on what applying the default choices writes; a poster replaced there gets its badges
-      // when it arrives, as does the new one an online preset that doesn't keep posters fetches.
-      const applied = buildMaintenanceApplyData(
-        entry,
-        { fieldDiffs, proposedCrawlerData: crawlerData, imageAlternatives },
-        undefined,
-      );
-      const keptPoster =
-        preset.dataSource === "online" && (!config.download.keepPoster || applied.assetDecisions?.poster === "replace")
-          ? undefined
-          : entry.assets.poster;
-      const landscape =
-        writesNfo(preset, config) && applied.crawlerData
-          ? await planLandscapeImage(applied.crawlerData, entry.fileInfo, entry.nfoLocalState, config.download, {
-              cover: entry.assets.thumb ?? entry.assets.fanart,
-              current: entry.assets.landscape,
-              record: entry.nfoLocalState?.landscapeRecord,
-            })
-          : undefined;
-
-      return {
-        entry,
-        rootId: input.root.id,
-        relativePath: this.toRelativePath(input.root, entry.fileInfo.filePath),
-        status: "ready",
-        error: null,
-        fieldDiffs: fieldDiffs ?? [],
-        unchangedFieldDiffs: unchangedFieldDiffs ?? [],
-        pathDiff: pathDiff ?? null,
-        proposedCrawlerData: crawlerData ?? null,
-        imageAlternatives,
-        poster: await this.posterRebuild(
-          preset,
-          config,
-          entry,
-          keptPoster,
-          applied.crawlerData,
-          entry.assets.thumb,
-          signal,
-        ),
-        landscape: landscape && (landscape.badges.length > 0 ? "draw" : "remove"),
-        affectedFiles,
-        files,
-      };
-    } catch (error) {
-      if (isAbortError(error) || signal?.aborted) throw error;
-      return {
-        entry,
-        rootId: input.root.id,
-        relativePath: this.toRelativePath(input.root, entry.fileInfo.filePath),
-        status: "blocked",
-        error: toErrorMessage(error),
-        fieldDiffs: [],
-        unchangedFieldDiffs: [],
-        pathDiff: null,
-        proposedCrawlerData: null,
-        files,
-      };
+      crawlerData = publication.data;
+      translationError = publication.error;
+    } else {
+      // An import only records what the NFO says; renaming is left to the presets that also write it.
+      crawlerData =
+        entry.crawlerData && preset.output !== "none"
+          ? applyNameMappings(entry.crawlerData, config.nameMappings, lockedKeys(entry.nfoLocalState))
+          : entry.crawlerData;
+      if (!crawlerData && preset.output === "none") {
+        crawlerData = {
+          title: entry.fileInfo.fileName,
+          number: entry.fileInfo.number,
+          actors: [],
+          genres: [],
+          scene_images: [],
+        };
+      }
     }
+
+    const preview = {
+      presetId: input.presetId,
+      ...this.partitionDiffs(entry, preset, config, crawlerData, imageAlternatives),
+      proposedCrawlerData: crawlerData ?? null,
+      imageAlternatives,
+    };
+    return {
+      ...preview,
+      ...(await this.previewOutcome({ entry, files, preview, signal })),
+      entry,
+      status: "ready",
+      error: null,
+      translationError,
+      files,
+    };
   }
 
-  async previewPaths(input: MaintenanceRuntimePreviewPathsInput): Promise<{
-    pathDiff?: PathDiff;
-    affectedFiles: Array<{ fileId: string; currentPath: string; targetPath: string }>;
-  }> {
-    const preset = getMaintenancePreset(input.presetId);
-    const config = await this.getPresetConfig(input.presetId);
-    const failed = preset.dataSource === "local" ? input.files.find((file) => file.scanError) : undefined;
+  /** Where applying these field selections puts the movie's files. */
+  async previewPaths(
+    input: MaintenanceRuntimeOutcomeInput,
+  ): Promise<Pick<MaintenanceFileOutcome, "pathDiff" | "affectedFiles">> {
+    const { entry, files } = input;
+    const preset = getMaintenancePreset(input.preview.presetId);
+    const config = await this.getPresetConfig(preset.id);
+    const failed = preset.dataSource === "local" ? files.find((file) => file.scanError) : undefined;
     if (failed?.scanError) throw new Error(failed.scanError);
-    const plans = await this.buildPlans(input.files, config, preset, input.crawlerData, input.signal);
+    const { crawlerData } = buildMaintenanceApplyData(entry, input.preview, input.fieldSelections);
+    const plans = await this.buildPlans(files, config, preset, crawlerData, input.signal);
+    const affectedFiles = files.map((file, index) => ({
+      fileId: file.fileId,
+      currentPath: file.fileInfo.filePath,
+      targetPath:
+        preset.output === "move" && plans[index].plan ? plans[index].plan.targetVideoPath : file.fileInfo.filePath,
+    }));
+    if (new Set(affectedFiles.map((file) => file.targetPath)).size !== affectedFiles.length)
+      throw new Error("Several files of the movie would get the same path; adjust the naming or the field selections");
+    return { pathDiff: plans[this.memberIndex(files, entry)].pathDiff ?? null, affectedFiles };
+  }
+
+  /** What applying these field selections does to the movie's files; a changed selection asks again. */
+  async previewOutcome(input: MaintenanceRuntimeOutcomeInput): Promise<MaintenanceFileOutcome> {
+    const { entry, files, signal } = input;
+    const { assets, nfoLocalState } = entry;
+    const preset = getMaintenancePreset(input.preview.presetId);
+    const config = await this.getPresetConfig(preset.id);
+    const { download } = config;
+    const paths = await this.previewPaths(input);
+    const { crawlerData, assetDecisions } = buildMaintenanceApplyData(entry, input.preview, input.fieldSelections);
+    // A poster replaced by the selections gets its badges when it arrives, as does the new one an online preset that
+    // doesn't keep posters fetches.
+    const keptPoster =
+      preset.dataSource === "online" && (!download.keepPoster || assetDecisions?.poster === "replace")
+        ? undefined
+        : assets.poster;
+    const landscape =
+      writesNfo(preset, config) && crawlerData
+        ? await planLandscapeImage(crawlerData, entry.fileInfo, nfoLocalState, download, {
+            cover: assets.thumb ?? assets.fanart,
+            current: assets.landscape,
+            record: nfoLocalState?.landscapeRecord,
+            hash: (path) => recall(this.reviewed.hashes, path, () => hashImageFile(path)),
+          })
+        : undefined;
+    const additions: MaintenanceAddition[] = [];
+    if (writesNfo(preset, config) && files.every((file) => !file.nfoPath)) additions.push("nfo");
+    // Both are made from the cover, which a kept but missing one cannot provide.
+    const cover = assets.thumb ?? (assetDecisions?.thumb === "preserve" ? undefined : crawlerData?.thumb_url);
+    if (preset.dataSource === "online" && cover) {
+      if (download.downloadPoster && !assets.poster && !assetDecisions?.poster) additions.push("poster");
+      if (download.downloadFanart && !assets.fanart) additions.push("fanart");
+    }
     return {
-      pathDiff: plans[this.memberIndex(input.files, input.entry)].pathDiff,
-      affectedFiles: input.files.map((file, index) => ({
-        fileId: file.fileId,
-        currentPath: file.fileInfo.filePath,
-        targetPath:
-          preset.output === "move" && plans[index].plan ? plans[index].plan.targetVideoPath : file.fileInfo.filePath,
-      })),
+      ...paths,
+      poster: await this.posterRebuild({
+        preset,
+        config,
+        entry,
+        posterPath: keptPoster,
+        crawlerData,
+        thumbPath: assets.thumb,
+        known: this.reviewed.ownPosters,
+        signal,
+      }),
+      landscape: landscape && (landscape.badges.length > 0 ? "draw" : "remove"),
+      additions,
     };
   }
 
@@ -485,7 +485,6 @@ export class MaintenanceRuntime {
     // Each confirmation rewrites the files it touches, so no later action may reuse this one's observations.
     const runtime = await this.createSession({
       inventory: new DirectoryInventory(),
-      root: input.root,
       target: input.target,
       signal: input.signal,
     });
@@ -677,7 +676,16 @@ export class MaintenanceRuntime {
       const posterRebuild =
         preset.dataSource === "online" && committed?.assetDecisions?.poster === "replace"
           ? undefined
-          : await this.posterRebuild(preset, config, entry, keptPoster, preparedCrawlerData, thumbPath, signal);
+          : await this.posterRebuild({
+              preset,
+              config,
+              entry,
+              posterPath: keptPoster,
+              crawlerData: preparedCrawlerData,
+              thumbPath,
+              known: new Map(),
+              signal,
+            });
       const logger = this.deps.logger ?? runtimeLoggerService.getLogger("MaintenanceRuntime");
       if (posterRebuild === "kept")
         logger.warn(
@@ -830,6 +838,9 @@ export class MaintenanceRuntime {
         [
           ...published.moves.map((move) => move.targetPath),
           ...published.artifacts.map((artifact) => artifact.targetPath),
+          // A moved movie removes the folders it empties, which another may be moving into or leaving, so a library's
+          // movies are put in place one at a time.
+          ...(this.target && published.moves.length ? [join(this.target.outputPath, movieBaseName)] : []),
         ],
         (directory) => this.inventory.canonicalDirectory(directory),
       );
@@ -884,10 +895,17 @@ export class MaintenanceRuntime {
         unlock();
       }
 
+      if (preset.output === "none") return { status: "success", error: null };
+      const knownActors = new Set(entry.crawlerData?.actors);
       return {
         status: "success",
-        crawlerData: preparedCrawlerData,
-        output: published,
+        publication: {
+          directories: [...new Set([...published.folders, ...published.moves.map((move) => dirname(move.sourcePath))])],
+          // Media servers create people from the NFO, so without one there is nobody to sync.
+          newActors: writesNfo(preset, config)
+            ? preparedCrawlerData.actors.filter((actor) => !knownActors.has(actor))
+            : [],
+        },
         error: null,
       };
     } catch (error) {
@@ -909,22 +927,34 @@ export class MaintenanceRuntime {
     }
   }
 
-  /** Badges are part of the poster file, so a write that changes the movie's tags or the badge settings rebuilds it. */
-  private async posterRebuild(
-    preset: MaintenancePreset,
-    config: Configuration,
-    entry: LocalScanEntry,
-    posterPath: string | undefined,
-    crawlerData: CrawlerData | undefined,
-    thumbPath: string | undefined,
-    signal: AbortSignal | undefined,
-  ): Promise<PosterRebuild | undefined> {
+  /**
+   * Badges are part of the poster file, so a write that changes the movie's tags or the badge settings rebuilds it, but
+   * only if MDCz made it. A poster with no record that shouldn't carry badges is left alone, since nothing says whether
+   * it carries any.
+   */
+  private async posterRebuild(input: {
+    preset: MaintenancePreset;
+    config: Configuration;
+    entry: LocalScanEntry;
+    posterPath: string | undefined;
+    crawlerData: CrawlerData | undefined;
+    thumbPath: string | undefined;
+    known: Map<string, boolean>;
+    signal: AbortSignal | undefined;
+  }): Promise<PosterRebuild | undefined> {
+    const { preset, config, entry, posterPath, crawlerData, thumbPath, known, signal } = input;
     if (!posterPath || !crawlerData || !config.download.downloadPoster || !writesNfo(preset, config)) return undefined;
     const { stamp } = resolveBadgeStamp("poster", crawlerData, entry.fileInfo, entry.nfoLocalState, config.download);
-    return await decidePosterRebuild(posterPath, entry.nfoLocalState?.posterRecord, stamp, async () => {
-      if (!this.deps.downloadManager) throw new Error("Rebuilding a poster requires the download service");
-      return await this.deps.downloadManager.plainPosterSize({ data: crawlerData, thumbPath, signal });
-    });
+    const record = entry.nfoLocalState?.posterRecord;
+    if (record ? record.stamp === stamp : stamp === "") return undefined;
+    const { poster_source_url, thumb_source_url } = crawlerData;
+    const own = await recall(known, JSON.stringify([posterPath, poster_source_url, thumb_source_url, thumbPath]), () =>
+      isOwnPoster(posterPath, record, async () => {
+        if (!this.deps.downloadManager) throw new Error("Rebuilding a poster requires the download service");
+        return await this.deps.downloadManager.plainPosterSize({ data: crawlerData, thumbPath, signal });
+      }),
+    );
+    return own ? "redraw" : "kept";
   }
 
   private memberIndex(files: readonly LocalScanEntry[], entry: LocalScanEntry): number {
@@ -1056,17 +1086,10 @@ export class MaintenanceRuntime {
     config: Configuration,
     crawlerData: CrawlerData | undefined,
     imageAlternatives: MaintenanceImageAlternatives,
-  ): { fieldDiffs?: FieldDiff[]; unchangedFieldDiffs?: FieldDiff[] } {
-    if (preset.dataSource === "local" || !crawlerData) {
-      return { fieldDiffs: undefined, unchangedFieldDiffs: undefined };
-    }
+  ): { fieldDiffs: FieldDiff[]; unchangedFieldDiffs: FieldDiff[] } {
+    if (preset.dataSource === "local" || !crawlerData) return { fieldDiffs: [], unchangedFieldDiffs: [] };
 
-    const comparisonBase = this.buildDiffBaseline(entry, crawlerData);
-    if (!comparisonBase) {
-      return { fieldDiffs: undefined, unchangedFieldDiffs: undefined };
-    }
-
-    return partitionCrawlerDataWithOptions(comparisonBase, crawlerData, {
+    return partitionCrawlerDataWithOptions(this.buildDiffBaseline(entry, crawlerData), crawlerData, {
       entry,
       imageAlternatives,
       userEdited: editedKeys(entry.nfoLocalState),
@@ -1081,7 +1104,7 @@ export class MaintenanceRuntime {
     });
   }
 
-  private buildDiffBaseline(entry: LocalScanEntry, crawlerData: CrawlerData | undefined): CrawlerData | undefined {
+  private buildDiffBaseline(entry: LocalScanEntry, crawlerData: CrawlerData): CrawlerData {
     if (entry.crawlerData) {
       return {
         ...entry.crawlerData,
@@ -1089,10 +1112,6 @@ export class MaintenanceRuntime {
           entry.crawlerData.trailer_url ||
           (entry.assets.trailer ? entry.assets.trailer.split(/[\\/]/u).pop() : undefined),
       };
-    }
-
-    if (!crawlerData) {
-      return undefined;
     }
 
     return {
@@ -1104,14 +1123,6 @@ export class MaintenanceRuntime {
       trailer_url: entry.assets.trailer ? entry.assets.trailer.split(/[\\/]/u).pop() : undefined,
       website: crawlerData.website,
     };
-  }
-
-  private toRelativePath(root: MediaRoot, filePath: string): string {
-    try {
-      return toRootRelativePath(root, filePath);
-    } catch {
-      return filePath;
-    }
   }
 
   private async getPresetConfig(presetId: MaintenancePresetId): Promise<Configuration> {

@@ -66,5 +66,4 @@ export const web: Messages["web"] = {
   selectFileToScrape: "请选择要刮削的文件",
   noScrapeTaskToRetry: "没有可重试的刮削任务",
   noControllableMaintenanceSession: "当前没有可控制的维护会话",
-  selectFileToMaintain: "请选择要维护的文件",
 };

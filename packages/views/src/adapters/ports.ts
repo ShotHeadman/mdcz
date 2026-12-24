@@ -1,12 +1,8 @@
-import type {
-  MaintenanceActiveSessionSnapshot,
-  MaintenanceApplySelection,
-  MaintenanceFieldSelectionSide,
-} from "@mdcz/shared/maintenanceTasks";
+import type { MaintenanceApplySelection, MaintenanceFieldSelectionSide } from "@mdcz/shared/maintenanceTasks";
 import type { RootFileRef } from "@mdcz/shared/mediaRef";
 import type { NormalizedCropRegion } from "@mdcz/shared/posterCrop";
-import type { ScrapeFileRefDto } from "@mdcz/shared/serverDtos";
-import type { CrawlerData, MaintenancePresetId, NfoEditorField } from "@mdcz/shared/types";
+import type { MaintenanceStartInput, ScrapeFileRefDto } from "@mdcz/shared/serverDtos";
+import type { CrawlerData, NfoEditorField } from "@mdcz/shared/types";
 import type { PosterCropEditSession } from "../common";
 import type { DetailViewItem, ImageCandidateVariant } from "../detail";
 
@@ -52,17 +48,12 @@ export interface ScrapeActionPort extends Partial<FileActions> {
 }
 
 export interface MaintenanceActionPort extends Partial<FileActions> {
-  rerunDirectory?(sessionId: string): Promise<void>;
   openNfo(path: string): Promise<void> | void;
-  getActiveSession(): Promise<MaintenanceActiveSessionSnapshot | null>;
-  updateDraft(
-    previewId: string,
-    draft: {
-      fieldSelections?: Record<string, MaintenanceFieldSelectionSide>;
-    },
-  ): Promise<void>;
+  /** Reads the session again; the answer goes to the maintenance store. */
+  refresh(): Promise<void>;
+  updateDraft(previewId: string, fieldSelections: Record<string, MaintenanceFieldSelectionSide>): Promise<void>;
   discardSession(): Promise<void>;
-  preview(refs: RootFileRef[], presetId: MaintenancePresetId, libraryId?: string): Promise<{ sessionId: string }>;
+  start(input: MaintenanceStartInput): Promise<void>;
   execute(selections: MaintenanceApplySelection[]): Promise<void>;
   pause(): Promise<void>;
   resume(): Promise<void>;

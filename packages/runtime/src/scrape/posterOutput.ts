@@ -47,6 +47,8 @@ export interface PosterInstallContext {
     library?: MovieLibrary & PublicationOutputPort;
     /** The library movie the poster belongs to, known up front when it may have no registered NFO. */
     movieId?: string;
+    /** Told which files were written. */
+    onPublished?(paths: readonly string[]): void;
   };
   logger: Pick<RuntimeLogger, "warn">;
 }
@@ -137,6 +139,7 @@ export const installPoster = async (
           },
         },
       );
+      context.publication.onPublished?.([posterPath, ...nfoPaths]);
     } finally {
       release();
     }

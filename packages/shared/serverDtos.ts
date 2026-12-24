@@ -493,24 +493,6 @@ export const fileActionResponseSchema = z.object({
 
 export type FileActionResponse = z.infer<typeof fileActionResponseSchema>;
 
-/** Presets that move files organize them into `libraryId`'s output with its templates. */
-export const maintenanceStartInputSchema = z.union([
-  z.object({ rerunSessionId: z.string().min(1) }),
-  z.object({
-    source: directorySourceSchema,
-    libraryId: z.string().trim().min(1).optional(),
-    presetId: maintenancePresetIdSchema,
-  }),
-  z.object({
-    rootId: z.string().trim().min(1),
-    presetId: maintenancePresetIdSchema,
-    refs: z.array(scrapeFileRefSchema).min(1),
-    libraryId: z.string().trim().min(1).optional(),
-  }),
-]);
-
-export type MaintenanceStartInput = z.infer<typeof maintenanceStartInputSchema>;
-
 export const maintenanceSessionInputSchema = z.object({
   sessionId: z.string().trim().min(1),
 });
@@ -519,7 +501,7 @@ export type MaintenanceSessionInput = z.infer<typeof maintenanceSessionInputSche
 
 export const maintenanceUpdateDraftInputSchema = maintenanceSessionInputSchema.extend({
   previewId: z.string().min(1),
-  fieldSelections: z.record(z.string(), z.enum(["old", "new"])).optional(),
+  fieldSelections: z.record(z.string(), z.enum(["old", "new"])),
 });
 export type MaintenanceUpdateDraftInput = z.infer<typeof maintenanceUpdateDraftInputSchema>;
 
@@ -653,7 +635,7 @@ export const taskNotificationSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("invalidate"),
     resources: z.array(
-      z.enum(["ready", "scan", "scrape-live", "scrape-history", "maintenance", "pending", "library", "stage-names"]),
+      z.enum(["ready", "activity", "scrape-live", "maintenance", "pending", "library", "stage-names"]),
     ),
   }),
   z.object({ kind: z.literal("log"), log: logEntrySchema }),
@@ -813,6 +795,25 @@ export const libraryIgnoreHealthInputSchema = libraryRestoreIgnoredInputSchema.e
 });
 export type LibraryIgnoreHealthInput = z.infer<typeof libraryIgnoreHealthInputSchema>;
 
+/** Presets that move files organize them into the library's output with its templates. */
+export const maintenanceStartInputSchema = z.union([
+  z.object({ rerunSessionId: z.string().min(1) }),
+  z.object({
+    source: directorySourceSchema,
+    libraryId: z.string().trim().min(1).optional(),
+    presetId: maintenancePresetIdSchema,
+  }),
+  z.object({
+    refs: z.array(scrapeFileRefSchema).min(1),
+    libraryId: z.string().trim().min(1).optional(),
+    presetId: maintenancePresetIdSchema,
+  }),
+  /** Every movie the library lists with this issue. */
+  z.object({ libraryFilter: libraryIgnoreHealthInputSchema, presetId: maintenancePresetIdSchema }),
+]);
+
+export type MaintenanceStartInput = z.infer<typeof maintenanceStartInputSchema>;
+
 export const libraryDetailInputSchema = z.object({
   id: z.string().trim().min(1),
 });
@@ -889,6 +890,7 @@ export const overviewRecentAcquisitionSchema = z.object({
   thumbnailRootId: z.string().nullable().optional(),
   relativePath: z.string(),
   completedAt: z.string(),
+  lastRefreshedAt: z.string().nullable(),
   available: z.boolean().nullable(),
 });
 

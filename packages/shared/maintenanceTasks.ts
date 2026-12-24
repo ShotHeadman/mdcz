@@ -3,12 +3,10 @@ import type { RootFileRef } from "./mediaRef";
 import type {
   CrawlerData,
   FieldDiff,
-  LandscapeUpdate,
   LocalScanEntry,
+  MaintenanceFileOutcome,
   MaintenanceImageAlternatives,
   MaintenancePresetId,
-  PathDiff,
-  PosterRebuild,
 } from "./types";
 
 export type MaintenanceFieldSelectionSide = "old" | "new";
@@ -36,14 +34,11 @@ export const hasMaintenanceDiffSideValue = (diff: FieldDiff, side: MaintenanceFi
 
 /** The comparison view preselects this side and apply uses it when the user picked none, so both must share it. */
 export const getDefaultMaintenanceFieldSelection = (diff: FieldDiff): MaintenanceFieldSelectionSide => {
-  const hasOldValue = hasMaintenanceDiffSideValue(diff, "old");
-  const hasNewValue = hasMaintenanceDiffSideValue(diff, "new");
-
-  if (!hasOldValue && hasNewValue) return "new";
+  // Covers the empty translation beside an edited title or plot: filling it would replace the edited text.
   if (diff.userEdited) return "old";
   // An emptied translation is the publish step choosing the source text, not a site dropping the field.
-  if (hasOldValue && !hasNewValue && diff.field !== "title_zh" && diff.field !== "plot_zh") return "old";
-  return "new";
+  if (diff.field === "title_zh" || diff.field === "plot_zh") return "new";
+  return hasMaintenanceDiffSideValue(diff, "old") && !hasMaintenanceDiffSideValue(diff, "new") ? "old" : "new";
 };
 
 export type MaintenanceSessionStatus =
@@ -70,11 +65,16 @@ export interface MaintenanceSessionProgress {
 export interface MaintenanceSessionSnapshot extends MaintenanceSessionProgress {
   id: string;
   rootId: string;
+  phase: MaintenanceSessionPhase;
+  /** The apply batch the session is on; one session can apply several. */
+  batchId: string | null;
   status: MaintenanceSessionStatus;
   createdAt: Date;
   updatedAt: Date;
   startedAt: Date | null;
   completedAt: Date | null;
+  /** Running time of the phases before the current one; started and completed describe only the current phase. */
+  earlierPhasesMs: number;
   error: string | null;
 }
 
@@ -86,10 +86,10 @@ export interface MaintenanceMovieGroup {
   assets: Array<RootFileRef & { fileId: string | null; kind: string; published: boolean }>;
 }
 
-export interface MaintenanceSessionPreview {
+export interface MaintenanceSessionPreview extends MaintenanceFileOutcome {
+  /** The scanned members, absent until the preview reads them. */
   files?: LocalScanEntry[];
-  movieGroup?: MaintenanceMovieGroup;
-  affectedFiles?: Array<{ fileId: string; currentPath: string; targetPath: string }>;
+  movieGroup: MaintenanceMovieGroup;
   id: string;
   sessionId: string;
   rootId: string;
@@ -97,14 +97,12 @@ export interface MaintenanceSessionPreview {
   presetId: MaintenancePresetId;
   status: MaintenanceSessionPreviewStatus;
   error: string | null;
+  translationError: string | null;
   fieldDiffs: FieldDiff[];
   unchangedFieldDiffs: FieldDiff[];
-  pathDiff: PathDiff | null;
   proposedCrawlerData: CrawlerData | null;
   imageAlternatives?: MaintenanceImageAlternatives;
-  poster?: PosterRebuild;
-  landscape?: LandscapeUpdate;
-  entry?: LocalScanEntry;
+  entry: LocalScanEntry;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -166,6 +164,8 @@ export interface MaintenanceActiveSessionSnapshot extends MaintenanceSessionProg
   rootId: string;
   outputRootId: string;
   outputRelativeDirectory: string;
+  /** The library that moving presets organize into. */
+  libraryId: string | null;
   presetId: MaintenancePresetId;
   phase: MaintenanceSessionPhase;
   status: MaintenanceSessionStatus;
@@ -179,7 +179,8 @@ export interface MaintenanceActiveSessionSnapshot extends MaintenanceSessionProg
     earlierPhasesMs: number;
   };
   error: string | null;
-  previews: MaintenanceSessionPreview[];
+  /** Without the scanned members and their registered assets, which only applying needs. */
+  previews: Array<Omit<MaintenanceSessionPreview, "files" | "movieGroup">>;
   currentBatch: {
     id: string;
     items: Array<{

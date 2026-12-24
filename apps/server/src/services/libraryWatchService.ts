@@ -34,7 +34,7 @@ interface WatchDependencies {
   libraries: Pick<MediaLibraryService, "list" | "get" | "findBySourcePath">;
   mediaRoots: MediaRootService;
   scrape: Pick<ScrapeService, "start" | "liveRuns">;
-  maintenance: Pick<MaintenanceService, "getActiveSession">;
+  maintenance: Pick<MaintenanceService, "getStatus">;
   persistence: Pick<ServerPersistenceService, "getState">;
   logger: ReturnType<RuntimeLogService["getLogger"]>;
   onPending?: (count: number) => void;
@@ -244,7 +244,7 @@ class LibraryWatcher {
         else if (now - seen.since >= STABILITY_DELAY_MS) stable.push({ key, ref });
       }
       if (!stable.length) return;
-      const maintenance = await this.deps.maintenance.getActiveSession();
+      const maintenance = this.deps.maintenance.getStatus();
       if (maintenance && ACTIVE_MAINTENANCE_STATUSES.includes(maintenance.status)) return;
       signal.throwIfAborted();
       // Files already in the library, and the sources of hardlinked or copied ones, are not new.

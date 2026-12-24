@@ -210,8 +210,8 @@ const personSyncSchema = z.object({
   personImageSources: z.array(z.enum(ACTOR_IMAGE_SOURCE_OPTIONS)).default(["local", "gfriends", "official", "avbase"]),
   downloadActorPhotos: z.boolean().default(true),
   /**
-   * After a scrape run, syncs the actors it published on every server that was asked to scan the published folders
-   * (`notifyAfterPublish`); other servers never create those people.
+   * After a scrape run or maintenance batch, syncs the actors it published on every server that was asked to scan the
+   * published folders (`notifyAfterPublish`); other servers never create those people.
    */
   syncAfterPublish: z.boolean().default(false),
   /** Language of the labels MDCz writes into actor bios, such as height and blood type. */

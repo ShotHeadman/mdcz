@@ -80,5 +80,4 @@ export const web = {
   selectFileToScrape: "Please select a file to scrape",
   noScrapeTaskToRetry: "No scrape task available to retry",
   noControllableMaintenanceSession: "No controllable maintenance session",
-  selectFileToMaintain: "Please select a file to maintain",
 };

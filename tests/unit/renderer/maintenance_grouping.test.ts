@@ -163,7 +163,19 @@ describe("maintenance multipart grouping", () => {
         "entry-1": {
           fileId: "entry-1",
           status: "ready",
-          fieldDiffs: [createMaintenanceValueDiff({ field: "title", oldValue: "A", newValue: "B", changed: true })],
+          // The plot was edited by hand and the studio is turned down below, so only the title changes.
+          fieldDiffs: [
+            createMaintenanceValueDiff({ field: "title", oldValue: "A", newValue: "B", changed: true }),
+            createMaintenanceValueDiff({
+              field: "plot",
+              oldValue: "A",
+              newValue: "B",
+              changed: true,
+              userEdited: true,
+            }),
+            createMaintenanceValueDiff({ field: "studio", oldValue: "", newValue: "B", changed: true }),
+          ],
+          additions: ["nfo"],
           pathDiff: {
             fileId: "entry-1",
             currentVideoPath: "/media/FC2-123456-1.mp4",
@@ -178,6 +190,7 @@ describe("maintenance multipart grouping", () => {
           status: "ready",
         },
       },
+      fieldSelections: { "entry-1": { studio: "old" } },
     });
 
     expect(viewModel.previewSummary).toEqual({
@@ -189,6 +202,7 @@ describe("maintenance multipart grouping", () => {
     expect(viewModel.groups[0]?.previewState).toMatchObject({
       ready: true,
       diffCount: 1,
+      additions: ["nfo"],
       hasPathChange: true,
     });
   });

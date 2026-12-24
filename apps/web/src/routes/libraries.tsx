@@ -72,12 +72,11 @@ export function LibrariesPage() {
           void navigate({ to: "/workbench", search: { intent: "maintenance" } });
           // Importing only reads the directory, and its preview still waits for confirmation, so it starts at once.
           useMaintenanceStore.getState().setPending(true);
-          await api.maintenance.start({
+          await maintenancePort.start({
             source: { kind: "directory", scanDir, recursive: true },
             libraryId: library.id,
             presetId: "import_local",
           });
-          useMaintenanceStore.getState().setSnapshot(await api.maintenance.getActiveSession());
         } catch (error) {
           useMaintenanceStore.getState().setPending(false);
           toast.error(toErrorMessage(error), { id: "library-import" });

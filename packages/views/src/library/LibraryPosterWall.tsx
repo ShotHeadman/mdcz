@@ -49,11 +49,11 @@ function PosterTile({
   selected: boolean;
 }) {
   const t = useT();
-  const [imageFailed, setImageFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState("");
   const fileName = entry.fileRefs.find((file) => file.id === entry.displayFileId)?.fileName;
   const id = entry.number || entry.crawlerData?.number || entry.mediaIdentity || fileName || entry.id;
   const title = entry.crawlerData?.title_zh || entry.title || entry.crawlerData?.title || id;
-  const src = !imageFailed && entry.thumbnailPath ? getPosterSrc(entry) : "";
+  const src = entry.thumbnailPath ? getPosterSrc(entry) : "";
   const checkboxId = `poster-select-${entry.id}`;
   const tile = (
     <>
@@ -63,12 +63,12 @@ function PosterTile({
           selectable && selected && "ring-2 ring-primary",
         )}
       >
-        {src ? (
+        {src && src !== failedSrc ? (
           <img
             alt={title}
             className="h-full w-full object-cover"
             loading="lazy"
-            onError={() => setImageFailed(true)}
+            onError={() => setFailedSrc(src)}
             src={src}
           />
         ) : (

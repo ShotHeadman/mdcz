@@ -78,6 +78,7 @@ const createService = () => {
       crawlerProvider: {} as never,
       imageHostCooldownStore: { clear: vi.fn(), flush: vi.fn() } as never,
       actorImageService: {} as never,
+      followUp: {} as never,
       taskGate,
     },
   );

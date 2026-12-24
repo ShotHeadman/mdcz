@@ -7,10 +7,10 @@ export * from "./diffPaths";
 export * from "./LocalScanService";
 export * from "./libraryTarget";
 export type {
+  MaintenancePublication,
   MaintenanceRuntimeApplyEntryInput,
   MaintenanceRuntimeApplyResult,
   MaintenanceRuntimeDependencies,
-  MaintenanceRuntimePreviewItem,
   MaintenanceRuntimePreviewMovieInput,
 } from "./MaintenanceRuntime";
 export { MaintenanceRuntime } from "./MaintenanceRuntime";

@@ -108,6 +108,7 @@ export const getLibraryPosterSrc = (entry: LibraryEntryDto): string =>
   getLibraryAssetSrc({
     format: "webp",
     path: entry.thumbnailPath,
+    revision: entry.lastRefreshedAt ?? entry.createdAt,
     rootId: entry.thumbnailRootId ?? entry.fileRefs.find((file) => file.id === entry.displayFileId)?.rootId,
     width: 160,
   });

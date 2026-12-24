@@ -615,7 +615,9 @@ export function AmazonPosterWorkspaceDetail({
                                 showDimensions
                                 subtitle={state.lookup?.amazonPosterUrl ? "Amazon.co.jp" : undefined}
                                 selected={state.selection === "amazon"}
-                                onClick={state.cut ? () => handleSelectionChange(index, "amazon") : undefined}
+                                onClick={
+                                  state.cut && !amazonEmpty ? () => handleSelectionChange(index, "amazon") : undefined
+                                }
                                 loading={thumbnailLoading}
                                 empty={amazonEmpty}
                                 emptyText={

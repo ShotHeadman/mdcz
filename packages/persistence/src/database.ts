@@ -12,11 +12,14 @@ export interface PersistenceDatabaseConfig {
    * binary kept separate from the hoisted Node-ABI copy in node_modules.
    */
   nativeBinding?: string;
+  /** Runs on every write to the library's movies, files, assets or ignored issues, possibly many times in a row. */
+  onLibraryChange?: () => void;
 }
 
 export interface PersistenceDatabase {
   sqlite: Database.Database;
   db: BetterSQLite3Database<typeof schema>;
+  libraryChanged(): void;
   close(): void;
 }
 
@@ -33,7 +36,12 @@ export const createPersistenceDatabase = (config: PersistenceDatabaseConfig): Pe
     sqlite.pragma("foreign_keys = ON");
     sqlite.pragma("busy_timeout = 5000");
     sqlite.pragma("synchronous = FULL");
-    return { sqlite, db: drizzle(sqlite, { schema }), close: () => sqlite.close() };
+    return {
+      sqlite,
+      db: drizzle(sqlite, { schema }),
+      libraryChanged: config.onLibraryChange ?? (() => undefined),
+      close: () => sqlite.close(),
+    };
   } catch (error) {
     sqlite.close();
     throw error;

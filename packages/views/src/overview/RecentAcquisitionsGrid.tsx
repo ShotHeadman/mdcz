@@ -133,8 +133,8 @@ function AcquisitionCard<TItem extends RecentAcquisitionViewItem>({
   onRemove,
 }: AcquisitionCardProps<TItem>) {
   const t = useT();
-  const [imageLoadFailed, setImageLoadFailed] = useState(false);
-  const imageSrc = !imageLoadFailed && item.thumbnailPath ? getImageSrc(item.thumbnailPath, item) : "";
+  const [failedSrc, setFailedSrc] = useState("");
+  const imageSrc = item.thumbnailPath ? getImageSrc(item.thumbnailPath, item) : "";
   const title = item.title?.trim() || item.number;
   const actorText = item.actors.filter(Boolean).join(" / ") || t.overview.recent.unknownActor;
   const className = cn(
@@ -144,12 +144,12 @@ function AcquisitionCard<TItem extends RecentAcquisitionViewItem>({
   const content = (
     <>
       <div className="absolute inset-0 overflow-hidden rounded-quiet-lg">
-        {imageSrc ? (
+        {imageSrc && imageSrc !== failedSrc ? (
           <img
             src={imageSrc}
             alt={title}
             className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-            onError={() => setImageLoadFailed(true)}
+            onError={() => setFailedSrc(imageSrc)}
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-muted-foreground">

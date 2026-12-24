@@ -1,6 +1,5 @@
 import { toErrorMessage } from "@mdcz/shared/error";
-import type { RootFileRef } from "@mdcz/shared/mediaRef";
-import type { LibraryEntryDto } from "@mdcz/shared/serverDtos";
+import type { MaintenanceStartInput } from "@mdcz/shared/serverDtos";
 import type { MaintenancePresetId } from "@mdcz/shared/types";
 import {
   changeMaintenancePreset,
@@ -136,51 +135,34 @@ export const prepareMaintenanceSetup = (input: {
   useUIStore.getState().setWorkbenchMode("maintenance");
 };
 
-export interface StartMaintenanceFlowOptions {
-  refs: RootFileRef[];
-  presetId: MaintenancePresetId;
-  libraryId?: string;
-  port: MaintenanceActionPort;
-  setWorkbenchMode?: (mode: WorkbenchMode) => void;
-  onRefreshConfig?: () => Promise<void> | void;
-}
+type MaintenancePreviewInput = Exclude<MaintenanceStartInput, { rerunSessionId: string }>;
 
-export const startMaintenanceFlow = async (options: StartMaintenanceFlowOptions): Promise<void> => {
-  const executionStore = useMaintenanceStore.getState();
+/** Starts a preview and shows why one could not start. */
+export const startMaintenancePreview = async (
+  port: Pick<MaintenanceActionPort, "start">,
+  input: MaintenancePreviewInput,
+): Promise<void> => {
+  const { setPending, setError } = useMaintenanceStore.getState();
+  setPending(true);
   try {
-    options.setWorkbenchMode?.("maintenance");
-    changeMaintenancePreset(options.presetId);
-    executionStore.setPending(true);
-    await options.port.preview(options.refs, options.presetId, options.libraryId);
-    await options.onRefreshConfig?.();
+    await port.start(input);
   } catch (error) {
     const message = toErrorMessage(error);
     if (message === "Operation aborted") {
-      executionStore.setPending(false);
+      setPending(false);
       return;
     }
-    executionStore.setError(message);
+    setError(message);
     toast.error(getT().maintenance.startFailed(message), { id: "maintenance" });
   }
 };
 
-/** Previews maintenance of library movies; the user reviews and applies it in the workbench. */
-export const startLibraryMaintenance = async (options: {
-  presetId: MaintenancePresetId;
-  libraryId?: string;
-  entries: LibraryEntryDto[];
-  port: MaintenanceActionPort;
-}): Promise<void> => {
-  const refs = options.entries.flatMap((entry) =>
-    entry.fileRefs.map((file) => ({ rootId: file.rootId, relativePath: file.relativePath })),
-  );
-  // A maintenance session works inside one media root.
-  if (new Set(refs.map((ref) => ref.rootId)).size > 1) throw new Error(getT().library.health.mixedRoots);
-  await startMaintenanceFlow({
-    refs,
-    presetId: options.presetId,
-    libraryId: options.libraryId,
-    port: options.port,
-    setWorkbenchMode: useUIStore.getState().setWorkbenchMode,
-  });
+/** Opens the workbench on a new preview, which the user then reviews and applies there. */
+export const startMaintenanceFlow = async (
+  port: Pick<MaintenanceActionPort, "start">,
+  input: MaintenancePreviewInput,
+): Promise<void> => {
+  useUIStore.getState().setWorkbenchMode("maintenance");
+  changeMaintenancePreset(input.presetId);
+  await startMaintenancePreview(port, input);
 };

@@ -1,12 +1,11 @@
 import { Website } from "@mdcz/shared/enums";
 import type { MaintenanceActiveSessionSnapshot } from "@mdcz/shared/maintenanceTasks";
 import { toLocalFileUrl } from "@mdcz/shared/mediaRef";
-import type { LocalScanEntry } from "@mdcz/shared/types";
 import { DetailPanelAdapter } from "@mdcz/views/adapters";
 import { DETAIL_IMAGE_VARIANTS, DetailPanelView } from "@mdcz/views/detail";
 import { getT } from "@mdcz/views/i18n";
 import { createEmptyEditableNfoData } from "@mdcz/views/nfo";
-import { selectMaintenanceSessionId, useMaintenanceStore } from "@mdcz/views/state/maintenanceStore";
+import { useMaintenanceStore } from "@mdcz/views/state/maintenanceStore";
 import { selectScrapeTaskId, useScrapeStore } from "@mdcz/views/state/scrapeStore";
 import { useWorkbenchTaskStore } from "@mdcz/views/state/workbenchTaskStore";
 import { createElement } from "react";
@@ -381,26 +380,12 @@ describe("web scrape action port", () => {
   });
 });
 
-const createEntry = (): LocalScanEntry => ({
-  fileId: "root-1:ABC-001.mp4",
-  ref: { rootId: "root-1", relativePath: "ABC-001.mp4" },
-  fileInfo: {
-    filePath: "ABC-001.mp4",
-    fileName: "ABC-001.mp4",
-    extension: ".mp4",
-    number: "ABC-001",
-    isSubtitled: false,
-  },
-  nfoPaths: [],
-  assets: { sceneImages: [], actorPhotos: [] },
-  currentDir: "/media",
-});
-
 describe("web maintenance action port", () => {
-  it("stores maintenance task id in shared workbench state and reuses it across port instances", async () => {
+  it("controls the session in the shared workbench state from any port instance", async () => {
     const session: MaintenanceActiveSessionSnapshot = {
       id: "maintenance-task-1",
       rootId: "root-1",
+      libraryId: null,
       outputRootId: "root-1",
       outputRelativeDirectory: "",
       presetId: "refresh_metadata",
@@ -423,14 +408,16 @@ describe("web maintenance action port", () => {
       successCount: 0,
       failedCount: 0,
     };
-    vi.spyOn(api.maintenance, "start").mockResolvedValue({ sessionId: session.id });
-    vi.spyOn(api.maintenance, "getActiveSession").mockResolvedValue(session);
+    const start = vi.spyOn(api.maintenance, "start").mockResolvedValue({ sessionId: session.id });
     const pause = vi.spyOn(api.maintenance, "pause").mockResolvedValue({ sessionId: session.id });
 
-    await createWebMaintenanceActionPort().preview([createEntry().ref], "refresh_metadata");
+    const input = { presetId: "refresh_metadata" as const, refs: [{ rootId: "root-1", relativePath: "ABC-001.mp4" }] };
+    await createWebMaintenanceActionPort().start(input);
+    // The sync hook, which this test does not mount, is the one that reads the session.
+    useMaintenanceStore.getState().setSnapshot(session);
     await createWebMaintenanceActionPort().pause();
 
-    expect(selectMaintenanceSessionId(useMaintenanceStore.getState())).toBe("maintenance-task-1");
+    expect(start).toHaveBeenCalledWith(input);
     expect(pause).toHaveBeenCalledWith({ sessionId: "maintenance-task-1" });
   });
 });

@@ -62,11 +62,8 @@ export function DirectoryCard({
       }
     },
     onStartMaintenance: async (candidates, preset, target) => {
-      const rootId = candidates[0]?.ref.rootId;
-      if (!rootId) return;
       try {
         const sessionId = await port.startMaintenance({
-          rootId,
           presetId: preset,
           refs: candidates.map((candidate) => candidate.ref),
           libraryId: target,

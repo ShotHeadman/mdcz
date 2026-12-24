@@ -24,7 +24,7 @@ describe("createRefreshCoordinator", () => {
     expect(apply).toHaveBeenCalledWith(2);
   });
 
-  it("serializes refreshes and discards a response superseded while in flight", async () => {
+  it("serializes refreshes and shows each response while newer requests keep arriving", async () => {
     const first = deferred<number>();
     const second = deferred<number>();
     const apply = vi.fn();
@@ -34,14 +34,13 @@ describe("createRefreshCoordinator", () => {
     const initialRequest = coordinator.request();
     const newerRequest = coordinator.request();
     first.resolve(1);
-    await Promise.resolve();
-    expect(apply).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(apply).toHaveBeenCalledExactlyOnceWith(1));
     second.resolve(2);
     await Promise.all([initialRequest, newerRequest]);
 
     expect(read).toHaveBeenCalledTimes(2);
-    expect(apply).toHaveBeenCalledOnce();
-    expect(apply).toHaveBeenCalledWith(2);
+    expect(apply).toHaveBeenCalledTimes(2);
+    expect(apply).toHaveBeenLastCalledWith(2);
   });
 
   it("reports refresh errors and clears them after a later success", async () => {

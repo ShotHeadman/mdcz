@@ -444,7 +444,6 @@ describe("buildServer scrape integration", () => {
       url: "/trpc/maintenance.start",
       headers: { authorization: `Bearer ${token}` },
       payload: {
-        rootId,
         presetId: "remerge",
         libraryId,
         refs: published.map((version) => ({ rootId, relativePath: version.ref })),
@@ -764,11 +763,9 @@ describe("buildServer scrape integration", () => {
       number: "ABC-123",
       available: true,
     });
-    expect(taskEvents).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ kind: "invalidate", resources: expect.arrayContaining(["scrape-history"]) }),
-      ]),
-    );
+    await expect
+      .poll(() => taskEvents)
+      .toContainEqual(expect.objectContaining({ kind: "invalidate", resources: ["library"] }));
     unsubscribeTaskEvents();
 
     await fastify.close();

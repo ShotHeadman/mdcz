@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import type { ActorSourceProvider } from "@mdcz/runtime/actorSource";
 import type { CrawlerProvider } from "@mdcz/runtime/crawler";
 import { removeLibraryFile } from "@mdcz/runtime/library";
-import { type ActorSyncFollowUp, notifyMediaServersOfPublish } from "@mdcz/runtime/mediaserver";
 import type { NetworkClient } from "@mdcz/runtime/network";
 import {
   type ActorImageService,
@@ -44,9 +43,9 @@ import type { TaskEventBus } from "../taskEvents";
 import type { ServerConfigService } from "./configService";
 import type { MediaRootService } from "./mediaRootService";
 import type { ServerPersistenceService } from "./persistenceService";
+import type { PublicationFollowUp } from "./publicationFollowUp";
 import { decorateTaskLog } from "./runtimeLogService";
 import { ServerNfoAdapter, ServerPosterCropAdapter } from "./scrapeAdapters";
-import type { StageNameChecker } from "./stageNameChecker";
 
 export interface ScrapeServiceResources {
   networkClient: NetworkClient;
@@ -54,8 +53,7 @@ export interface ScrapeServiceResources {
   imageHostCooldownStore: ImageHostCooldownStore & { clear?: () => void; flush?: () => Promise<void> };
   actorImageService: ActorImageService;
   actorSourceProvider?: ActorSourceProvider;
-  actorSync?: Pick<ActorSyncFollowUp, "collect" | "finish">;
-  stageNames?: Pick<StageNameChecker, "checkPublished">;
+  followUp: PublicationFollowUp;
   mappingStore?: TranslationMappingStore;
   taskGate: LibraryTaskGate;
   aggregationService?: Pick<AggregationService, "aggregate">;
@@ -73,8 +71,7 @@ export class ScrapeService {
   private readonly imageHostCooldownStore: ImageHostCooldownStore & { clear?: () => void; flush?: () => Promise<void> };
   private readonly actorImageService: ActorImageService;
   private readonly actorSourceProvider?: ActorSourceProvider;
-  private readonly actorSync?: ScrapeServiceResources["actorSync"];
-  private readonly stageNames?: ScrapeServiceResources["stageNames"];
+  private readonly followUp: PublicationFollowUp;
   private readonly mappingStore?: TranslationMappingStore;
   private readonly taskGate: LibraryTaskGate;
   private readonly aggregationService?: ScrapeServiceResources["aggregationService"];
@@ -98,15 +95,14 @@ export class ScrapeService {
     this.imageHostCooldownStore = resources.imageHostCooldownStore;
     this.actorImageService = resources.actorImageService;
     this.actorSourceProvider = resources.actorSourceProvider;
-    this.actorSync = resources.actorSync;
-    this.stageNames = resources.stageNames;
+    this.followUp = resources.followUp;
     this.mappingStore = resources.mappingStore;
     this.taskGate = resources.taskGate;
     this.aggregationService = resources.aggregationService;
     this.prepareScrapeItem = resources.prepareScrapeItem;
     this.probeVideo = resources.probeVideo;
     const nfoGenerator = new NfoGenerator();
-    this.nfoAdapter = new ServerNfoAdapter(this.mediaRoots, this.config, nfoGenerator, this.persistence);
+    this.nfoAdapter = new ServerNfoAdapter(this.mediaRoots, this.config, nfoGenerator, this.persistence, this.followUp);
     this.posterCropAdapter = new ServerPosterCropAdapter(
       this.mediaRoots,
       this.config,
@@ -115,6 +111,7 @@ export class ScrapeService {
       ),
       this.persistence,
       nfoGenerator,
+      this.followUp,
     );
   }
 
@@ -133,23 +130,7 @@ export class ScrapeService {
           mediaRoots: this.mediaRoots,
           downloaders: state.repositories.downloaders,
         },
-        onPublished: ({ runId, directories, actors, configuration }) => {
-          void notifyMediaServersOfPublish(
-            this.networkClient,
-            configuration,
-            directories,
-            runtimeLoggerService.getLogger("MediaServerNotify"),
-          );
-          this.actorSync?.collect(runId, { actors, directories }, configuration);
-          // A new name may be a performer's new stage name, so its check runs while the scrape goes on.
-          this.stageNames
-            ?.checkPublished(actors)
-            .catch((error) =>
-              runtimeLoggerService
-                .getLogger("StageNames")
-                .warn(`Could not queue stage name checks: ${toErrorMessage(error)}`),
-            );
-        },
+        onPublished: (published) => void this.followUp.published(published),
         onPending: (count) => {
           this.onPending?.(count);
           this.taskEvents.invalidate("pending");
@@ -205,18 +186,13 @@ export class ScrapeService {
               completedAt: task.completedAt,
               error: task.error,
             });
+            this.taskEvents.invalidate("activity");
           }
           this.scheduleScrapeInvalidation();
         },
         onTerminal: async (run, snapshot) => {
           this.announcedRunIds.delete(run.id);
-          void this.actorSync
-            ?.finish(run.id)
-            .catch((error) =>
-              runtimeLoggerService
-                .getLogger("ActorSync")
-                .error(`Actor sync after scrape failed: ${toErrorMessage(error)}`),
-            );
+          this.followUp.finished(run.id);
           const summary = (await this.persistence.getState()).repositories.scrapeRuns.summary(run);
           const terminalStatus = summary?.disposition ?? snapshot.task.status;
           this.addEvent(
@@ -241,7 +217,7 @@ export class ScrapeService {
               skipped: summary?.skippedCount ?? 0,
             },
           });
-          this.taskEvents.invalidate("scrape-history", "pending");
+          this.taskEvents.invalidate("activity", "pending");
         },
         onError: async (runId, error) => {
           runtimeLoggerService.getLogger(`scrape:${runId}`).error(`Scrape execution failed: ${toErrorMessage(error)}`);
@@ -341,7 +317,6 @@ export class ScrapeService {
       resolveRoot: (id) => this.mediaRoots.get(id),
       remove: (fileId) => state.repositories.library.removeFile(fileId),
     });
-    this.taskEvents.invalidate("scrape-history");
     return { ok: true, ...target };
   }
 

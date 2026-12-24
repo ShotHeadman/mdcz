@@ -666,9 +666,9 @@ function LibraryEntryRow({
   const title =
     entry.crawlerData?.title_zh || entry.title || entry.crawlerData?.title || displayFile?.fileName || entry.id;
   const t = useT();
-  const [imageLoadFailed, setImageLoadFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState("");
   const [filesOpen, setFilesOpen] = useState(false);
-  const imageSrc = !imageLoadFailed && entry.thumbnailPath ? getPosterSrc(entry) : "";
+  const imageSrc = entry.thumbnailPath ? getPosterSrc(entry) : "";
   const detailClass = "font-bold text-foreground/60 transition-colors hover:text-foreground";
   const canOpenFolder = Boolean(onOpenFolder && entry.available !== "unavailable" && displayFile);
   const isMultiFile = entry.fileRefs.length > 1;
@@ -715,11 +715,11 @@ function LibraryEntryRow({
           <Checkbox aria-label={t.library.selectEntry(id)} checked={selected} onCheckedChange={onToggleSelected} />
         ) : null}
         <div className="relative h-[68px] w-12 shrink-0 overflow-hidden rounded-[var(--radius-quiet-sm)] bg-surface-low shadow-sm">
-          {imageSrc ? (
+          {imageSrc && imageSrc !== failedSrc ? (
             <img
               alt={title}
               className="h-full w-full object-cover"
-              onError={() => setImageLoadFailed(true)}
+              onError={() => setFailedSrc(imageSrc)}
               src={imageSrc}
             />
           ) : (

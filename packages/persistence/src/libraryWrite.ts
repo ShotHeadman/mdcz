@@ -19,6 +19,7 @@ const assetKey = (asset: {
 
 /** Removes a file row, and its movie once no file is left. */
 export const removeLibraryFile = (database: PersistenceDatabase, file: { id: string; itemId: string }): void => {
+  database.libraryChanged();
   database.db.delete(libraryItemAssets).where(eq(libraryItemAssets.fileId, file.id)).run();
   database.db.delete(libraryItemFiles).where(eq(libraryItemFiles.id, file.id)).run();
   if (database.db.select().from(libraryItemFiles).where(eq(libraryItemFiles.itemId, file.itemId)).get()) return;
@@ -30,6 +31,7 @@ export const writeLibraryRows = (
   movie: LibraryMovieInput,
   inputs: readonly LibraryFileInput[],
 ): string => {
+  database.libraryChanged();
   if (!movie.id) throw new Error("Library write requires a declared movie ID");
   if (!inputs.length && !database.db.select().from(libraryItems).where(eq(libraryItems.id, movie.id)).get()) {
     throw new Error("Asset-only library write requires an existing movie");

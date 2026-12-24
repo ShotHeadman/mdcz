@@ -30,7 +30,8 @@ export class TrailerAssetDownloader implements AssetDownloader {
       keepExisting: keepTrailer,
       fallbackToExistingOnFailure: shouldFallbackToExistingAsset(plan.assetDecisions.trailer),
       create: async () => {
-        if (!url) return null;
+        // Preserving a trailer the movie lacks leaves it without one.
+        if (!url || plan.assetDecisions.trailer === "preserve") return null;
         const startedAt = performance.now();
         logger.info(
           `[${plan.data.number}] Trailer download started: source=${url} target=${trailerPath} totalTimeoutMs=${TRAILER_TOTAL_TIMEOUT_MS} readTimeoutMs=${TRAILER_READ_TIMEOUT_MS}`,

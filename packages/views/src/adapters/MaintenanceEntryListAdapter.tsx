@@ -114,18 +114,19 @@ export function MaintenanceEntryListAdapter({ port }: { port: MaintenanceActionP
     [groupedEntries],
   );
 
+  const selected = new Set(selectedIds);
   const visibleEntries = sortedEntries.filter((group) => matchesFilter(filter, group.status));
   const visibleIds = visibleEntries.flatMap((group) => group.items.map((entry) => entry.fileId));
   const isGroupFullySelected = (group: MaintenanceEntryGroupViewModel): boolean =>
-    group.items.every((entry) => selectedIds.includes(entry.fileId));
+    group.items.every((entry) => selected.has(entry.fileId));
   const isGroupPartiallySelected = (group: MaintenanceEntryGroupViewModel): boolean =>
-    group.items.some((entry) => selectedIds.includes(entry.fileId)) && !isGroupFullySelected(group);
+    group.items.some((entry) => selected.has(entry.fileId)) && !isGroupFullySelected(group);
   const allVisibleSelected = visibleEntries.length > 0 && visibleEntries.every((group) => isGroupFullySelected(group));
   const someVisibleSelected = visibleEntries.some(
     (group) => isGroupPartiallySelected(group) || isGroupFullySelected(group),
   );
   const selectedCount = groupedEntries.filter((group) =>
-    group.items.some((entry) => selectedIds.includes(entry.fileId)),
+    group.items.some((entry) => selected.has(entry.fileId)),
   ).length;
   const selectedVisibleCount = visibleEntries.filter((group) => isGroupFullySelected(group)).length;
   const blockedCount = groupedEntries.filter((group) => group.status === "failed").length;

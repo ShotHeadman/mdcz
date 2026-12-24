@@ -16,10 +16,19 @@ const HEARTBEAT_TIMEOUT_MS = 60_000;
 const LIVENESS_CHECK_INTERVAL_MS = 2_000;
 
 let requestLiveRunsFromUi: (() => void) | null = null;
+let requestMaintenanceFromUi: (() => Promise<void>) | null = null;
 
 /** Used by Web scrape mutations after their acknowledgement; it never applies mutation state. */
 export const requestScrapeLiveRunsRefresh = (): void => {
   requestLiveRunsFromUi?.();
+};
+
+/**
+ * Reads the maintenance session after a change made here. Every read goes through the one coordinator, so an older
+ * answer can't replace a newer one.
+ */
+export const refreshMaintenanceSession = async (): Promise<void> => {
+  await requestMaintenanceFromUi?.();
 };
 
 export const useWebTaskSync = (): void => {
@@ -75,9 +84,6 @@ export const useWebTaskSync = (): void => {
     const refreshLiveRuns = (): void => {
       void coordinator.request();
     };
-    const refreshMaintenanceSession = (): void => {
-      void maintenanceCoordinator.request();
-    };
     const refreshPending = (): void => {
       void refreshPendingQueries(queryClient);
     };
@@ -98,11 +104,11 @@ export const useWebTaskSync = (): void => {
     };
     const startFastPolling = (): void => {
       refreshLiveRuns();
-      refreshMaintenanceSession();
+      void refreshMaintenanceSession();
       if (fastPollingTimer) return;
       fastPollingTimer = setInterval(() => {
         refreshLiveRuns();
-        refreshMaintenanceSession();
+        void refreshMaintenanceSession();
       }, FAST_POLL_INTERVAL_MS);
     };
     const recordDispatch = (): void => {
@@ -110,9 +116,11 @@ export const useWebTaskSync = (): void => {
     };
 
     requestLiveRunsFromUi = refreshLiveRuns;
+    const requestMaintenance = (): Promise<void> => maintenanceCoordinator.request();
+    requestMaintenanceFromUi = requestMaintenance;
 
     refreshLiveRuns();
-    refreshMaintenanceSession();
+    void refreshMaintenanceSession();
 
     const unsubscribe = subscribeTaskNotifications({
       onOpen: () => {
@@ -127,8 +135,9 @@ export const useWebTaskSync = (): void => {
       },
       onHeartbeat: () => {
         recordDispatch();
-        refreshLiveRuns();
-        refreshMaintenanceSession();
+        // The stream announces every change, so only a read that failed is worth repeating.
+        if (refreshErrors.scrape) refreshLiveRuns();
+        if (refreshErrors.maintenance) void refreshMaintenanceSession();
       },
       onNotification: (payload) => {
         recordDispatch();
@@ -141,21 +150,24 @@ export const useWebTaskSync = (): void => {
           queryClient.setQueryData(queryKeys.libraryEdit, payload.job);
         }
         if (payload.kind !== "invalidate") return;
-        if (payload.resources.includes("ready"))
-          void queryClient.invalidateQueries({ queryKey: queryKeys.libraryEdit });
-        if (payload.resources.includes("library") || payload.resources.includes("ready")) {
+        const reconnected = payload.resources.includes("ready");
+        if (reconnected) void queryClient.invalidateQueries({ queryKey: queryKeys.libraryEdit });
+        if (reconnected || payload.resources.includes("library")) {
           void queryClient.invalidateQueries({ queryKey: queryKeys.library.all });
           void queryClient.invalidateQueries({ queryKey: queryKeys.overview.all });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.scrape.results });
         }
-        if (payload.resources.includes("ready")) {
+        if (reconnected || payload.resources.includes("activity"))
+          void queryClient.invalidateQueries({ queryKey: queryKeys.activity.list });
+        if (reconnected) {
           refreshLiveRuns();
-          refreshMaintenanceSession();
+          void refreshMaintenanceSession();
           refreshPending();
           refreshActorSync();
           return;
         }
         if (payload.resources.includes("scrape-live")) refreshLiveRuns();
-        if (payload.resources.includes("maintenance")) refreshMaintenanceSession();
+        if (payload.resources.includes("maintenance")) void refreshMaintenanceSession();
         if (payload.resources.includes("pending")) refreshPending();
         if (payload.resources.includes("stage-names"))
           void queryClient.invalidateQueries({ queryKey: queryKeys.library.stageNames });
@@ -170,6 +182,7 @@ export const useWebTaskSync = (): void => {
       coordinator.dispose();
       maintenanceCoordinator.dispose();
       if (requestLiveRunsFromUi === refreshLiveRuns) requestLiveRunsFromUi = null;
+      if (requestMaintenanceFromUi === requestMaintenance) requestMaintenanceFromUi = null;
       clearInterval(livenessTimer);
       stopFastPolling();
       unsubscribe();

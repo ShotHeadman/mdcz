@@ -61,6 +61,8 @@ export interface BatchNfoTranslatorDependencies {
     roots: readonly { id: string; hostPath: string }[];
     outputs?: PublicationOutputPort;
     library?: MovieLibrary;
+    /** Told which files were written. */
+    onPublished?(paths: readonly string[]): void;
   };
   localScanService?: BatchTranslateLocalScanService;
   llmApiClient?: Pick<LlmApiClient, "generateText">;
@@ -417,6 +419,8 @@ export const applyBatchNfoTranslations = async (
           commit: async () => {
             if (!registered) return;
             if (!publication.library) throw new Error("Registered NFO write requires library updates");
+            const { crawlerDataJson } = await publication.library.getEntryById(registered.movieId);
+            const { title_zh, plot_zh } = nextCrawlerData;
             await writePublishedMovie(
               publication.library,
               registered.movieId,
@@ -430,9 +434,11 @@ export const applyBatchNfoTranslations = async (
                   published: true,
                 };
               }),
+              { ...(crawlerDataJson ? JSON.parse(crawlerDataJson) : nextCrawlerData), title_zh, plot_zh },
             );
           },
         });
+        publication.onPublished?.(targetPaths);
       } finally {
         release();
       }

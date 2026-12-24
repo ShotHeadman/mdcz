@@ -27,7 +27,7 @@ const createFakeResponse = (onWriteHead: () => void): { raw: ServerResponse; chu
 describe("task events SSE stream", () => {
   it("delivers buffered events and closes stalled streams without recursing through log delivery", async () => {
     const taskEvents = createTaskEventBus();
-    const { raw, chunks } = createFakeResponse(() => taskEvents.invalidate("scrape-history"));
+    const { raw, chunks } = createFakeResponse(() => taskEvents.invalidate("activity"));
 
     const shutdown = new AbortController();
     await writeTaskEventsStream({ taskEvents } as ServerServices, raw, undefined, undefined, shutdown.signal);
@@ -36,7 +36,7 @@ describe("task events SSE stream", () => {
 
     expect(chunks).toEqual([
       ": connected\n\n",
-      formatSseEvent({ kind: "invalidate", resources: ["scrape-history"] }),
+      formatSseEvent({ kind: "invalidate", resources: ["activity"] }),
       formatSseEvent({ kind: "invalidate", resources: ["ready"] }),
     ]);
     expect(taskEvents.listenerCount()).toBe(0);

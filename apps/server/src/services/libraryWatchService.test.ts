@@ -64,7 +64,7 @@ const createHarness = (libraries: MediaLibrary[]) => {
         prepareOutputDirectory: async () => ({ id: "output", relativeDirectory: "" }),
       } as never,
       scrape,
-      maintenance: { getActiveSession: async () => null },
+      maintenance: { getStatus: () => null },
       persistence: {
         getState: async () => ({
           repositories: {

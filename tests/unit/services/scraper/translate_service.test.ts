@@ -458,6 +458,7 @@ describe("TranslateService term consistency", () => {
           plot_zh: undefined,
         },
         error: message,
+        failed: ["title", "plot"],
       });
     }
     const controller = new AbortController();

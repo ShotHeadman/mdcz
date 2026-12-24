@@ -47,6 +47,8 @@ export class SceneImageAssetDownloader implements AssetDownloader {
         return;
       }
     }
+    // Preserving images the movie lacks leaves it without them.
+    if (plan.assetDecisions.sceneImages === "preserve") return;
 
     throwIfAborted(plan.signal);
 

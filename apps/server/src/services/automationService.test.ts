@@ -59,7 +59,7 @@ afterEach(() => {
 });
 
 describe("AutomationService webhook delivery", () => {
-  it("delivers only the first running and terminal transitions for each task, and notifies channels once", async () => {
+  it("delivers only the first running and terminal transitions of each run, and notifies channels once", async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
     vi.stubGlobal("fetch", fetchMock);
     const taskEvents = new TaskEventBus();
@@ -74,8 +74,11 @@ describe("AutomationService webhook delivery", () => {
     const completed = { ...makeTask("task-1", "completed"), counts: { success: 3, failed: 1, skipped: 0 } };
     publishTask(taskEvents, completed);
     publishTask(taskEvents, completed);
+    // A maintenance session applies its batches under one task ID, and each batch is a run of its own.
+    for (const runId of ["batch-1", "batch-2"])
+      publishTask(taskEvents, { ...makeTask("session", "completed"), kind: "maintenance", runId });
 
-    await expect.poll(() => delivered(service)).toBe(2);
+    await expect.poll(() => delivered(service)).toBe(4);
     await expect.poll(() => fetchMock.mock.calls.filter(([url]) => url !== WEBHOOK_URL).length).toBe(2);
     expect(fetchMock.mock.calls.find(([url]) => url === "http://ntfy.test/mdcz")?.[1]).toMatchObject({
       body: "Scrape finished: 3 succeeded, 1 failed; 2 new in the pending list",
@@ -84,11 +87,13 @@ describe("AutomationService webhook delivery", () => {
     expect(requestBodies(fetchMock)).toEqual([
       expect.objectContaining({ taskId: "task-1", kind: "scrape", status: "running" }),
       expect.objectContaining({ taskId: "task-1", kind: "scrape", status: "completed" }),
+      expect.objectContaining({ taskId: "session", kind: "maintenance", status: "completed" }),
+      expect.objectContaining({ taskId: "session", kind: "maintenance", status: "completed" }),
     ]);
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
       headers: expect.objectContaining({ "x-mdcz-webhook-secret": "test-secret" }),
     });
-    expect((await service.deliveryStatus()).webhook).toMatchObject({ delivered: 2, failed: 0, lastError: null });
+    expect((await service.deliveryStatus()).webhook).toMatchObject({ delivered: 4, failed: 0, lastError: null });
   });
 
   it("keeps deliveries FIFO and continues after an earlier HTTP failure", async () => {

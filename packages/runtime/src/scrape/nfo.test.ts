@@ -91,7 +91,8 @@ describe("NFO editor merge", () => {
       if (fields.includes("rating")) {
         expect(movie.rating).toBe(changes.rating === undefined ? undefined : "9.34");
         expect(parsed.crawlerData.rating).toBe(changes.rating);
-        expect(parsed.localState?.edits?.rating).toBeTruthy();
+        // An emptied element holds nothing to protect, so it is no edit.
+        expect(Boolean(parsed.localState?.edits?.rating)).toBe(changes.rating !== undefined);
       } else {
         expect(parsed.localState?.edits?.rating).toBeUndefined();
       }
@@ -176,9 +177,10 @@ describe("NFO editor merge", () => {
       ];
       const editedNodes = [editedElement, "mdcz"];
       expect(unchanged(movie, editedNodes)).toEqual(unchanged(original, editedNodes));
-      // A mapping publishes what a scrape would write now; every other batch edit is someone's edit.
+      // A mapping publishes what a scrape would write now, and an emptied field is free to be filled again; every other
+      // batch edit is someone's edit.
       expect(Boolean(localState?.edits?.[editedElement as "actor" | "genre" | "studio"])).toBe(
-        edit.operation !== "map",
+        edit.operation !== "map" && Boolean(data[edit.field]?.length),
       );
       if (edit.field !== "actors") continue;
       const actors = Array.isArray(movie.actor) ? movie.actor : [movie.actor];

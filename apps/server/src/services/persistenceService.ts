@@ -53,6 +53,8 @@ export interface ServerPersistenceState {
 }
 
 export class ServerPersistenceService {
+  /** Set by the server so every library write, whoever makes it, reaches the open pages. */
+  onLibraryChange?: () => void;
   private state: ServerPersistenceState | null = null;
   private initializePromise: Promise<ServerPersistenceState> | null = null;
   private closed = false;
@@ -95,6 +97,7 @@ export class ServerPersistenceService {
       database = createPersistenceDatabase({
         path: this.paths.databasePath,
         nativeBinding: this.options.nativeBinding,
+        onLibraryChange: () => this.onLibraryChange?.(),
       });
       runMigrations(database);
       const scrapeRuns = new ScrapeRunRepository(database);
