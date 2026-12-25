@@ -75,6 +75,7 @@ const AWS_OPTIMIZATION_HTML = `<html><body>
   <table>
     <tr><th>出演者</th><td><a>Actor AWS</a></td></tr>
     <tr><th>配信開始日</th><td><span>2024/03/15</span></td></tr>
+    <tr><th>収録時間</th><td>125分</td></tr>
   </table>
 </body></html>`;
 
@@ -147,6 +148,7 @@ describe("DmmCrawler", () => {
         assert: (response: DmmResponse, networkClient: FixtureNetworkClient) => {
           const data = successfulData(response);
           expect(data.title).toBe("AWS Optimization Test");
+          expect(data.durationSeconds).toBe(7_500);
           expect(data.thumb_url).toBe("https://pics.dmm.co.jp/digital/video/ssis00027/ssis00027pl.jpg");
           expect(data.poster_url).toBeUndefined();
           expect(networkClient.requests.some((request) => request.url.includes("awsimgsrc.dmm.co.jp"))).toBe(false);

@@ -391,14 +391,14 @@ export class ScrapeRunner {
     );
   }
 
-  async liveRuns(input?: ScrapeSnapshotInput): Promise<ScrapeLiveRunsResponse> {
+  async liveRuns(held?: ScrapeSnapshotInput): Promise<ScrapeLiveRunsResponse> {
     const runs = this.coordinatorInstance?.liveRuns() ?? [];
     return {
       runs: await Promise.all(
         runs.map(({ run, snapshot, startedAt }) =>
           this.withLibraryState(
             this.toSnapshotDto(run, snapshot, startedAt),
-            run.id === input?.taskId ? input.known : undefined,
+            run.id === held?.taskId ? held.known : undefined,
           ),
         ),
       ),

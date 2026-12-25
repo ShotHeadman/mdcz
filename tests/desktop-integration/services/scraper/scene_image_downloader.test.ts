@@ -50,8 +50,8 @@ describe("SceneImageDownloader", () => {
       peaks.set(host, Math.max(peaks.get(host) ?? 0, active.get(host) ?? 0));
       const path = await writeSceneCandidate(outputPath, url);
       active.set(host, (active.get(host) ?? 0) - 1);
-      return url === "https://set1.example.com/3.jpg"
-        ? { status: "skipped" as const, reason: "download_failed" as const }
+      return url === "https://set1.example.com/1.jpg"
+        ? { status: "skipped" as const, reason: "not_found" as const }
         : { status: "downloaded" as const, path, width: 1_200, height: 800 };
     });
     const hostCooldown = {
@@ -82,12 +82,13 @@ describe("SceneImageDownloader", () => {
       dedupeAgainstPaths: [],
     });
 
-    expect(Object.fromEntries(peaks)).toEqual({ "set1.example.com": 1, "set2.example.com": 1, "pics.dmm.co.jp": 2 });
+    // The second set can't hold more than the first already gave, so its host isn't asked.
+    expect(Object.fromEntries(peaks)).toEqual({ "set1.example.com": 1, "pics.dmm.co.jp": 2 });
 
     expect(result.map((item) => item.url)).toEqual(["https://pics.dmm.co.jp/1.jpg", "https://pics.dmm.co.jp/2.jpg"]);
     await expect(readFile(result[0]?.path ?? "", "utf8")).resolves.toBe("https://pics.dmm.co.jp/1.jpg");
     await expect(readFile(result[1]?.path ?? "", "utf8")).resolves.toBe("https://pics.dmm.co.jp/2.jpg");
-    await expect(access(join(root, "extrafanart", ".scene-set-01-candidate-001.jpg"))).rejects.toThrow();
+    await expect(access(join(root, "extrafanart", ".scene-set-01-candidate-002.jpg"))).rejects.toThrow();
   });
 
   it("drops scene images that duplicate an existing asset without trying another set", async () => {

@@ -1,6 +1,7 @@
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger, cn, ScrollArea } from "@mdcz/ui";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger, cn } from "@mdcz/ui";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { CheckCircle2, CircleMinus, Clock, LoaderCircle, PauseCircle, XCircle } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { useT } from "../i18n";
 
 export type MediaBrowserFilter = "all" | "success" | "failed";
@@ -134,6 +135,7 @@ export function MediaBrowserList({
   stats = [],
 }: MediaBrowserListProps) {
   const t = useT();
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const filterOptions: Array<{ id: MediaBrowserFilter; label: string }> = [
     { id: "all", label: t.media.browser.filters.all },
     { id: "success", label: t.media.browser.filters.success },
@@ -146,6 +148,16 @@ export function MediaBrowserList({
     }
 
     return item.status === filter;
+  });
+
+  const rowVirtualizer = useVirtualizer({
+    count: visibleItems.length,
+    estimateSize: () => 80,
+    gap: 8,
+    getItemKey: (index) => visibleItems[index]?.id ?? index,
+    getScrollElement: () => scrollRef.current,
+    overscan: 8,
+    initialRect: { width: 320, height: 600 },
   });
 
   return (
@@ -203,17 +215,31 @@ export function MediaBrowserList({
       </div>
 
       <div className="flex-1 min-h-0 overflow-hidden">
-        <ScrollArea className="h-full">
-          <div className="space-y-2 px-4 pb-28">
-            {visibleItems.length === 0 ? (
-              <div className="flex min-h-40 flex-col items-center justify-center px-4 text-center">
-                {emptyContent || <span className="text-xs text-muted-foreground opacity-70">{emptyMessage}</span>}
-              </div>
-            ) : (
-              visibleItems.map((item) => <MediaBrowserListItem key={item.id} item={item} />)
-            )}
-          </div>
-        </ScrollArea>
+        <div ref={scrollRef} className="h-full overflow-y-auto px-4 pb-28" style={{ overflowAnchor: "none" }}>
+          {visibleItems.length === 0 ? (
+            <div className="flex min-h-40 flex-col items-center justify-center px-4 text-center">
+              {emptyContent || <span className="text-xs text-muted-foreground opacity-70">{emptyMessage}</span>}
+            </div>
+          ) : (
+            <div className="relative w-full" style={{ height: rowVirtualizer.getTotalSize() }}>
+              {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                const item = visibleItems[virtualRow.index];
+                if (!item) return null;
+                return (
+                  <div
+                    key={virtualRow.key}
+                    ref={rowVirtualizer.measureElement}
+                    data-index={virtualRow.index}
+                    className="absolute left-0 top-0 w-full"
+                    style={{ transform: `translateY(${virtualRow.start}px)` }}
+                  >
+                    <MediaBrowserListItem item={item} />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

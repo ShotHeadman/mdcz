@@ -12,7 +12,7 @@ import { FieldAggregator, summarizeFailedSiteResults } from "./fieldAggregation"
 import { ScrapeFailureError } from "./scrapeFailure";
 import { type AdmissionReject, resolveSiteAdmission } from "./siteAdmission";
 import { applyTextRepair } from "./textRepair";
-import { createAbortError, throwIfAborted } from "./utils/abort";
+import { throwIfAborted, waitUntilAborted } from "./utils/abort";
 
 export type { AggregationStrategy } from "./fieldAggregation";
 export { FIELD_STRATEGIES, FieldAggregator } from "./fieldAggregation";
@@ -194,22 +194,7 @@ export class AggregationService {
       this.inFlight.set(key, execution);
     }
 
-    return structuredClone(await this.awaitShared(pending, options?.signal));
-  }
-
-  private async awaitShared<T>(shared: Promise<T>, waiter?: AbortSignal): Promise<T> {
-    if (!waiter) return await shared;
-    throwIfAborted(waiter);
-    let onAbort: (() => void) | undefined;
-    const aborted = new Promise<never>((_, reject) => {
-      onAbort = () => reject(createAbortError());
-      waiter.addEventListener("abort", onAbort, { once: true });
-    });
-    try {
-      return await Promise.race([shared, aborted]);
-    } finally {
-      if (onAbort) waiter.removeEventListener("abort", onAbort);
-    }
+    return structuredClone(await waitUntilAborted(pending, options?.signal));
   }
 
   private async executeAggregation(number: string, manualScrape?: ManualScrapeOptions): Promise<AggregationResult> {

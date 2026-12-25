@@ -180,9 +180,16 @@ const ownText = ($: CheerioAPI, element: Parameters<CheerioAPI>[0]): string => {
 const extractActorNamesFromScope = ($: CheerioAPI, scope: Parameters<CheerioAPI>[0]): string[] => {
   return uniqueStrings(
     $(scope)
-      .find("a[href*='/talents/'] span")
+      .find("a[href*='/talents/']")
       .toArray()
-      .map((element) => toNonEmptyString($(element).text())),
+      // The name comes first; a note such as the role she plays may follow it.
+      .map((link) =>
+        $(link)
+          .find("span")
+          .toArray()
+          .map((element) => toNonEmptyString($(element).text()))
+          .find(Boolean),
+      ),
   );
 };
 

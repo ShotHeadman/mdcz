@@ -505,6 +505,10 @@ const aggregationSchema = z
     }
   });
 
+/** Accepts standard hyphenated UUIDs and the 32-hex dashless user IDs Jellyfin displays and returns. */
+export const isJellyfinUserId = (value: string): boolean =>
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9a-f]{32})$/iu.test(value.trim());
+
 export const configurationSchema = z
   .object({
     network: networkSchema.default(() => networkSchema.parse({})),
@@ -534,10 +538,7 @@ export const configurationSchema = z
         message: "actorPhotoFolderNotAbsolute" satisfies ConfigIssueCode,
       });
 
-    if (
-      data.jellyfin.userId.trim().length > 0 &&
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(data.jellyfin.userId.trim())
-    ) {
+    if (data.jellyfin.userId.trim().length > 0 && !isJellyfinUserId(data.jellyfin.userId)) {
       ctx.addIssue({
         code: "custom",
         path: ["jellyfin", "userId"],

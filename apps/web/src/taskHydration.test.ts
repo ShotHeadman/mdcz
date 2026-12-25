@@ -48,7 +48,9 @@ describe("applyScrapeLiveRunsSnapshot", () => {
       })
       .mockResolvedValue({ runs: [] });
     applyScrapeLiveRunsSnapshot((await readScrapeRunsSnapshot()).runs);
-    expect(readLive).toHaveBeenLastCalledWith({ taskId: "live-1", known: { revision: 2, libraryRevision: 5 } });
+    expect(readLive).toHaveBeenLastCalledWith({
+      held: { taskId: "live-1", known: { revision: 2, libraryRevision: 5 } },
+    });
     expect(useScrapeStore.getState().snapshot).toMatchObject({ items: [first, second], libraryRevision: 6 });
 
     const readTerminal = vi

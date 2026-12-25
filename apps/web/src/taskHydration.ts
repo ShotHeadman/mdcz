@@ -35,7 +35,7 @@ const applyChanges = (held: ScrapeRunSnapshotDto, changed: ScrapeRunSnapshotDto)
 
 export const readScrapeRunsSnapshot = async (): Promise<ScrapeLiveRunsResponse> => {
   const { snapshot: held } = useScrapeStore.getState();
-  const { runs } = await api.scrape.liveRuns(held ? heldRun(held) : undefined);
+  const { runs } = await api.scrape.liveRuns({ held: held ? heldRun(held) : undefined });
   if (held && selectIsScraping(useScrapeStore.getState()) && !runs.some((run) => run.task.id === held.task.id)) {
     runs.push(await api.scrape.snapshot(heldRun(held)));
   }

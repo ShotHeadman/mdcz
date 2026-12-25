@@ -593,6 +593,11 @@ export const scrapeSnapshotInputSchema = z.object({
 
 export type ScrapeSnapshotInput = z.infer<typeof scrapeSnapshotInputSchema>;
 
+/** An object even when the page holds no run: a query sent as POST can't carry a missing input. */
+export const scrapeLiveRunsInputSchema = z.object({ held: scrapeSnapshotInputSchema.optional() });
+
+export type ScrapeLiveRunsInput = z.infer<typeof scrapeLiveRunsInputSchema>;
+
 export const scrapeLiveRunsResponseSchema = z.object({
   runs: z.array(scrapeRunSnapshotSchema),
 });

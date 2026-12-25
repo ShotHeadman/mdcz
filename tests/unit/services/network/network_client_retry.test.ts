@@ -352,28 +352,24 @@ describe("NetworkClient retry policy", () => {
         expectedRanges: ["bytes=0-65535", "bytes=0-262143"],
         expectedBody: undefined,
       },
-      {
+      ...([true, false] as const).map((withLength) => ({
         setup: () => {
-          const { response } = createProbeResponse(WEBP_PROBE_BYTES, {
-            status: 200,
-            headers: {
-              "Content-Type": "image/webp",
-              "Content-Length": String(WEBP_PROBE_BYTES.length),
-            },
-          });
+          const response = withLength
+            ? createProbeResponse(WEBP_PROBE_BYTES, {
+                status: 200,
+                headers: { "Content-Type": "image/webp", "Content-Length": String(WEBP_PROBE_BYTES.length) },
+              }).response
+            : Object.assign(
+                new Response(WEBP_PROBE_BYTES, { status: 200, headers: { "Content-Type": "image/webp" } }),
+                { abort: vi.fn() },
+              );
           fetchMock.mockResolvedValueOnce(response);
         },
         url: "https://example.com/poster.webp",
-        expectedResult: {
-          ok: true,
-          status: 200,
-          contentLength: WEBP_PROBE_BYTES.length,
-          width: 640,
-          height: 360,
-        },
+        expectedResult: { ok: true, status: 200, contentLength: WEBP_PROBE_BYTES.length, width: 640, height: 360 },
         expectedRanges: ["bytes=0-65535"],
         expectedBody: WEBP_PROBE_BYTES,
-      },
+      })),
       {
         setup: () => {
           const { response } = createProbeResponse(JPEG_PROBE_BYTES, {

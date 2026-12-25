@@ -64,6 +64,7 @@ import {
   scanCandidatesInputSchema,
   scanStartInputSchema,
   scanTaskIdInputSchema,
+  scrapeLiveRunsInputSchema,
   scrapeRerunDirectoryInputSchema,
   scrapeResultIdInputSchema,
   scrapeSnapshotInputSchema,
@@ -485,8 +486,8 @@ export const appRouter = t.router({
       .input(scrapeTaskControlInputSchema.optional())
       .query(async ({ ctx, input }) => await ctx.services.scrape.history(input)),
     liveRuns: protectedProcedure
-      .input(scrapeSnapshotInputSchema.optional())
-      .query(async ({ ctx, input }) => await ctx.services.scrape.liveRuns(input)),
+      .input(scrapeLiveRunsInputSchema)
+      .query(async ({ ctx, input }) => await ctx.services.scrape.liveRuns(input.held)),
     snapshot: protectedProcedure
       .input(scrapeSnapshotInputSchema)
       .query(async ({ ctx, input }) => await ctx.services.scrape.snapshot(input)),

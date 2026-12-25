@@ -40,6 +40,7 @@ export const notifyMediaServersOfPublish = async (
 interface MediaServerFolder {
   Id: string;
   Path?: string;
+  IsFolder?: boolean;
 }
 
 const toComparablePath = (path: string): string => {
@@ -48,13 +49,14 @@ const toComparablePath = (path: string): string => {
   return /^(?:[a-z]:|\/\/)/iu.test(normalized) ? normalized.toLowerCase() : normalized;
 };
 
+const DEFAULT_REFRESH = { Recursive: "false", MetadataRefreshMode: "Default", ImageRefreshMode: "Default" };
+const FULL_REFRESH = { MetadataRefreshMode: "FullRefresh", ImageRefreshMode: "Default", ReplaceAllMetadata: "false" };
+
 /**
- * Asks a server to scan the directories that received movies now, instead of after its library monitor delay
- * (Jellyfin 60s, Emby 90s). Each refresh covers only the nearest folder the server already knows, without recursion,
- * as its own delayed scan would; the server still scans any new folder inside it in full. Staying this narrow matters
- * on NAS and cloud mounts, where every listing is slow or rate limited. The folder is found by walking the server's
- * item tree, which reads no files. Returns how many folders it refreshed; none when no library holds the directories,
- * as when the server sees them under other paths.
+ * Asks a server to scan published directories now instead of waiting for its library monitor delay (60–90s).
+ * New movie folders refresh only their nearest known parent without recursion; already-indexed movies (collapsed
+ * movie items in Jellyfin, leaf folders in Emby) use a non-replacing full refresh so updated NFOs and new actors
+ * appear immediately without overwriting locked fields.
  */
 export const refreshPublishedFolders = async (
   networkClient: Pick<RuntimeNetworkClient, "getJson" | "postText">,
@@ -68,34 +70,66 @@ export const refreshPublishedFolders = async (
     requestInit,
   );
   const subfolders = new Map<string, Promise<{ Items?: MediaServerFolder[] }>>();
-  const folderIds = new Set<string>();
+  const refreshes = new Map<string, Record<string, string>>();
   for (const directory of new Set(directories.map(toComparablePath))) {
     const contains = (folder: string) => {
       const path = toComparablePath(folder);
       return directory === path || directory.startsWith(`${path}/`);
     };
-    let folderId = libraries.find((library) => library.Locations?.some(contains))?.ItemId;
+    const library = libraries.find((candidate) => candidate.Locations?.some(contains));
+    let folderId = library?.ItemId;
+    let folderPath = toComparablePath(library?.Locations?.find(contains) ?? "");
+    const libraryRoot = folderPath;
     while (folderId) {
       const parentId = folderId;
-      if (!subfolders.has(parentId)) {
+      const parentPath = folderPath;
+      let request = subfolders.get(parentId);
+      if (!request) {
         const url = buildMediaServerUrl(configuration, server, "/Items", {
           ParentId: parentId,
           IsFolder: "true",
           Fields: "Path",
         });
-        subfolders.set(parentId, networkClient.getJson(url, requestInit));
+        request = networkClient.getJson(url, requestInit);
+        subfolders.set(parentId, request);
       }
-      folderId = (await subfolders.get(parentId))?.Items?.find((item) => item.Path && contains(item.Path))?.Id;
-      if (!folderId) folderIds.add(parentId);
+      const children = (await request)?.Items ?? [];
+      const next = children.find((item) => item.IsFolder !== false && item.Path && contains(item.Path));
+      if (next?.Path) {
+        folderId = next.Id;
+        folderPath = toComparablePath(next.Path);
+        continue;
+      }
+      // Jellyfin collapses single-movie folders into Movie items; Emby keeps leaf Folder nodes.
+      const collapsed =
+        directory !== parentPath
+          ? children.filter(
+              (item) =>
+                item.IsFolder === false &&
+                item.Path &&
+                toComparablePath(item.Path).replace(/\/[^/]+$/u, "") === directory,
+            )
+          : [];
+      if (collapsed.length) {
+        for (const movie of collapsed) refreshes.set(movie.Id, { Recursive: "false", ...FULL_REFRESH });
+      } else if (
+        parentPath === directory &&
+        parentPath !== libraryRoot &&
+        !children.some((item) => item.IsFolder !== false)
+      ) {
+        refreshes.set(parentId, { Recursive: "true", ...FULL_REFRESH });
+      } else {
+        refreshes.set(parentId, DEFAULT_REFRESH);
+      }
+      break;
     }
   }
-  for (const folderId of folderIds) {
-    const url = buildMediaServerUrl(configuration, server, `/Items/${folderId}/Refresh`, {
-      Recursive: "false",
-      MetadataRefreshMode: "Default",
-      ImageRefreshMode: "Default",
-    });
-    await networkClient.postText(url, "", requestInit);
+  for (const [id, query] of refreshes) {
+    await networkClient.postText(
+      buildMediaServerUrl(configuration, server, `/Items/${id}/Refresh`, query),
+      "",
+      requestInit,
+    );
   }
-  return folderIds.size;
+  return refreshes.size;
 };

@@ -734,36 +734,57 @@ export class NetworkClient implements SiteRequestConfigRegistrar {
 
   private async toProbeResultWithImageSize(url: string, response: RawNetworkResponse): Promise<ProbeResult> {
     const result = this.toProbeResult(url, response);
-    if (!result.ok || !this.shouldReadProbeBody(response)) {
+    const contentType = response.headers.get("content-type")?.toLowerCase();
+    const bodyLength = this.parseContentLength(response.headers.get("content-length"));
+    if (
+      !result.ok ||
+      (contentType && !contentType.startsWith("image/")) ||
+      (response.status === 200 &&
+        ((bodyLength !== null && bodyLength > IMAGE_METADATA_PROBE_RETRY_BYTES) ||
+          (bodyLength === null && !response.body)))
+    ) {
       // A server that ignores the range keeps sending the whole image down a connection nobody reads.
       response.abort();
       return result;
     }
 
     try {
-      const bytes = await response.bytes();
+      let complete = response.status === 200;
+      let bytes: Uint8Array;
+      if (response.status === 200 && bodyLength === null && response.body) {
+        const reader = response.body.getReader();
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        try {
+          for (let part = await reader.read(); !part.done; part = await reader.read()) {
+            chunks.push(part.value);
+            total += part.value.byteLength;
+            if (total > IMAGE_METADATA_PROBE_RETRY_BYTES) {
+              complete = false;
+              response.abort();
+              await reader.cancel().catch(() => undefined);
+              break;
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        bytes = Buffer.concat(chunks, Math.min(total, IMAGE_METADATA_PROBE_RETRY_BYTES));
+      } else {
+        bytes = await response.bytes();
+      }
       const dimensions = parseImageDimensions(bytes);
       if (!dimensions) return result;
       return {
         ...result,
+        contentLength: result.contentLength ?? (complete ? bytes.byteLength : null),
         width: dimensions.width,
         height: dimensions.height,
-        ...(response.status === 200 ? { body: bytes } : {}),
+        ...(complete ? { body: bytes } : {}),
       };
     } catch {
       return result;
     }
-  }
-
-  private shouldReadProbeBody(response: RawNetworkResponse): boolean {
-    const contentType = response.headers.get("content-type")?.toLowerCase();
-    if (contentType && !contentType.startsWith("image/")) return false;
-    if (response.status === 206) {
-      return true;
-    }
-
-    const bodyLength = this.parseContentLength(response.headers.get("content-length"));
-    return bodyLength !== null && bodyLength <= IMAGE_METADATA_PROBE_RETRY_BYTES;
   }
 
   private parseContentLength(value: string | null): number | null {

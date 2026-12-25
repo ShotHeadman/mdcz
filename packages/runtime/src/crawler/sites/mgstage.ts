@@ -35,7 +35,11 @@ export class MGStageCrawler extends BaseCrawler {
       return null;
     }
 
-    return `${MGSTAGE_BASE_URL}/search/cSearch.php?search_word=${encodeURIComponent(number)}`;
+    // MGStage search requires the numeric part to be 3-digit padded without extra leading zeros (e.g. 300MIUM-123).
+    const match = number.match(/^(\d*[A-Z]+(?:-[A-Z]+)?)[-_]?0*(\d+)$/iu);
+    const searchWord = match ? `${match[1].toUpperCase()}-${match[2].padStart(3, "0")}` : number;
+
+    return `${MGSTAGE_BASE_URL}/search/cSearch.php?search_word=${encodeURIComponent(searchWord)}`;
   }
 
   protected async parseSearchPage(context: Context, $: CheerioAPI, _searchUrl: string): Promise<string | null> {

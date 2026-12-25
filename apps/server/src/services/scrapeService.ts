@@ -230,8 +230,8 @@ export class ScrapeService {
     return this.runnerInstance?.unfinishedFiles() ?? new Set();
   }
 
-  async liveRuns(input?: ScrapeSnapshotInput): Promise<ScrapeLiveRunsResponse> {
-    return await (await this.runner()).liveRuns(input);
+  async liveRuns(held?: ScrapeSnapshotInput): Promise<ScrapeLiveRunsResponse> {
+    return await (await this.runner()).liveRuns(held);
   }
 
   async history(input?: ScrapeTaskControlInput): Promise<ScrapeHistoryResponse> {

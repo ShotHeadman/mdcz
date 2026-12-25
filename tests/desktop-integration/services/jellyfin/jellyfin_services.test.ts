@@ -59,6 +59,7 @@ class FakeNetworkClient {
   readonly getContent = vi.fn(async (_url: string) => new Uint8Array());
   readonly postContent = vi.fn(async (_url: string, _body: Uint8Array) => undefined);
   readonly postText = vi.fn(async (_url: string, _body: string) => "");
+  readonly setDomainLimit = vi.fn();
 }
 
 const createActorSourceProvider = (networkClient: FakeNetworkClient, cacheRoot: string) =>
@@ -143,6 +144,8 @@ describe("Jellyfin services", () => {
 
   it("accepts a standard Jellyfin UUID user ID", () => {
     expect(isJellyfinUuid(jellyfinUserId)).toBe(true);
+    expect(isJellyfinUuid("694b00fd656448beaee1a8c424812652")).toBe(true);
+    expect(isJellyfinUuid("not-a-uuid")).toBe(false);
   });
 
   it("returns layered diagnostics for a healthy Jellyfin connection and stops its name search for people", async () => {

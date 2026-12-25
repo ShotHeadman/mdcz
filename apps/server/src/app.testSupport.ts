@@ -178,7 +178,12 @@ export const waitForScrapeRunStatus = async (
     .poll(
       async () => {
         const headers = { authorization: `Bearer ${token}` };
-        const liveResponse = await fastify.inject({ method: "GET", url: "/trpc/scrape.liveRuns", headers });
+        const liveResponse = await fastify.inject({
+          method: "POST",
+          url: "/trpc/scrape.liveRuns",
+          headers,
+          payload: {},
+        });
         const liveRun = liveResponse
           .json()
           .result.data.runs.find((run: { task: { id: string } }) => run.task.id === runId);

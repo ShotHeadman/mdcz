@@ -79,6 +79,7 @@ export class SceneImageDownloader {
         );
         continue;
       }
+      if (attemptedUrls.length < bestPaths.length) continue;
 
       this.logger.info(
         `Trying ${setIndex === 0 ? "preferred" : "fallback"} scene image set ${setIndex + 1}/${input.sceneImageSets.length} (${setDetails}) with ${attemptedUrls.length} image(s)`,
@@ -171,7 +172,9 @@ export class SceneImageDownloader {
           signal: input.signal,
         });
         if (downloadResult.status !== "downloaded") {
-          if (candidate.host && downloadResult.reason !== "invalid_image") {
+          // A missing or broken image says nothing about the others; a failing host would cost each of them a timeout.
+          const hostFailed = downloadResult.reason === "download_failed" || downloadResult.reason === "host_cooldown";
+          if (candidate.host && hostFailed) {
             coolingHosts.add(candidate.host);
             abandonSet = true;
           }

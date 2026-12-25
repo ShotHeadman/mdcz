@@ -71,5 +71,21 @@ describe("MGStageCrawler", () => {
       "https://cdn.example.com/sample2.jpg",
     ]);
     expect(response.result.data.rating).toBe(4.2);
+
+    // Extra leading zeros normalize to MGStage's 3-digit search form.
+    fixtures.set(
+      "https://www.mgstage.com/search/cSearch.php?search_word=300MIUM-123",
+      '<a href="/product/product_detail/300MIUM-123/">detail</a>',
+    );
+    fixtures.set(
+      "https://www.mgstage.com/product/product_detail/300MIUM-123/",
+      '<h1 class="tag">300MIUM-123 Title - MGS動画</h1><table><tr><th>品番</th><td>300MIUM-123</td></tr></table>',
+    );
+    for (const variant of ["300MIUM-0123", "300MIUM-123"]) {
+      expect((await crawler.crawl({ number: variant, site: Website.MGSTAGE })).result).toMatchObject({
+        success: true,
+        data: { number: "300MIUM-123", title: "300MIUM-123 Title" },
+      });
+    }
   });
 });

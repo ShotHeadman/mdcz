@@ -1708,10 +1708,12 @@ describe("buildServer scrape integration", () => {
     await expect
       .poll(
         async () => {
+          // As the page asks: a query sent as POST, with nothing held yet.
           const response = await fastify.inject({
-            method: "GET",
+            method: "POST",
             url: "/trpc/scrape.liveRuns",
             headers: { authorization: `Bearer ${token}` },
+            payload: {},
           });
           return response.json().result.data.runs[0];
         },

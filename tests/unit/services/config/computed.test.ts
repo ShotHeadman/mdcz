@@ -170,6 +170,9 @@ describe("buildComputedConfiguration", () => {
       },
     ];
 
+    expect(configurationSchema.safeParse({ jellyfin: { userId: "694b00fd656448beaee1a8c424812652" } }).success).toBe(
+      true,
+    );
     for (const { result, path, message } of cases) {
       expect(result.success).toBe(false);
       if (result.success) {

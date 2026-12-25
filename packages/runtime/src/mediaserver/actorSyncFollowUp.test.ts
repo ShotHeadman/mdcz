@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getNetworkSignal, type RuntimeNetworkClient, SiteError } from "../network";
 import { noopRuntimeLogger } from "../shared";
 import { ActorSyncFollowUp } from "./actorSyncFollowUp";
+import { refreshPublishedFolders } from "./libraryNotify";
 import { PersonSyncLock } from "./personSync";
 
 // Fake timers patch timers/promises for CommonJS callers only, so the follow-up's waits run on the faked global timer.
@@ -308,6 +309,34 @@ describe("ActorSyncFollowUp", () => {
       }
       // The server's photo is removed even when no photo source works, so a missing-photo sync can fill it later.
       expect(photo?.method).toBe(noPhoto.includes(name) ? "DELETE" : "POST");
+    }
+
+    // Existing-movie refresh: Jellyfin collapsed Movie item and Emby leaf Folder both use non-replacing FullRefresh.
+    if (directories.length === 1 && directories[0] === "/media/output") {
+      const calls: string[] = [];
+      const client = {
+        getJson: async (url: string) => {
+          const { hostname, pathname, searchParams } = new URL(url);
+          if (pathname.endsWith("/VirtualFolders")) return [{ ItemId: "lib", Locations: ["/media/output"] }];
+          if (searchParams.get("ParentId") === "lib")
+            return hostname === "emby.test"
+              ? { Items: [{ Id: "em-dir", IsFolder: true, Path: "/media/output/EM-1" }] }
+              : { Items: [{ Id: "jf-movie", IsFolder: false, Path: "/media/output/JF-1/JF-1.mp4" }] };
+          return { Items: [] };
+        },
+        postText: async (url: string) => {
+          const { hostname, pathname, search } = new URL(url);
+          calls.push(`${hostname}${pathname}${search}`);
+          return "";
+        },
+      } as unknown as RuntimeNetworkClient;
+      const embyConfig = { ...configuration, emby: { ...configuration.emby, url: "http://emby.test", apiKey: "k" } };
+      await refreshPublishedFolders(client, configuration, "jellyfin", ["/media/output/JF-1"]);
+      await refreshPublishedFolders(client, embyConfig, "emby", ["/media/output/EM-1"]);
+      expect(calls).toEqual([
+        "jellyfin.test/Items/jf-movie/Refresh?Recursive=false&MetadataRefreshMode=FullRefresh&ImageRefreshMode=Default&ReplaceAllMetadata=false",
+        "emby.test/Items/em-dir/Refresh?Recursive=true&MetadataRefreshMode=FullRefresh&ImageRefreshMode=Default&ReplaceAllMetadata=false",
+      ]);
     }
   });
 });

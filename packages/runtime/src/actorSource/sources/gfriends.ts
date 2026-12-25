@@ -64,6 +64,8 @@ export class GfriendsActorSource implements BaseActorSource {
 
   constructor(private readonly deps: GfriendsActorSourceDependencies) {
     this.actorMapUrl = deps.actorMapUrl ?? DEFAULT_GFRIENDS_FILETREE_URL;
+    // Some actors have more than a dozen photos to measure, and the movie waits for the largest.
+    deps.networkClient.setDomainLimit(new URL(this.actorMapUrl).host, 5, 4);
   }
 
   async lookup(_configuration: Configuration, query: ActorLookupQuery): Promise<ActorSourceResult> {

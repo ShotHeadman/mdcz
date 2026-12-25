@@ -78,12 +78,17 @@ export class PrestigeCrawler extends BaseCrawler {
       return path ? `${BASE_URL}/api/media/${path}` : undefined;
     };
 
+    const mgsNumber = data.mgsLink?.match(/\/product_detail\/([^/]+)/u)?.[1];
+    const skuNumber = data.sku?.find((sku) =>
+      movieNumbersMatch(sku.deliveryItemId ?? "", context.number),
+    )?.deliveryItemId;
+    // Prestige's mgsLink can carry an MGS supplier prefix (e.g. 099TEM-093 for TEM-093); prefer whichever matches.
+    const number =
+      (mgsNumber && movieNumbersMatch(mgsNumber, context.number) ? mgsNumber : skuNumber) ?? mgsNumber ?? "";
+
     return {
       title,
-      number:
-        data.mgsLink?.match(/\/product_detail\/([^/]+)/u)?.[1] ??
-        data.sku?.find((sku) => movieNumbersMatch(sku.deliveryItemId ?? "", context.number))?.deliveryItemId ??
-        "",
+      number,
       actors,
       genres,
       studio: data.maker?.name,

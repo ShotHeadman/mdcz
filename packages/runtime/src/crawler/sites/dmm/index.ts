@@ -320,27 +320,15 @@ export class DmmCrawler extends BaseDmmCrawler {
     if (!baseData?.title) {
       return null;
     }
-    const title = baseData.title;
-
-    const thumbUrl = baseData.thumb_url;
 
     return {
-      title,
+      ...baseData,
+      title: baseData.title,
       number: toDmmMovieNumber(baseData.number ?? "", context.number),
       actors: baseData.actors ?? [],
       genres: baseData.genres ?? [],
-      studio: baseData.studio,
-      director: baseData.director,
       publisher: baseData.publisher ?? baseData.studio,
-      series: baseData.series,
-      plot: baseData.plot,
-      release_date: baseData.release_date,
-      rating: baseData.rating,
-      thumb_url: thumbUrl,
-      poster_url: undefined,
-      fanart_url: baseData.fanart_url,
       scene_images: baseData.scene_images ?? [],
-      trailer_url: baseData.trailer_url,
       website: Website.DMM,
     };
   }
