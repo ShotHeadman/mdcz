@@ -1,6 +1,6 @@
 {
   "name": "mdcz",
-  "version": "0.25.1",
+  "version": "0.25.2",
   "description": "MDCz - media metadata scraper built on Electron",
   "private": true,
   "type": "module",
