@@ -1,8 +1,7 @@
 import { toErrorMessage } from "@mdcz/shared/error";
 import type { LibraryEditJobDto, LibraryEditStartInput } from "@mdcz/shared/libraryEdit";
 import type { LibraryEntryDto } from "@mdcz/shared/serverDtos";
-import type { MaintenancePresetId } from "@mdcz/shared/types";
-import { startLibraryMaintenance } from "@mdcz/views/adapters";
+import { startMaintenanceFlow } from "@mdcz/views/adapters";
 import { useT } from "@mdcz/views/i18n";
 import type { LibraryAvailabilityFilter, LibraryBrowseSearch } from "@mdcz/views/library";
 import {
@@ -25,7 +24,7 @@ import { createFileRoute, useElementScrollRestoration, useNavigate } from "@tans
 import type { ReactNode } from "react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { createWebWorkbenchPorts } from "../adapters/ports";
+import { createWebMaintenanceActionPort } from "../adapters/ports";
 import { api, getLibraryPosterSrc } from "../client";
 import { openFolder } from "../desktop";
 import { queryKeys } from "../lib/queryKeys";
@@ -49,7 +48,7 @@ export function LibraryPage() {
     : maintenanceStatus !== "idle"
       ? t.workbench.taskConflict.maintenance
       : undefined;
-  const ports = useMemo(() => createWebWorkbenchPorts(), []);
+  const maintenancePort = useMemo(() => createWebMaintenanceActionPort(), []);
   const query = search.q ?? "";
   const availabilityFilter: LibraryAvailabilityFilter = search.available ?? "all";
   // Typing and filtering refine the view in place; only moving to another view adds a history entry.
@@ -110,8 +109,8 @@ export function LibraryPage() {
       setEditLoading(false);
     }
   };
-  const previewMaintenance = async (presetId: MaintenancePresetId, entries: LibraryEntryDto[]) => {
-    await startLibraryMaintenance({ presetId, libraryId: search.libraryId, entries, port: ports.maintenance });
+  const previewMaintenance = async (input: Parameters<typeof startMaintenanceFlow>[1]) => {
+    await startMaintenanceFlow(maintenancePort, input);
     void navigate({ to: "/workbench", search: { intent: "maintenance" } });
   };
   const editM = useMutation({
@@ -180,14 +179,10 @@ export function LibraryPage() {
           onFix: async (issue) => {
             const presetId = HEALTH_FIX_PRESETS[issue];
             if (!presetId) throw new Error(`No repair for ${issue}`);
-            const matches: LibraryEntryDto[] = [];
-            let cursor: string | undefined;
-            do {
-              const page = await api.library.list({ cursor, query, limit: 500, ...scope, health: issue });
-              matches.push(...page.entries);
-              cursor = page.nextCursor ?? undefined;
-            } while (cursor);
-            await previewMaintenance(presetId, matches);
+            await previewMaintenance({
+              presetId,
+              libraryFilter: { libraryId, multiVersion, actor, studio, tag, query, health: issue },
+            });
           },
           onIgnore: async (health) => {
             await api.library.ignoreHealth({ libraryId, multiVersion, actor, studio, tag, query, health });
@@ -221,7 +216,15 @@ export function LibraryPage() {
           else toast.success(t.library.relinked);
           await queryClient.invalidateQueries({ queryKey: queryKeys.library.all });
         }}
-        onRefreshFromSites={(entries) => previewMaintenance("refresh_metadata", entries)}
+        onRefreshFromSites={(entries) =>
+          previewMaintenance({
+            presetId: "refresh_metadata",
+            libraryId,
+            refs: entries.flatMap((entry) =>
+              entry.fileRefs.map(({ rootId, relativePath }) => ({ rootId, relativePath })),
+            ),
+          })
+        }
         refreshBlockedReason={taskConflict}
         onLoadMore={() => {
           void libraryQ.fetchNextPage();

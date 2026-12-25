@@ -4,7 +4,11 @@ export {
   resolveMaintenanceDiffImageCollection,
   resolveMaintenanceDiffImageOption,
 } from "./ChangeDiffView";
-export type { MaintenanceBatchBarPreviewGroup, MaintenanceBatchBarViewProps } from "./MaintenanceBatchBarView";
+export type {
+  MaintenanceBatchBarPreviewGroup,
+  MaintenanceBatchBarResults,
+  MaintenanceBatchBarViewProps,
+} from "./MaintenanceBatchBarView";
 export { MaintenanceBatchBarView } from "./MaintenanceBatchBarView";
 export type {
   MaintenanceEntryListViewItem,

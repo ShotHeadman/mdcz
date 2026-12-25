@@ -6,6 +6,7 @@ import { toCrawlerErrorResult } from "../base/BaseCrawler";
 import { verifyMovieNumber } from "../base/identity";
 import { parseDate } from "../base/parser";
 import type { AdapterDependencies, CrawlerInput, CrawlerResponse, SiteAdapter } from "../base/types";
+import { parseMinutesToSeconds } from "./helpers";
 
 interface WorksPost {
   slug: string;
@@ -46,7 +47,6 @@ export abstract class BaseLabelCrawler implements SiteAdapter {
         actors,
       );
       if (!title) throw new SiteError("parse_error", `Missing works title for ${number}`);
-      const minutes = Number.parseInt(fields.収録時間 ?? "", 10);
       const images = post.acf_custom_images;
       return {
         input,
@@ -62,7 +62,7 @@ export abstract class BaseLabelCrawler implements SiteAdapter {
             publisher: this.studio,
             plot: fields.作品紹介文 ? load(fields.作品紹介文).text().trim() : undefined,
             release_date: parseDate(fields["発売日（表示用）"]),
-            durationSeconds: Number.isFinite(minutes) ? minutes * 60 : undefined,
+            durationSeconds: parseMinutesToSeconds(fields.収録時間),
             thumb_url: images?.main_photo_url,
             poster_url: images?.sub_photo_url,
             scene_images: (images?.gallery_urls ?? []).filter((url) => typeof url === "string" && url.length > 0),

@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { dirname } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   canonicalizeRootFileRefs,
   filesystemPathKey,
@@ -28,16 +30,19 @@ import type { LocalScanEntry, MaintenancePresetId } from "@mdcz/shared/types";
 import { writeCommittedMovie } from "../publication/committedMovie";
 import { PublicationConflictError } from "../publication/conflicts";
 import { DirectoryInventory } from "../scrape/DirectoryInventory";
-import { admitMaintenanceGroups, type MovieOwnership } from "../scrape/movieGroups";
+import { getScrapeConcurrency } from "../scrape/executionPolicy";
+import { admitMaintenanceGroups } from "../scrape/movieGroups";
 import { isAbortError } from "../scrape/utils/abort";
+import { parseFileInfo } from "../scrape/utils/number";
 import { type LibraryTaskGate, TaskExecutor, type TaskExecutorContext } from "../tasks";
 import {
   InactiveMaintenanceSessionError,
-  type MaintenanceBatchItem,
+  type MaintenancePreviewResult,
   MaintenanceSession,
+  type MaintenanceSessionMovie,
 } from "../tasks/session/MaintenanceSession";
 import { buildMaintenanceApplyData } from "./applyData";
-import type { MaintenanceRuntime, MaintenanceRuntimePreviewItem } from "./MaintenanceRuntime";
+import type { MaintenancePublication, MaintenanceRuntime } from "./MaintenanceRuntime";
 
 export interface MaintenanceRootPort {
   get(rootId: string): Promise<MediaRoot>;
@@ -51,6 +56,7 @@ interface MaintenanceDirectoryDefinition {
   rootId: string;
   outputRootId: string;
   outputRelativeDirectory: string;
+  libraryId?: string | null;
   target?: PublicationTarget;
   presetId: MaintenancePresetId;
 }
@@ -62,29 +68,14 @@ export interface MaintenancePersistencePort {
 }
 
 export type MaintenanceCoordinatorEvent =
-  | { kind: "session-changed"; session: MaintenanceActiveSessionSnapshot }
+  | { kind: "session-changed"; session: MaintenanceSessionSnapshot }
+  | { kind: "published"; batchId: string; publication: MaintenancePublication }
   | { kind: "log"; sessionId: string; event: MaintenanceSessionEvent };
 
 export interface MaintenanceRunHandle<TResult> {
   session: MaintenanceActiveSessionSnapshot;
   completion: Promise<TResult>;
 }
-
-type ActiveExecution = {
-  sessionId: string;
-  executor: { pause(): void; stop(): void };
-};
-
-type MaintenanceMovieSelection = {
-  ref: MaintenanceSessionRef;
-  identity: MaintenanceMovieGroup;
-  files?: LocalScanEntry[];
-};
-
-type PreviewExecutionResult = {
-  item: MaintenanceRuntimePreviewItem;
-  selection: MaintenanceMovieSelection;
-};
 
 const PREVIEW_ALL_FAILED = "Maintenance preview failed for all items";
 const APPLY_FAILED = "Maintenance apply failed";
@@ -95,139 +86,12 @@ const OWNERSHIP_CHANGED = "Maintenance execution ownership changed";
 
 const refKey = (ref: RootFileRef): string => `${ref.rootId}\0${ref.relativePath}`;
 
-const assertUniqueRefs = (refs: readonly MaintenanceSessionRef[]): void => {
-  const seen = new Set<string>();
-  for (const ref of refs) {
-    if (!ref.relativePath.trim()) throw new Error("Maintenance file path cannot be empty");
-    const key = refKey(ref);
-    if (seen.has(key)) throw new Error(`Duplicate maintenance file path: ${ref.rootId}:${ref.relativePath}`);
-    seen.add(key);
-  }
-};
-
-const resolveMovieSelections = async (
-  roots: MaintenanceRootPort,
-  ownership: readonly MovieOwnership[],
-  refs: readonly MaintenanceSessionRef[],
-  inventory: DirectoryInventory,
-  configuration: Configuration,
-): Promise<MaintenanceMovieSelection[]> => {
-  const selectedPaths = new Set(
-    await Promise.all(
-      refs.map(async (ref) =>
-        filesystemPathKey(
-          await inventory.entryPath(resolveRootRelativePath(await roots.get(ref.rootId), ref.relativePath)),
-        ),
-      ),
-    ),
-  );
-  const videos = await Promise.all(
-    ownership
-      .filter((entry) => entry.kind === "video")
-      .map(async (entry) => ({
-        ...entry,
-        path: filesystemPathKey(
-          await inventory.entryPath(resolveRootRelativePath(await roots.get(entry.rootId), entry.relativePath)),
-        ),
-      })),
-  );
-  const selectedMovies = new Set(videos.filter((entry) => selectedPaths.has(entry.path)).map((entry) => entry.movieId));
-  const groups = await admitMaintenanceGroups({
-    refs: [...refs, ...videos.filter((entry) => selectedMovies.has(entry.movieId))],
-    ownership,
-    resolveRoot: (id) => roots.get(id),
-    inventory,
-    configuration,
-  });
-
-  return groups.map((group) => {
-    if (group.error) throw new Error(group.error);
-    const files = group.members.map((member) => ({
-      rootId: member.source.rootId,
-      relativePath: member.source.relativePath,
-      fileId: member.fileId,
-    }));
-    files.sort((left, right) => refKey(left).localeCompare(refKey(right)));
-    const selected = files[0];
-    if (!selected) throw new Error("Movie is missing valid files");
-    return {
-      ref: { rootId: selected.rootId, relativePath: selected.relativePath },
-      identity: {
-        movieId: group.movieId,
-        files,
-        assets: group.assets,
-      },
-    };
-  });
-};
-
-const scanMembers = async (
-  runtime: MaintenanceRuntime,
-  roots: MaintenanceRootPort,
-  identity: MaintenanceMovieGroup,
-  signal?: AbortSignal,
-): Promise<Array<LocalScanEntry & { fileId: string }>> => {
-  const members = identity.files;
-  assertUniqueRefs(members);
-  const refsByRoot = new Map<string, Array<RootFileRef & { fileId: string }>>();
-  for (const member of members) {
-    const group = refsByRoot.get(member.rootId) ?? [];
-    group.push(member);
-    refsByRoot.set(member.rootId, group);
-  }
-  const byRef = new Map<string, LocalScanEntry>();
-  const registeredOutputs = new Map<string, { nfoPaths: string[]; assets: LocalScanEntry["assets"] }>();
-  const assets = await Promise.all(
-    identity.assets.map(async (asset) => ({
-      ...asset,
-      path: resolveRootRelativePath(await roots.get(asset.rootId), asset.relativePath),
-    })),
-  );
-  for (const member of members) {
-    const location: { nfoPaths: string[]; assets: LocalScanEntry["assets"] } = {
-      nfoPaths: [],
-      assets: { sceneImages: [], actorPhotos: [] },
-    };
-    for (const asset of assets.filter((asset) => asset.fileId === null || asset.fileId === member.fileId)) {
-      if (asset.kind === "nfo") location.nfoPaths.push(asset.path);
-      else if (asset.kind === "scene") location.assets.sceneImages.push(asset.path);
-      else if (asset.kind === "actor") location.assets.actorPhotos.push(asset.path);
-      else if (isMovieAssetKind(asset.kind)) location.assets[asset.kind] = asset.path;
-    }
-    if (assets.length)
-      registeredOutputs.set(resolveRootRelativePath(await roots.get(member.rootId), member.relativePath), location);
-  }
-  for (const [rootId, group] of refsByRoot) {
-    const root = await roots.get(rootId);
-    const entries = await runtime.scanRefs({
-      root,
-      registeredOutputs,
-      refs: group.map(({ relativePath }) => ({ relativePath })),
-      signal,
-    });
-    for (const entry of entries) {
-      const ref = { rootId, relativePath: entry.ref.relativePath };
-      const key = refKey(ref);
-      if (byRef.has(key))
-        throw new Error(`Duplicate maintenance scan result path: ${rootId}:${entry.ref.relativePath}`);
-      byRef.set(key, { ...entry, ref });
-    }
-  }
-  if (byRef.size !== members.length || members.some((member) => !byRef.has(refKey(member)))) {
-    throw new Error("Maintenance scan results do not match requested files");
-  }
-  return members.map((member) => {
-    const observation = byRef.get(refKey(member));
-    if (!observation) throw new Error("Maintenance scan results do not match requested files");
-    return { ...observation, fileId: member.fileId };
-  });
-};
-
 export class MaintenanceSessionCoordinator {
   private runtime: MaintenanceRuntime;
   private inventory = new DirectoryInventory();
   private session: MaintenanceSession | null = null;
-  private active: ActiveExecution | null = null;
+  private executor: { pause(): void; stop(): void } | null = null;
+  private concurrency = 1;
   private executionPromise: Promise<void> | null = null;
   private stopOperation?: { sessionId: string; promise: Promise<MaintenanceSessionSnapshot> };
   private readonly changeWaiters = new Map<string, Set<() => void>>();
@@ -236,11 +100,9 @@ export class MaintenanceSessionCoordinator {
   private closePromise: Promise<void> | null = null;
   private previewStarting = false;
   private sessionController = new AbortController();
-  private previewSelections = new Map<string, MaintenanceMovieSelection>();
   private pendingPreviewSetup: {
-    root: MediaRoot;
     target?: PublicationTarget;
-    configuration?: Configuration;
+    configuration: Configuration;
     inventory: DirectoryInventory;
   } | null = null;
   private directoryDefinition: MaintenanceDirectoryDefinition | null = null;
@@ -273,7 +135,8 @@ export class MaintenanceSessionCoordinator {
     refs: readonly MaintenanceSessionRef[];
     outputRootId?: string;
     outputRelativeDirectory?: string;
-    /** The library that moving presets organize into. */
+    /** The library that moving presets organize into, and the output it resolves to. */
+    libraryId?: string | null;
     target?: PublicationTarget;
   }): Promise<MaintenanceRunHandle<MaintenancePreviewBatch>> {
     this.assertOpen();
@@ -291,44 +154,22 @@ export class MaintenanceSessionCoordinator {
       this.inventory = new DirectoryInventory();
       this.sessionController.abort();
       this.sessionController = new AbortController();
-      const canonical = await canonicalizeRootFileRefs(await this.deps.roots.list(), input.refs);
-      const identities = await Promise.all(
-        canonical.map(async (ref) =>
-          filesystemPathKey(
-            await this.inventory.entryPath(
-              resolveRootRelativePath(await this.deps.roots.get(ref.rootId), ref.relativePath),
-            ),
-          ),
-        ),
-      );
-      const ownership =
-        identities.length === 0 ? [] : (await this.deps.persistence.get()).library.inventoryOwnership(identities);
-      const selections = await resolveMovieSelections(
-        this.deps.roots,
-        ownership,
-        canonical,
-        this.inventory,
-        configuration,
-      );
-      if (!input.directoryScope)
+      const movies = input.directoryScope ? undefined : await this.resolveMovies(input.refs, configuration);
+      if (movies)
         await this.deps.roots.assertRootIntegrity([
           input.rootId,
-          ...canonical.map((ref) => ref.rootId),
-          ...selections.flatMap((selection) => selection.identity.files.map((file) => file.rootId)),
+          ...movies.flatMap(({ movieGroup }) => movieGroup.files.map((file) => file.rootId)),
           ...(input.outputRootId ? [input.outputRootId] : []),
         ]);
-      const refs = selections.map((selection) => selection.ref);
-      this.previewSelections = new Map(selections.map((selection) => [refKey(selection.ref), selection]));
       const root = await this.deps.roots.get(input.rootId);
       const outputRoot = input.outputRootId ? await this.deps.roots.get(input.outputRootId) : root;
       const outputRelativeDirectory = input.outputRelativeDirectory ?? "";
       this.pendingPreviewSetup = {
-        root,
         target: input.target,
         configuration,
         inventory: this.inventory,
       };
-      for (const rootId of new Set(refs.map((ref) => ref.rootId))) await this.deps.roots.get(rootId);
+      this.concurrency = getScrapeConcurrency(configuration);
       this.assertOpen();
       const sessionId = randomUUID();
       this.directoryDefinition = input.directoryScope
@@ -338,6 +179,7 @@ export class MaintenanceSessionCoordinator {
             rootId: input.rootId,
             outputRootId: outputRoot.id,
             outputRelativeDirectory,
+            libraryId: input.libraryId,
             target: input.target,
             presetId: input.presetId,
           }
@@ -347,9 +189,10 @@ export class MaintenanceSessionCoordinator {
         id: sessionId,
         rootId: input.rootId,
         presetId: input.presetId,
-        refs,
+        movies,
         outputRootId: outputRoot.id,
         outputRelativeDirectory,
+        libraryId: input.libraryId,
       });
       await this.publishStatus(this.session, "queued", `Maintenance session queued. Preset: ${input.presetId}`);
       await this.publishLog(this.session, "preset", `Maintenance preset: ${input.presetId}`);
@@ -399,22 +242,16 @@ export class MaintenanceSessionCoordinator {
       throw new Error(
         "Some maintenance previews do not exist, were already committed, or do not belong to the current session",
       );
-    const draftSelections = session.snapshot().draft.fieldSelections;
-    for (const selection of input.selections) {
-      const preview = previews.find((item) => item.id === selection.previewId);
-      const fieldSelections = selection.fieldSelections ?? draftSelections[selection.previewId];
-      if (!fieldSelections || preview?.status !== "ready" || !preview.entry || !preview.files?.length) continue;
-      const crawlerData = buildMaintenanceApplyData(preview.entry, preview, fieldSelections).crawlerData;
-      if (!crawlerData) throw new Error("Maintenance preview is missing movie metadata");
-      const paths = await this.runtime.previewPaths({
-        presetId: session.presetId,
-        entry: preview.entry,
-        files: preview.files,
-        crawlerData,
-      });
+    for (const { previewId, fieldSelections } of input.selections) {
+      const preview = previews.find((item) => item.id === previewId);
+      // Recording a draft already moved the previewed paths along with it.
+      if (!fieldSelections || isDeepStrictEqual(fieldSelections, session.draftSelections(previewId))) continue;
+      if (preview?.status !== "ready" || !preview.files) continue;
+      const { entry, files, pathDiff, affectedFiles } = preview;
+      const paths = await this.runtime.previewPaths({ entry, files, preview, fieldSelections });
       if (
-        paths.pathDiff?.targetVideoPath !== preview.pathDiff?.targetVideoPath ||
-        JSON.stringify(paths.affectedFiles) !== JSON.stringify(preview.affectedFiles)
+        paths.pathDiff?.targetVideoPath !== pathDiff?.targetVideoPath ||
+        !isDeepStrictEqual(paths.affectedFiles, affectedFiles)
       ) {
         throw new Error(
           "Field selections have changed the target path; please refresh the maintenance preview before executing",
@@ -423,7 +260,7 @@ export class MaintenanceSessionCoordinator {
     }
     await this.deps.roots.assertRootIntegrity([
       session.outputRootId,
-      ...previews.flatMap((preview) => preview.movieGroup?.files.map((file) => file.rootId) ?? []),
+      ...previews.flatMap((preview) => preview.movieGroup.files.map((file) => file.rootId)),
     ]);
     this.assertOpen();
     if (this.previewStarting) throw new Error("Maintenance preview is starting, please try again shortly");
@@ -450,8 +287,9 @@ export class MaintenanceSessionCoordinator {
     if (session.status === "discovering")
       throw new Error("Pausing is not supported during scanning; please stop the task directly");
     if (!session.pause()) return session.statusSnapshot();
+    // Before anything is awaited, so no further movie starts.
+    this.executor?.pause();
     await this.publishStatus(session, "paused", "Maintenance session paused");
-    if (this.active?.sessionId === session.id) this.active.executor.pause();
     await this.awaitCurrentExecution();
     return this.require(sessionId).statusSnapshot();
   }
@@ -488,7 +326,7 @@ export class MaintenanceSessionCoordinator {
     current.beginStopping(reason);
     this.sessionController.abort();
     const errors: unknown[] = [];
-    this.active?.executor.stop();
+    this.executor?.stop();
     try {
       await this.publishStatus(current, "stopping", "Stopping maintenance session");
     } catch (error) {
@@ -514,6 +352,10 @@ export class MaintenanceSessionCoordinator {
     return latest.statusSnapshot();
   }
 
+  getStatus(): MaintenanceSessionSnapshot | null {
+    return this.session?.statusSnapshot() ?? null;
+  }
+
   async getActiveSession(): Promise<MaintenanceActiveSessionSnapshot | null> {
     return this.session?.snapshot() ?? null;
   }
@@ -532,29 +374,16 @@ export class MaintenanceSessionCoordinator {
   async updateDraft(input: {
     sessionId: string;
     previewId: string;
-    fieldSelections?: Record<string, "old" | "new">;
-  }): Promise<MaintenanceActiveSessionSnapshot> {
+    fieldSelections: Record<string, "old" | "new">;
+  }): Promise<void> {
     const session = this.require(input.sessionId);
     const preview = session.preview(input.previewId);
-    if (!preview?.entry || !preview.files?.length)
-      throw new Error("Maintenance preview does not exist or is missing movie files");
-    const selections = input.fieldSelections ?? session.snapshot().draft.fieldSelections[input.previewId];
-    const crawlerData = buildMaintenanceApplyData(preview.entry, preview, selections).crawlerData;
-    if (!crawlerData) throw new Error("Maintenance preview is missing movie metadata");
-    const paths = await this.runtime.previewPaths({
-      presetId: session.presetId,
-      entry: preview.entry,
-      files: preview.files,
-      crawlerData,
-    });
-    if (new Set(paths.affectedFiles.map((file) => file.targetPath)).size !== paths.affectedFiles.length)
-      throw new Error("Multiple files for the movie have identical target paths; please adjust field selections");
-    this.require(input.sessionId).updateDraft(input.previewId, input.fieldSelections, {
-      pathDiff: paths.pathDiff ?? null,
-      affectedFiles: paths.affectedFiles,
-    });
+    if (!preview?.files) throw new Error("Maintenance preview does not exist or is missing movie files");
+    const { previewId, fieldSelections } = input;
+    const { entry, files } = preview;
+    const outcome = await this.runtime.previewOutcome({ entry, files, preview, fieldSelections });
+    this.require(input.sessionId).updateDraft(previewId, fieldSelections, outcome);
     await this.publishChanged(session);
-    return session.snapshot();
   }
 
   async discardSession(sessionId?: string): Promise<void> {
@@ -563,7 +392,6 @@ export class MaintenanceSessionCoordinator {
       throw new Error("Current maintenance task is no longer valid; please start over");
     if (this.session.isActive()) throw new Error("Maintenance task is still running; please stop before returning");
     const id = this.session.id;
-    this.previewSelections.clear();
     this.sessionController.abort();
     this.session = null;
     this.notify(id);
@@ -582,7 +410,6 @@ export class MaintenanceSessionCoordinator {
     this.closing = true;
     const session = this.session;
     if (session) await this.requestTermination(session.id, INTERRUPTED, INTERRUPTED);
-    this.previewSelections.clear();
   }
 
   private async startCurrentPhase(sessionId: string, message?: string): Promise<void> {
@@ -593,7 +420,7 @@ export class MaintenanceSessionCoordinator {
     session.startRunning();
     await this.publishStatus(session, "running", message ?? `Starting maintenance ${session.phase}`);
     if (!this.isCurrent(sessionId) || this.require(sessionId).status !== "running") return;
-    const run = session.phase === "preview" ? this.runPreview(sessionId) : this.runApply(sessionId);
+    const run = session.batchId === null ? this.runPreview(sessionId) : this.runApply(sessionId, session.batchId);
     const tracked = run.finally(() => {
       if (this.executionPromise === tracked) this.executionPromise = null;
       this.notify(sessionId);
@@ -602,35 +429,114 @@ export class MaintenanceSessionCoordinator {
     void tracked.catch(() => undefined);
   }
 
-  private async runPreview(sessionId: string): Promise<void> {
-    const scanController = this.sessionController;
-    this.active = { sessionId, executor: { pause: () => undefined, stop: () => scanController.abort() } };
-    try {
-      let initial = this.assertCurrent(sessionId, ["running"]);
-      if (initial.directoryScope && !initial.snapshot().manifestFixed) {
-        initial.startDiscovery();
-        await this.publishChanged(initial);
+  /** The movies the selected files belong to, known before any of them is read. */
+  private async resolveMovies(
+    selected: readonly MaintenanceSessionRef[],
+    configuration: Configuration,
+  ): Promise<MaintenanceSessionMovie[]> {
+    const { roots, persistence } = this.deps;
+    const pathOf = async (ref: RootFileRef) => resolveRootRelativePath(await roots.get(ref.rootId), ref.relativePath);
+    const identityOf = async (ref: RootFileRef) => filesystemPathKey(await this.inventory.entryPath(await pathOf(ref)));
+    const refs = await canonicalizeRootFileRefs(await roots.list(), selected);
+    if (!refs.length) return [];
+    const identities = await Promise.all(refs.map(identityOf));
+    const ownership = (await persistence.get()).library.inventoryOwnership(identities);
+    const selectedPaths = new Set(identities);
+    const videos = await Promise.all(
+      ownership
+        .filter((entry) => entry.kind === "video")
+        .map(async (entry) => ({ ...entry, path: await identityOf(entry) })),
+    );
+    const selectedMovies = new Set(
+      videos.filter((entry) => selectedPaths.has(entry.path)).map((entry) => entry.movieId),
+    );
+    const groups = await admitMaintenanceGroups({
+      refs: [...refs, ...videos.filter((entry) => selectedMovies.has(entry.movieId))],
+      ownership,
+      resolveRoot: (id) => roots.get(id),
+      inventory: this.inventory,
+      configuration,
+    });
+    return await Promise.all(
+      groups.map(async (group) => {
+        if (group.error) throw new Error(group.error);
+        const files = group.members
+          .map(({ source, fileId }) => ({ rootId: source.rootId, relativePath: source.relativePath, fileId }))
+          .sort((left, right) => refKey(left).localeCompare(refKey(right)));
+        const [{ fileId, ...ref }] = files;
+        const filePath = await pathOf(ref);
+        const currentDir = dirname(filePath);
+        return {
+          entry: {
+            fileId,
+            ref,
+            fileInfo: parseFileInfo(filePath, configuration.scrape),
+            nfoPaths: [],
+            assets: { sceneImages: [], actorPhotos: [] },
+            currentDir,
+            groupingDirectory: currentDir,
+          },
+          movieGroup: { movieId: group.movieId, files, assets: group.assets },
+        };
+      }),
+    );
+  }
+
+  private async scanMovie(movie: MaintenanceMovieGroup, signal: AbortSignal): Promise<LocalScanEntry[]> {
+    const { roots } = this.deps;
+    const pathOf = async (ref: RootFileRef) => resolveRootRelativePath(await roots.get(ref.rootId), ref.relativePath);
+    const assets = await Promise.all(movie.assets.map(async (asset) => ({ ...asset, path: await pathOf(asset) })));
+    const registeredOutputs = new Map<string, { nfoPaths: string[]; assets: LocalScanEntry["assets"] }>();
+    for (const member of assets.length ? movie.files : []) {
+      const location: { nfoPaths: string[]; assets: LocalScanEntry["assets"] } = {
+        nfoPaths: [],
+        assets: { sceneImages: [], actorPhotos: [] },
+      };
+      for (const asset of assets.filter((asset) => asset.fileId === null || asset.fileId === member.fileId)) {
+        if (asset.kind === "nfo") location.nfoPaths.push(asset.path);
+        else if (asset.kind === "scene") location.assets.sceneImages.push(asset.path);
+        else if (asset.kind === "actor") location.assets.actorPhotos.push(asset.path);
+        else if (isMovieAssetKind(asset.kind)) location.assets[asset.kind] = asset.path;
       }
+      registeredOutputs.set(await pathOf(member), location);
+    }
+    return await Promise.all(
+      movie.files.map(async ({ fileId, rootId, relativePath }) => {
+        const root = await roots.get(rootId);
+        const [entry] = await this.runtime.scanRefs({ root, registeredOutputs, refs: [{ relativePath }], signal });
+        return { ...entry, fileId, ref: { rootId, relativePath } };
+      }),
+    );
+  }
+
+  private async runPreview(sessionId: string): Promise<void> {
+    const { signal } = this.sessionController;
+    try {
+      const session = this.assertCurrent(sessionId, ["running"]);
       const setup = this.pendingPreviewSetup;
+      if (!session.manifestFixed) {
+        session.startDiscovery();
+        await this.publishChanged(session);
+      }
       if (setup) {
-        this.runtime = await this.deps.runtime.createSession({ ...setup, signal: scanController.signal });
+        this.runtime = await this.deps.runtime.createSession({ ...setup, signal });
         this.pendingPreviewSetup = null;
       }
-      scanController.signal.throwIfAborted();
-      if (initial.directoryScope && !initial.snapshot().manifestFixed) {
-        if (!this.deps.discoverDirectory || !setup?.configuration)
+      signal.throwIfAborted();
+      if (!session.manifestFixed) {
+        if (!this.deps.discoverDirectory || !session.directoryScope || !setup)
           throw new Error("Directory scan is missing required configuration");
         let progressNotification = Promise.resolve();
         let progressError: unknown;
         const refs = await this.deps.discoverDirectory(
-          initial.directoryScope,
+          session.directoryScope,
           setup.configuration,
-          scanController.signal,
+          signal,
           (progress) => {
-            initial.recordDiscovery(progress);
+            session.recordDiscovery(progress);
             progressNotification = progressNotification
               .then(async () => {
-                if (!scanController.signal.aborted) await this.publishChanged(initial);
+                if (!signal.aborted) await this.publishChanged(session);
               })
               .catch((error) => {
                 progressError = error;
@@ -640,118 +546,37 @@ export class MaintenanceSessionCoordinator {
         );
         await progressNotification;
         if (progressError) throw progressError;
-        scanController.signal.throwIfAborted();
-        const canonical = await canonicalizeRootFileRefs(await this.deps.roots.list(), refs);
-        const identities = await Promise.all(
-          canonical.map(async (ref) =>
-            filesystemPathKey(
-              await this.inventory.entryPath(
-                resolveRootRelativePath(await this.deps.roots.get(ref.rootId), ref.relativePath),
-              ),
-            ),
-          ),
-        );
-        const ownership = (await this.deps.persistence.get()).library.inventoryOwnership(identities);
-        const selections = await resolveMovieSelections(
-          this.deps.roots,
-          ownership,
-          canonical,
-          this.inventory,
-          setup.configuration,
-        );
-        this.previewSelections = new Map(selections.map((selection) => [refKey(selection.ref), selection]));
-        initial.fixDiscoveredRefs(selections.map((selection) => selection.ref));
-        await this.publishChanged(initial);
+        const movies = await this.resolveMovies(refs, setup.configuration);
+        signal.throwIfAborted();
+        session.fixDiscoveredMovies(movies);
+        await this.publishChanged(session);
       }
-      initial = this.assertCurrent(sessionId, ["running", "paused"]);
-      if (initial.status === "paused") return;
-      const selections = initial.refs.map((ref) => {
-        const selection = this.previewSelections.get(refKey(ref));
-        if (!selection)
-          throw new Error(`Maintenance movie selection is no longer valid: ${ref.rootId}:${ref.relativePath}`);
-        return selection;
+      this.assertCurrent(sessionId, ["running", "paused"]);
+      if (session.status === "paused") return;
+      await this.executeItems(session.pendingPreviews(), async (preview, context) => {
+        session.markPreviewProcessing(preview.id);
+        await this.publishChanged(session);
+        let result: Partial<MaintenancePreviewResult> = {};
+        try {
+          const files = await this.scanMovie(preview.movieGroup, context.signal);
+          const entry = files.find((file) => refKey(file.ref) === refKey(preview)) ?? files[0];
+          result = { entry, files };
+          result = await this.runtime.previewMovie({
+            presetId: session.presetId,
+            entry,
+            files,
+            signal: context.signal,
+          });
+        } catch (error) {
+          if (isAbortError(error) || context.signal.aborted) throw error;
+          result = { ...result, status: "blocked", error: toErrorMessage(error) };
+        }
+        session.commitPreview(preview.id, result);
+        await this.publishChanged(session);
       });
-      for (const selection of selections) {
-        if (selection.files) continue;
-        const scanned = await scanMembers(this.runtime, this.deps.roots, selection.identity, scanController.signal);
-        selection.files = scanned;
-      }
-      let current = this.assertCurrent(sessionId, ["running", "paused"]);
-      if (current.status === "paused") return;
-      if (!current.activePreviews().length && selections.length) {
-        current.initializeEntries(
-          selections.map((selection) => {
-            const entry = selection.files?.find((file) => refKey(file.ref) === refKey(selection.ref));
-            if (!entry) throw new Error("Maintenance preview is missing selected file");
-            return entry;
-          }),
-        );
-        await this.publishChanged(current);
-      }
-      const committedPaths = new Set(
-        current
-          .snapshot()
-          .previews.filter((preview) => preview.status === "ready" || preview.status === "blocked")
-          .map(refKey),
-      );
-      const pending = selections.filter((selection) => !committedPaths.has(refKey(selection.ref)));
-      await this.executeItems<MaintenanceMovieSelection, PreviewExecutionResult>(sessionId, pending, {
-        runItem: async (selection, context) => {
-          this.assertCurrent(sessionId, ["running"]);
-          const activeSession = this.require(sessionId);
-          activeSession.markPreviewProcessing(selection.ref.rootId, selection.ref.relativePath);
-          await this.publishChanged(activeSession);
-
-          const files = selection.files;
-          const entry = files?.find((file) => refKey(file.ref) === refKey(selection.ref));
-          if (!files || !entry) throw new Error("Maintenance preview is missing scanned video files");
-          const root = await this.deps.roots.get(entry.ref.rootId);
-          try {
-            const active = this.assertCurrent(sessionId, ["running"]);
-            const item = await this.runtime.previewMovie({
-              root,
-              presetId: active.presetId,
-              entry,
-              files,
-              signal: context.signal,
-            });
-            if (
-              item.affectedFiles &&
-              new Set(item.affectedFiles.map((file) => file.targetPath)).size !== item.affectedFiles.length
-            )
-              throw new Error(
-                "Multiple files for the movie have identical target paths; please adjust naming and re-preview",
-              );
-            return { item, selection };
-          } catch (error) {
-            if (isAbortError(error) || context.signal.aborted) throw error;
-            return {
-              selection,
-              item: {
-                entry,
-                files,
-                rootId: entry.ref.rootId,
-                relativePath: entry.ref.relativePath,
-                status: "blocked",
-                error: toErrorMessage(error),
-                fieldDiffs: [],
-                unchangedFieldDiffs: [],
-                pathDiff: null,
-                proposedCrawlerData: null,
-              },
-            };
-          }
-        },
-        applyResult: async (_selection, result) => {
-          this.commitPreview(sessionId, result.item, result.selection);
-          await this.publishChanged(this.require(sessionId));
-        },
-      });
-      if (!this.isCurrent(sessionId) || this.require(sessionId).status !== "running") return;
-      current = this.assertCurrent(sessionId, ["running"]);
-      const progress = current.progress();
-      const allBlocked =
-        progress.totalEntries > 0 && progress.successCount === 0 && progress.failedCount >= progress.totalEntries;
+      if (!this.isCurrent(sessionId) || session.status !== "running") return;
+      const { totalEntries, successCount } = session.progress();
+      const allBlocked = Boolean(totalEntries) && successCount === 0;
       await this.finishSession(sessionId, allBlocked ? "failed" : "completed", allBlocked ? PREVIEW_ALL_FAILED : null);
     } catch (error) {
       if (this.abandonedPhase(sessionId, error)) return;
@@ -761,82 +586,49 @@ export class MaintenanceSessionCoordinator {
     }
   }
 
-  private async runApply(sessionId: string): Promise<void> {
+  private async runApply(sessionId: string, batchId: string): Promise<void> {
     try {
-      const initial = this.assertCurrent(sessionId, ["running"]);
-      const pending = initial.pendingBatchItems();
-      await this.executeItems<MaintenanceBatchItem, void>(sessionId, pending, {
-        runItem: async (item, context) => {
-          const active = this.assertCurrent(sessionId, ["running"]).markApplyProcessing(item);
-          if (!active.preview) {
-            await this.commitItem(sessionId, item, { status: "failed", error: "Maintenance preview does not exist" });
-            return;
-          }
-          if (active.preview.status === "blocked") {
-            await this.commitItem(sessionId, item, {
-              status: "skipped",
-              error: active.preview.error ?? "Maintenance preview is not applicable",
-            });
-            return;
-          }
-          let result: MaintenanceApplyItemResult;
+      const session = this.assertCurrent(sessionId, ["running"]);
+      await this.executeItems(session.pendingBatchItems(), async (item, { signal }) => {
+        const { entry, files, movieGroup, ...preview } = session.markApplyProcessing(item);
+        let result: MaintenanceApplyItemResult;
+        let publication: MaintenancePublication | undefined;
+        if (preview.status === "blocked" || !files) {
+          result = { status: "skipped", error: preview.error ?? "Maintenance preview is not applicable" };
+        } else {
           try {
-            const previewIdentity = active.preview.movieGroup;
-            if (!previewIdentity) throw new Error("Maintenance preview has no publication identity");
-            const files = active.preview.files;
-            if (!files?.length) throw new Error("Maintenance preview has no movie members");
-            const entry = files.find(
-              (file) =>
-                file.ref.rootId === active.preview?.rootId && file.ref.relativePath === active.preview.relativePath,
-            );
-            if (!entry) throw new Error(`Maintenance file does not exist: ${active.preview.relativePath}`);
-            const committed = buildMaintenanceApplyData(entry, active.preview, active.item.selection.fieldSelections);
-            const latest = this.assertCurrent(sessionId, ["running", "paused"]);
-            const publicationRoots = await this.deps.roots.list();
+            const roots = await this.deps.roots.list();
             const { library } = await this.deps.persistence.get();
             const applied = await this.runtime.applyEntry({
-              presetId: latest.presetId,
+              presetId: session.presetId,
               entry,
-              committed,
+              committed: buildMaintenanceApplyData(entry, preview, item.selection.fieldSelections),
               files,
-              signal: context.signal,
+              signal,
               publication: {
                 library,
-                roots: publicationRoots,
+                roots,
                 commit: (movie) => writeCommittedMovie(library, movie),
-                identity: {
-                  movieId: previewIdentity.movieId,
-                  assets: previewIdentity.assets,
-                },
+                identity: { movieId: movieGroup.movieId, assets: movieGroup.assets },
               },
             });
             result = { status: applied.status, error: applied.error };
+            if (applied.status === "success") publication = applied.publication;
           } catch (error) {
-            const stopped = isAbortError(error) || context.signal.aborted;
+            const stopped = isAbortError(error) || signal.aborted;
             result = {
               status: stopped || error instanceof PublicationConflictError ? "skipped" : "failed",
               error: stopped ? STOPPED_ITEM : toErrorMessage(error),
             };
           }
-          await this.commitItem(sessionId, item, result);
-          if (result.status === "failed" && result.error) {
-            await this.publishLog(
-              this.assertCurrent(sessionId, ["running", "paused", "stopping"]),
-              "failed",
-              `${active.preview.relativePath}: ${result.error}`,
-            );
-          }
-        },
-        applyResult: async () => undefined,
+        }
+        if (session.commitItem(item, result)) await this.publishChanged(session);
+        if (publication) await this.deps.events?.publish({ kind: "published", batchId, publication });
+        if (result.status === "failed" && result.error)
+          await this.publishLog(session, "failed", `${preview.relativePath}: ${result.error}`);
       });
-      if (!this.isCurrent(sessionId) || this.require(sessionId).status !== "running") return;
-      const current = this.assertCurrent(sessionId, ["running"]);
-      const progress = current.progress();
-      if (progress.completedEntries < progress.totalEntries) {
-        return;
-      }
-      const failedAll =
-        progress.totalEntries > 0 && progress.successCount === 0 && progress.failedCount >= progress.totalEntries;
+      if (!this.isCurrent(sessionId) || session.status !== "running") return;
+      const failedAll = session.progress().successCount === 0;
       await this.finishSession(sessionId, failedAll ? "failed" : "completed", failedAll ? APPLY_FAILED : null);
     } catch (error) {
       if (this.abandonedPhase(sessionId, error)) return;
@@ -848,58 +640,13 @@ export class MaintenanceSessionCoordinator {
     }
   }
 
-  private async executeItems<TItem, TResult>(
-    sessionId: string,
+  private async executeItems<TItem>(
     items: readonly TItem[],
-    execution: {
-      runItem(item: TItem, context: TaskExecutorContext): Promise<TResult>;
-      applyResult(item: TItem, result: TResult, context: TaskExecutorContext): Promise<unknown>;
-    },
+    runItem: (item: TItem, context: TaskExecutorContext) => Promise<void>,
   ): Promise<void> {
-    const executor = new TaskExecutor<TItem, TResult>({
-      concurrency: 1,
-      gate: {
-        beforeItem: async () => void this.assertCurrent(sessionId, ["running"]),
-        beforeResult: async () => void this.assertCurrent(sessionId, ["running", "paused"]),
-      },
-      ...execution,
-    });
-    this.active = { sessionId, executor };
+    const executor = new TaskExecutor<TItem>({ concurrency: this.concurrency, runItem });
+    this.executor = executor;
     await executor.execute(items, this.sessionController.signal);
-  }
-
-  private commitPreview(
-    sessionId: string,
-    item: MaintenanceRuntimePreviewItem,
-    selection: MaintenanceMovieSelection,
-  ): void {
-    const session = this.assertCurrent(sessionId, ["running", "paused"]);
-    session.commitPreview({
-      movieGroup: selection.identity,
-      rootId: item.rootId,
-      relativePath: item.relativePath,
-      status: item.status,
-      error: item.error,
-      fieldDiffs: item.fieldDiffs,
-      unchangedFieldDiffs: item.unchangedFieldDiffs,
-      pathDiff: item.pathDiff,
-      proposedCrawlerData: item.proposedCrawlerData,
-      imageAlternatives: item.imageAlternatives,
-      poster: item.poster,
-      landscape: item.landscape,
-      affectedFiles: item.affectedFiles,
-      files: item.files,
-      entry: item.entry,
-    });
-  }
-
-  private async commitItem(
-    sessionId: string,
-    item: MaintenanceBatchItem,
-    result: MaintenanceApplyItemResult,
-  ): Promise<void> {
-    const session = this.assertCurrent(sessionId, ["running", "paused", "stopping"]);
-    if (session.commitItem(item, result)) await this.publishChanged(session);
   }
 
   private async skipOutstanding(sessionId: string, error: string): Promise<void> {
@@ -916,7 +663,7 @@ export class MaintenanceSessionCoordinator {
       const revision = this.revision;
       const session = this.require(sessionId);
       if (["completed", "failed", "stopped", "interrupted"].includes(session.status)) {
-        if (session.snapshot().currentBatch?.id !== batchId)
+        if (session.batchId !== batchId)
           throw new Error("Maintenance execution status has changed; please review task progress again");
         return {
           session: session.statusSnapshot(),
@@ -984,7 +731,7 @@ export class MaintenanceSessionCoordinator {
   }
 
   private endPhase(sessionId: string): void {
-    if (this.active?.sessionId === sessionId) this.active = null;
+    this.executor = null;
     this.notify(sessionId);
   }
 
@@ -994,8 +741,7 @@ export class MaintenanceSessionCoordinator {
   }
 
   private async publishChanged(session: MaintenanceSession): Promise<void> {
-    const snapshot = session.snapshot();
-    await this.deps.events?.publish({ kind: "session-changed", session: snapshot });
+    await this.deps.events?.publish({ kind: "session-changed", session: session.statusSnapshot() });
     this.notify(session.id);
   }
 

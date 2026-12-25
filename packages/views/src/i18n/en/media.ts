@@ -7,6 +7,7 @@ export const media = {
     },
     paused: "Paused",
     queued: "Waiting",
+    skipped: "Skipped",
   },
   imageOption: {
     unknown: "Unknown",

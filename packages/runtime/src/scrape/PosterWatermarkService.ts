@@ -212,8 +212,11 @@ export class PosterWatermarkService {
     settings: PosterBadgeSettings,
     onWarn?: (message: string) => void,
   ): Promise<void> {
-    const poster = sharp(posterPath, { animated: false });
-    const { width, height, format } = await poster.metadata();
+    const poster = sharp(posterPath, { animated: false }).autoOrient();
+    const {
+      autoOrient: { width, height },
+      format,
+    } = await poster.metadata();
     const overlays = await this.renderOverlays(width, height, badges, settings, onWarn);
     if (overlays.length === 0) return;
 
@@ -240,8 +243,8 @@ export class PosterWatermarkService {
     settings: PosterBadgeSettings,
     onWarn?: (message: string) => void,
   ): Promise<void> {
-    const cover = sharp(coverPath, { animated: false });
-    const { width: coverWidth, height: coverHeight } = await cover.metadata();
+    const cover = sharp(coverPath, { animated: false }).autoOrient();
+    const { width: coverWidth, height: coverHeight } = (await cover.metadata()).autoOrient;
     const width = Math.round(Math.min(LANDSCAPE_MAX_WIDTH, coverWidth, coverHeight * LANDSCAPE_ASPECT));
     const height = Math.round(width / LANDSCAPE_ASPECT);
     await cover

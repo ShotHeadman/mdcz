@@ -1,10 +1,11 @@
-import type { Configuration } from "@mdcz/shared/config";
+import { type Configuration, resolveSiteUrl } from "@mdcz/shared/config";
 import { ProxyType, Website } from "@mdcz/shared/enums";
 
 export interface ComputedConfiguration {
   proxyUrl?: string;
   directSites: ReadonlySet<Website>;
   siteCookies: Partial<Record<Website, string>>;
+  siteUrls: Partial<Record<Website, string>>;
   networkTimeoutMs: number;
   networkRetryCount: number;
   enabledSites: Set<Website>;
@@ -35,6 +36,10 @@ export const buildComputedConfiguration = (configuration: Configuration): Comput
       [Website.JAVBUS]: javbusCookie.trim(),
       [Website.FANTIA]: fantiaCookie.trim(),
     },
+    siteUrls: {
+      [Website.JAVDB]: resolveSiteUrl(configuration.network, Website.JAVDB),
+      [Website.JAVBUS]: resolveSiteUrl(configuration.network, Website.JAVBUS),
+    },
     networkTimeoutMs: Math.max(1, Math.trunc(configuration.network.timeout * 1000)),
     networkRetryCount: Math.max(0, Math.trunc(configuration.network.retryCount)),
     enabledSites: new Set(orderedSites),
@@ -47,4 +52,8 @@ export const resolveSiteProxyUrl = (computed: ComputedConfiguration, site?: Webs
   site && computed.directSites.has(site) ? undefined : computed.proxyUrl;
 
 export const siteNetworkKey = (computed: ComputedConfiguration, site: Website): string =>
-  JSON.stringify([resolveSiteProxyUrl(computed, site) ?? null, computed.siteCookies[site] ?? null]);
+  JSON.stringify([
+    resolveSiteProxyUrl(computed, site) ?? null,
+    computed.siteCookies[site] ?? null,
+    computed.siteUrls[site] ?? null,
+  ]);

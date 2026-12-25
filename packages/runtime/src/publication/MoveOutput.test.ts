@@ -222,6 +222,27 @@ describe("MoveOutput", () => {
     expect(readdir).toHaveBeenCalledOnce();
     await expect(readFile(secondTarget, "utf8")).resolves.toBe("second");
 
+    // On a disk that ignores case, a name that differs only in case already answers to the file being renamed.
+    const respelled = await fixture();
+    const respelledTarget = path.join(respelled.directory, "SOURCE.mp4");
+    const onDisk = async (target: string) => {
+      const name = path.basename(target).toLowerCase();
+      const entry = (await fs.readdir(path.dirname(target))).find((candidate) => candidate.toLowerCase() === name);
+      return entry ? path.join(path.dirname(target), entry) : target;
+    };
+    await new MoveOutput({
+      ...outputFileSystem,
+      lstat: async (target) => await outputFileSystem.lstat(await onDisk(target)),
+      stat: async (target) => await outputFileSystem.stat(await onDisk(target)),
+    }).install({
+      moves: [
+        { ...respelled.move, targetPath: respelledTarget, target: { rootId: "root", relativePath: "SOURCE.mp4" } },
+      ],
+      artifacts: [],
+      commit: () => undefined,
+    });
+    expect(await fs.readdir(respelled.directory)).toEqual(["SOURCE.mp4"]);
+
     // A scrape removes the download folders it emptied, but never the media root they sit in.
     const downloaded = await fixture();
     const downloadFolder = path.join(downloaded.directory, "a", "SNOS-301");

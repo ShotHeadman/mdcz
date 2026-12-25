@@ -4,7 +4,7 @@ export const scrape: Messages["scrape"] = {
   stages: {
     discovering: "扫描视频文件",
     prepare: "抓取元数据",
-    "check-output": "检查冲突",
+    rest: "暂歇中，稍后继续抓取",
     execute: "整理归档",
     search: "搜索中",
     download: "下载资产",

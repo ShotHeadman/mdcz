@@ -28,8 +28,8 @@ const nodeText = (node: unknown): string => {
 };
 
 /**
- * Hashes an element of a parsed or to-be-written `<movie>` node into letters only, because the NFO parser turns
- * numeric-looking text into numbers. Order is ignored: media servers may reorder genres and cast.
+ * Hashes an element of a parsed or to-be-written `<movie>` node. Order is ignored: media servers may reorder genres
+ * and cast.
  */
 export const fingerprintNfoField = (movie: Record<string, unknown>, field: NfoEditableField): string => {
   const values = (Array.isArray(movie[field]) ? movie[field] : [movie[field]])
@@ -55,14 +55,18 @@ export const fingerprintNfo = (movie: Record<string, unknown>): Record<NfoEditab
     string
   >;
 
-/** Current fingerprints of the fields whose values no longer match what MDCz published. */
+const EMPTY_FINGERPRINT = fingerprintNfoField({}, "title");
+
+/**
+ * Current fingerprints of the fields whose values no longer match what MDCz published. An emptied element holds no text
+ * to protect, so it is refilled like any missing value; only a media-server lock keeps a field empty.
+ */
 export const detectNfoEdits = (movie: Record<string, unknown>, published: Fingerprints | undefined): Fingerprints => {
   const current = fingerprintNfo(movie);
   return Object.fromEntries(
-    FIELDS.filter((field) => published?.[field] && published[field] !== current[field]).map((field) => [
-      field,
-      current[field],
-    ]),
+    FIELDS.filter(
+      (field) => published?.[field] && published[field] !== current[field] && current[field] !== EMPTY_FINGERPRINT,
+    ).map((field) => [field, current[field]]),
   );
 };
 

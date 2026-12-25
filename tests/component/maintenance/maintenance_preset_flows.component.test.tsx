@@ -27,7 +27,7 @@ const createBatchBarProps = (overrides: Partial<MaintenanceBatchBarViewProps> = 
   previewPending: false,
   progressValue: 0,
   readyCount: 1,
-  recentResults: [],
+  recentBatch: null,
   selectedCount: 1,
   stopping: false,
   ...overrides,
@@ -117,6 +117,8 @@ function ReplacementHarness({ onExecute }: { onExecute: () => void }) {
               ready: true,
               diffCount: 1,
               landscape: "draw",
+              additions: ["nfo", "fanart"],
+              translationError: "quota exceeded",
               hasPathChange: true,
               changedPathItems: [{ fileId: "entry-1", fileName: "SSIS-497.mp4", pathDiff }],
             },
@@ -127,6 +129,7 @@ function ReplacementHarness({ onExecute }: { onExecute: () => void }) {
               ready: true,
               diffCount: 0,
               landscape: "remove",
+              additions: [],
               hasPathChange: false,
               changedPathItems: [],
             },
@@ -181,7 +184,12 @@ test("diff presets expose replacement confirmation and changed path evidence", a
   await expect.element(screen.getByText("路径将调整")).toBeVisible();
   await expect.element(screen.getByText("将绘制带角标的横版图")).toBeVisible();
   await expect.element(screen.getByText("将移除带角标的横版图")).toBeVisible();
-  await expect.element(screen.getByText("无额外变更")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("将补充NFO、背景图")).toBeVisible();
+  await expect.element(screen.getByText("翻译失败，已沿用现有译文或原文：quota exceeded")).toBeVisible();
+  // Only fields the apply changes count, so the second movie lists none.
+  await expect.element(screen.getByText("将更新 1 个字段")).toBeVisible();
+  await expect.element(screen.getByText("将更新 0 个字段")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("无变更")).not.toBeInTheDocument();
   await screen.getByRole("button", { name: "开始批量执行 2 项" }).click();
   expect(onExecute).toHaveBeenCalledOnce();
 });

@@ -176,7 +176,7 @@ describe("settings parity runtime helpers", () => {
     await expect(
       testTranslation(
         {
-          llmPrompt: "{lang}:{content}",
+          llmInstructions: "人名保留原文",
           llm: edited({ modelName: "gpt-test", temperature: 1.5, reasoning: "high" }),
         },
         config,
@@ -188,7 +188,7 @@ describe("settings parity runtime helpers", () => {
       expect.objectContaining({
         baseUrl: "https://example.test/v1",
         model: "gpt-test",
-        prompt: expect.stringContaining("ある日の暮方の事である。"),
+        prompt: expect.stringMatching(/人名保留原文[\s\S]*ある日の暮方の事である。/u),
         reasoning: "high",
         temperature: 1.5,
         timeout: 120_000,

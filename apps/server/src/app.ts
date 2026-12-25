@@ -56,6 +56,7 @@ import { MediaRootService } from "./services/mediaRootService";
 import { NameMappingService } from "./services/nameMappingService";
 import { ServerPersistenceService } from "./services/persistenceService";
 import { PersonSyncService } from "./services/personSyncService";
+import { PublicationFollowUp } from "./services/publicationFollowUp";
 import { QbittorrentService } from "./services/qbittorrentService";
 import { RuntimeActionService } from "./services/runtimeActionService";
 import { RuntimeLogService } from "./services/runtimeLogService";
@@ -105,6 +106,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
   const config = options.services?.config ?? new ServerConfigService();
   const persistence = options.services?.persistence ?? new ServerPersistenceService(config.runtimePaths);
   const taskEvents = options.services?.taskEvents ?? createTaskEventBus();
+  persistence.onLibraryChange = () => taskEvents.invalidateSoon("library");
   const mediaRoots = options.services?.mediaRoots ?? new MediaRootService(persistence);
   const runtimeLogs = options.services?.runtimeLogs ?? new RuntimeLogService(1000, taskEvents);
   const libraries =
@@ -188,6 +190,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
       lock: personSyncLock,
       onChange: (job) => taskEvents.actorSync(job),
     });
+  const followUp = new PublicationFollowUp({ networkClient, actorSync, stageNames });
   const probeVideo = createVideoProbe(options.resources?.mediaInfoWasmPath);
   const scrape =
     options.services?.scrape ??
@@ -197,8 +200,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
       imageHostCooldownStore,
       actorImageService,
       actorSourceProvider,
-      actorSync,
-      stageNames,
+      followUp,
       mappingStore,
       taskGate,
       aggregationService: options.resources?.aggregationService,
@@ -225,7 +227,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
     });
   const maintenance =
     options.services?.maintenance ??
-    new MaintenanceService(persistence, mediaRoots, taskEvents, maintenanceRuntime, taskGate);
+    new MaintenanceService(persistence, mediaRoots, taskEvents, maintenanceRuntime, taskGate, followUp, library);
   const scans = options.services?.scans ?? new ScanQueueService(persistence, mediaRoots, taskEvents, config);
   const system = options.services?.system ?? new SystemService();
   const notePending = (count: number) => {
@@ -265,14 +267,16 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
       repositories: async () => (await persistence.getState()).repositories,
       mediaRoots,
       startScrape: async (input) => ({ taskId: (await scrape.start(input)).task.id }),
+      unfinishedFiles: () => scrape.unfinishedFiles(),
       getConfiguration: async () => await config.get(),
       updateConfiguration: async (patch) => await config.update(patch),
       maintenanceRuntime,
-      onChanged: () => taskEvents.invalidate("pending", "scrape-history", "library"),
+      onChanged: () => taskEvents.invalidate("pending"),
+      onPublished: ({ directories, configuration }) => void followUp.published({ directories, configuration }),
     });
   const libraryEdit =
     options.services?.libraryEdit ??
-    new LibraryEditService(config, persistence, mediaRoots, taskEvents, taskGate, networkClient);
+    new LibraryEditService(config, persistence, mediaRoots, taskEvents, taskGate, followUp);
   const services: ServerServices = {
     activity,
     actorSync,
@@ -317,6 +321,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
         networkClient,
         crawlerProvider,
         imageHostCooldownStore,
+        followUp,
       }),
   };
   const fastify = Fastify({

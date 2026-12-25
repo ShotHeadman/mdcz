@@ -828,7 +828,7 @@ describe("DownloadManager keep flags", () => {
           mockResolutionAwarePrimaryValidation();
           networkClient.probe.mockImplementation(async (url) =>
             url.includes("-missing.")
-              ? { ok: false, status: 404, contentLength: null, resolvedUrl: url }
+              ? { ok: false, status: url.includes("poster") ? 503 : 404, contentLength: null, resolvedUrl: url }
               : { ok: true, status: 200, contentLength: 20_000, resolvedUrl: url },
           );
         },

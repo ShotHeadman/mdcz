@@ -1,7 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { resolveRootRelativePath } from "@mdcz/media-store";
-import { notifyMediaServersOfPublish } from "@mdcz/runtime/mediaserver";
-import type { NetworkClient } from "@mdcz/runtime/network";
 import { NfoGenerator, writeNfoPublication } from "@mdcz/runtime/scrape";
 import { runtimeLoggerService } from "@mdcz/runtime/shared";
 import { LibraryTaskConflictError, type LibraryTaskGate } from "@mdcz/runtime/tasks";
@@ -12,6 +10,7 @@ import type { TaskEventBus } from "../taskEvents";
 import type { ServerConfigService } from "./configService";
 import type { MediaRootService } from "./mediaRootService";
 import type { ServerPersistenceService } from "./persistenceService";
+import type { PublicationFollowUp } from "./publicationFollowUp";
 
 export class LibraryEditService {
   #job: LibraryEditJobDto | null = null;
@@ -22,7 +21,7 @@ export class LibraryEditService {
     private readonly mediaRoots: MediaRootService,
     private readonly taskEvents: TaskEventBus,
     private readonly taskGate: LibraryTaskGate,
-    private readonly networkClient: NetworkClient,
+    private readonly followUp: PublicationFollowUp,
   ) {
     taskGate.track("edit", () => this.#job?.status === "running");
   }
@@ -62,7 +61,6 @@ export class LibraryEditService {
   async #run(initial: LibraryEditJobDto, ids: string[], configuration: Configuration): Promise<void> {
     let job = initial;
     const directories = new Set<string>();
-    const logger = runtimeLoggerService.getLogger("LibraryEdit");
     let lastPublished = Date.now();
     try {
       const { repositories } = await this.persistence.getState();
@@ -98,14 +96,13 @@ export class LibraryEditService {
           lastPublished = Date.now();
         }
       }
-      await notifyMediaServersOfPublish(this.networkClient, configuration, [...directories], logger);
+      await this.followUp.published({ directories: [...directories], configuration });
       job = { ...job, status: "completed" };
     } catch (error) {
       job = { ...job, status: "failed", error: toErrorMessage(error) };
-      logger.error(`Library edit failed: ${job.error}`);
+      runtimeLoggerService.getLogger("LibraryEdit").error(`Library edit failed: ${job.error}`);
     }
     this.#job = { ...job, finishedAt: new Date().toISOString() };
     this.taskEvents.libraryEdit(this.#job);
-    this.taskEvents.invalidate("library");
   }
 }

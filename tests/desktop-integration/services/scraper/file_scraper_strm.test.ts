@@ -91,7 +91,7 @@ const createScraper = ({
       aggregate: vi.fn().mockResolvedValue(createAggregationResult(crawlerData)),
     } as unknown as AggregationService,
     translateService: {
-      translateCrawlerData: vi.fn().mockResolvedValue({ data: crawlerData, error: null }),
+      translateCrawlerData: vi.fn().mockResolvedValue({ data: crawlerData, error: null, failed: [] }),
     } as unknown as TranslateService,
     nfoGenerator: {
       writeNfo,
@@ -192,7 +192,7 @@ describe("FileScraper .strm support", () => {
         aggregate: vi.fn().mockResolvedValue(createAggregationResult(crawlerData)),
       } as unknown as AggregationService,
       translateService: {
-        translateCrawlerData: vi.fn().mockResolvedValue({ data: crawlerData, error: null }),
+        translateCrawlerData: vi.fn().mockResolvedValue({ data: crawlerData, error: null, failed: [] }),
       } as unknown as TranslateService,
       nfoGenerator: {
         writeNfo,

@@ -144,6 +144,8 @@ export interface ProbeResult {
 interface RequestBehavior<TResult> {
   allowNonOkResponse?: boolean;
   retryLogPrefix?: string;
+  /** False for a caller that reads "too many requests" itself and sets its own pace. */
+  retryRateLimited?: boolean;
   transformResponse?: (response: RawNetworkResponse) => Promise<TResult> | TResult;
 }
 
@@ -241,6 +243,7 @@ export class NetworkClient implements SiteRequestConfigRegistrar {
       undefined,
       {
         allowNonOkResponse: true,
+        retryRateLimited: false,
         transformResponse: async (response) => ({
           ok: response.ok,
           status: response.status,
@@ -293,6 +296,11 @@ export class NetworkClient implements SiteRequestConfigRegistrar {
             if (isDmmPlaceholder(response.url || url)) {
               response.abort();
               throw new SiteError("not_found", `DMM returned a placeholder for ${url}`);
+            }
+            // Sites answer a dead or refused file with a page of their own and status 200.
+            if (response.headers.get("content-type")?.toLowerCase().startsWith("text/html")) {
+              response.abort();
+              throw new SiteError("not_found", `A web page was served instead of ${url}`);
             }
             if (!response.body) throw new Error(`Download response has no body: ${url}`);
             const handle = await open(temporaryPath, "w");
@@ -375,7 +383,9 @@ export class NetworkClient implements SiteRequestConfigRegistrar {
       headers: this.buildProbeHeaders(requestInit.headers, PROBE_RANGE_HEADER),
     });
 
-    return this.toProbeResult(url, fallbackResponse);
+    const result = this.toProbeResult(url, fallbackResponse);
+    fallbackResponse.abort();
+    return result;
   }
 
   createSession(options: { cookieJar?: NetworkCookieJar } = {}): NetworkSession {
@@ -595,7 +605,7 @@ export class NetworkClient implements SiteRequestConfigRegistrar {
       }
 
       if (!response.ok) {
-        if (this.shouldRetryResponse(response) && attempt < maxRetries) {
+        if (attempt < maxRetries && this.shouldRetryResponse(response, behavior.retryRateLimited)) {
           const delayMs = this.getRetryDelayMs(response, attempt);
           attempt += 1;
           this.logger.warn(
@@ -724,38 +734,57 @@ export class NetworkClient implements SiteRequestConfigRegistrar {
 
   private async toProbeResultWithImageSize(url: string, response: RawNetworkResponse): Promise<ProbeResult> {
     const result = this.toProbeResult(url, response);
-    if (!result.ok) return result;
-    const contentType = response.headers.get("content-type")?.toLowerCase() ?? null;
-    if (contentType && !contentType.startsWith("image/")) {
-      return result;
-    }
-
-    if (!this.shouldReadProbeBody(response)) {
+    const contentType = response.headers.get("content-type")?.toLowerCase();
+    const bodyLength = this.parseContentLength(response.headers.get("content-length"));
+    if (
+      !result.ok ||
+      (contentType && !contentType.startsWith("image/")) ||
+      (response.status === 200 &&
+        ((bodyLength !== null && bodyLength > IMAGE_METADATA_PROBE_RETRY_BYTES) ||
+          (bodyLength === null && !response.body)))
+    ) {
+      // A server that ignores the range keeps sending the whole image down a connection nobody reads.
+      response.abort();
       return result;
     }
 
     try {
-      const bytes = await response.bytes();
+      let complete = response.status === 200;
+      let bytes: Uint8Array;
+      if (response.status === 200 && bodyLength === null && response.body) {
+        const reader = response.body.getReader();
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        try {
+          for (let part = await reader.read(); !part.done; part = await reader.read()) {
+            chunks.push(part.value);
+            total += part.value.byteLength;
+            if (total > IMAGE_METADATA_PROBE_RETRY_BYTES) {
+              complete = false;
+              response.abort();
+              await reader.cancel().catch(() => undefined);
+              break;
+            }
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        bytes = Buffer.concat(chunks, Math.min(total, IMAGE_METADATA_PROBE_RETRY_BYTES));
+      } else {
+        bytes = await response.bytes();
+      }
       const dimensions = parseImageDimensions(bytes);
       if (!dimensions) return result;
       return {
         ...result,
+        contentLength: result.contentLength ?? (complete ? bytes.byteLength : null),
         width: dimensions.width,
         height: dimensions.height,
-        ...(response.status === 200 ? { body: bytes } : {}),
+        ...(complete ? { body: bytes } : {}),
       };
     } catch {
       return result;
     }
-  }
-
-  private shouldReadProbeBody(response: RawNetworkResponse): boolean {
-    if (response.status === 206) {
-      return true;
-    }
-
-    const bodyLength = this.parseContentLength(response.headers.get("content-length"));
-    return bodyLength !== null && bodyLength <= IMAGE_METADATA_PROBE_RETRY_BYTES;
   }
 
   private parseContentLength(value: string | null): number | null {
@@ -796,9 +825,9 @@ export class NetworkClient implements SiteRequestConfigRegistrar {
     return Math.min(parsed, RETRY_AFTER_CAP_MS);
   }
 
-  private shouldRetryResponse(response: RawNetworkResponse): boolean {
+  private shouldRetryResponse(response: RawNetworkResponse, retryRateLimited = true): boolean {
     if (response.status === RETRY_STATUS_CODE) {
-      return this.getRetryAfterDelayMs(response) !== null;
+      return retryRateLimited && this.getRetryAfterDelayMs(response) !== null;
     }
 
     return RETRYABLE_STATUS_CODES.has(response.status);

@@ -6,23 +6,28 @@ import {
 } from "@mdcz/runtime/maintenance";
 import { createDirectoryScope, discoverDirectoryFiles } from "@mdcz/runtime/scrape";
 import type { LibraryTaskGate } from "@mdcz/runtime/tasks";
-import { NotFoundError } from "@mdcz/shared/error";
-import type { MaintenanceActiveSessionSnapshot, MaintenanceApplySelection } from "@mdcz/shared/maintenanceTasks";
+import type { MaintenanceActiveSessionSnapshot, MaintenanceSessionSnapshot } from "@mdcz/shared/maintenanceTasks";
 import type {
   MaintenanceApplyInput,
   MaintenanceMutationAckDto,
   MaintenanceSessionInput,
   MaintenanceStartInput,
+  MaintenanceUpdateDraftInput,
 } from "@mdcz/shared/serverDtos";
 import { toTaskEventDto } from "../taskDto";
 import type { TaskEventBus, TaskLifecycleEvent } from "../taskEvents";
+import type { LibraryService } from "./libraryService";
 import type { MediaRootService } from "./mediaRootService";
 import type { ServerPersistenceService } from "./persistenceService";
+import type { PublicationFollowUp } from "./publicationFollowUp";
 import { decorateTaskLog } from "./runtimeLogService";
+
+const MAINTENANCE_FINISHED: ReadonlySet<string> = new Set(["completed", "failed", "stopped", "interrupted"]);
 
 export class MaintenanceService {
   private readonly runtime: MaintenanceRuntime;
   private readonly coordinator: MaintenanceSessionCoordinator;
+  private announcedStage = "";
 
   constructor(
     private readonly persistence: ServerPersistenceService,
@@ -30,6 +35,8 @@ export class MaintenanceService {
     private readonly taskEvents: TaskEventBus,
     runtime: MaintenanceRuntime,
     taskGate: LibraryTaskGate,
+    private readonly followUp: PublicationFollowUp,
+    private readonly library: Pick<LibraryService, "refsMatching">,
   ) {
     this.runtime = runtime;
     this.coordinator = new MaintenanceSessionCoordinator({
@@ -71,11 +78,12 @@ export class MaintenanceService {
       void handle.completion.catch(() => undefined);
       return { sessionId: handle.session.id };
     }
+    const libraryId = "libraryFilter" in input ? input.libraryFilter.libraryId : input.libraryId;
     const configuration = await this.runtime.getConfiguration();
     const { repositories } = await this.persistence.getState();
     const output = await resolveMaintenanceTarget(
       input.presetId,
-      input.libraryId ? repositories.mediaLibraries.get(input.libraryId) : undefined,
+      libraryId ? repositories.mediaLibraries.get(libraryId) : undefined,
       this.mediaRoots,
     );
     if ("source" in input) {
@@ -92,6 +100,7 @@ export class MaintenanceService {
         refs: [],
         outputRootId: output?.outputRootId ?? scan.root.id,
         outputRelativeDirectory: output?.outputRelativeDirectory ?? scan.relativeDirectory,
+        libraryId,
         target: output?.target,
         directoryScope,
         configuration,
@@ -99,11 +108,14 @@ export class MaintenanceService {
       void handle.completion.catch(() => undefined);
       return { sessionId: handle.session.id };
     }
-    const root = await this.mediaRoots.get(input.rootId);
+    const refs = "refs" in input ? input.refs : await this.library.refsMatching(input.libraryFilter);
+    const [firstRef] = refs;
+    if (!firstRef) throw new Error("No movie in the library has this issue any more");
     const handle = await this.coordinator.startPreview({
-      rootId: root.id,
+      rootId: firstRef.rootId,
       presetId: input.presetId,
-      refs: input.refs,
+      refs,
+      libraryId,
       outputRootId: output?.outputRootId,
       outputRelativeDirectory: output?.outputRelativeDirectory,
       target: output?.target,
@@ -114,22 +126,16 @@ export class MaintenanceService {
   }
 
   async execute(input: MaintenanceApplyInput): Promise<MaintenanceMutationAckDto> {
-    const session = await this.coordinator.getActiveSession();
-    if (!session || session.id !== input.sessionId)
-      throw new NotFoundError(`Maintenance session not found: ${input.sessionId}`);
-    const previews = session.previews;
-    const selectedIds = input.previewIds ? new Set(input.previewIds) : null;
-    const selected = selectedIds ? previews.filter((preview) => selectedIds.has(preview.id)) : previews;
-    if (previews.length === 0) throw new Error("No maintenance previews to apply");
-    if (selectedIds && selected.length !== selectedIds.size)
-      throw new Error("Some maintenance previews do not exist or do not belong to the current task");
-    if (selected.length === 0) throw new Error("Select the maintenance previews to apply");
+    const { items } = await this.coordinator.readPreview(input.sessionId);
+    if (items.length === 0) throw new Error("No maintenance previews to apply");
     const fieldsByPreview = new Map((input.selections ?? []).map((item) => [item.previewId, item.fieldSelections]));
-    const selections: MaintenanceApplySelection[] = selected.map((preview) => ({
-      previewId: preview.id,
-      fieldSelections: fieldsByPreview.get(preview.id),
-    }));
-    const handle = await this.coordinator.beginApply({ sessionId: input.sessionId, selections });
+    const handle = await this.coordinator.beginApply({
+      sessionId: input.sessionId,
+      selections: (input.previewIds ?? items.map((item) => item.id)).map((previewId) => ({
+        previewId,
+        fieldSelections: fieldsByPreview.get(previewId),
+      })),
+    });
     void handle.completion.catch(() => undefined);
     return { sessionId: input.sessionId };
   }
@@ -153,36 +159,30 @@ export class MaintenanceService {
     return await this.coordinator.getActiveSession();
   }
 
+  /** The session's state without its movies, cheap enough to read often. */
+  getStatus(): MaintenanceSessionSnapshot | null {
+    return this.coordinator.getStatus();
+  }
+
   async automationTask(): Promise<(TaskLifecycleEvent & { updatedAt: string; durationMs: number | null }) | null> {
-    const session = await this.coordinator.getActiveSession();
+    const session = this.getStatus();
     if (!session) return null;
+    const { startedAt, completedAt } = session;
     return {
-      ...(await this.toLifecycleEvent({
-        ...session,
-        startedAt: session.timestamps.startedAt,
-        completedAt: session.timestamps.completedAt,
-      })),
-      updatedAt: session.timestamps.updatedAt.toISOString(),
+      ...(await this.toLifecycleEvent(session)),
+      updatedAt: session.updatedAt.toISOString(),
       durationMs:
-        session.timestamps.startedAt && session.timestamps.completedAt
-          ? session.timestamps.earlierPhasesMs +
-            session.timestamps.completedAt.getTime() -
-            session.timestamps.startedAt.getTime()
-          : null,
+        startedAt && completedAt ? session.earlierPhasesMs + completedAt.getTime() - startedAt.getTime() : null,
     };
   }
 
-  async updateDraft(input: {
-    sessionId: string;
-    previewId: string;
-    fieldSelections?: Record<string, "old" | "new">;
-  }): Promise<MaintenanceMutationAckDto> {
+  async updateDraft(input: MaintenanceUpdateDraftInput): Promise<MaintenanceMutationAckDto> {
     await this.coordinator.updateDraft(input);
     return { sessionId: input.sessionId };
   }
 
   async discardSession(input?: { sessionId?: string }): Promise<MaintenanceMutationAckDto> {
-    const sessionId = input?.sessionId ?? (await this.coordinator.getActiveSession())?.id ?? "";
+    const sessionId = input?.sessionId ?? this.getStatus()?.id ?? "";
     await this.coordinator.discardSession(input?.sessionId);
     return { sessionId };
   }
@@ -193,16 +193,27 @@ export class MaintenanceService {
 
   private async publishCoordinatorEvent(event: MaintenanceCoordinatorEvent): Promise<void> {
     switch (event.kind) {
-      case "session-changed":
-        this.taskEvents.lifecycle(
-          await this.toLifecycleEvent({
-            ...event.session,
-            startedAt: event.session.timestamps.startedAt,
-            completedAt: event.session.timestamps.completedAt,
-          }),
-        );
-        this.taskEvents.invalidate("maintenance");
+      case "session-changed": {
+        const { batchId, status, id } = event.session;
+        const stage = [id, batchId, status].join(":");
+        if (stage === this.announcedStage) {
+          this.taskEvents.invalidateSoon("maintenance");
+          return;
+        }
+        this.announcedStage = stage;
+        this.taskEvents.invalidate("maintenance", "activity");
+        if (!batchId) return;
+        // Only applying changes anything; each batch of the session is a run of its own to a webhook.
+        this.taskEvents.lifecycle({ ...(await this.toLifecycleEvent(event.session)), runId: batchId });
+        if (MAINTENANCE_FINISHED.has(status)) this.followUp.finished(batchId);
         return;
+      }
+      case "published": {
+        const { directories, newActors } = event.publication;
+        const configuration = await this.runtime.getConfiguration();
+        void this.followUp.published({ runId: event.batchId, directories, actors: newActors, configuration });
+        return;
+      }
       case "log": {
         const dto = toTaskEventDto({ ...event.event, taskId: event.sessionId });
         this.taskEvents.log(decorateTaskLog(dto));
@@ -211,25 +222,17 @@ export class MaintenanceService {
     }
   }
 
-  private async toLifecycleEvent(task: {
-    id: string;
-    rootId: string;
-    status: TaskLifecycleEvent["status"];
-    startedAt?: Date | null;
-    completedAt?: Date | null;
-    error: string | null;
-  }): Promise<TaskLifecycleEvent> {
+  private async toLifecycleEvent(session: MaintenanceSessionSnapshot): Promise<TaskLifecycleEvent> {
+    const root = await this.mediaRoots.get(session.rootId).catch(() => null);
     return {
-      id: task.id,
+      id: session.id,
       kind: "maintenance",
-      rootId: task.rootId,
-      rootDisplayName:
-        (await this.mediaRoots.list()).roots.find((root) => root.id === task.rootId)?.displayName ??
-        "Unknown media directory",
-      status: task.status,
-      startedAt: task.startedAt?.toISOString() ?? null,
-      completedAt: task.completedAt?.toISOString() ?? null,
-      error: task.error,
+      rootId: session.rootId,
+      rootDisplayName: root?.displayName ?? "Unknown media directory",
+      status: session.status,
+      startedAt: session.startedAt?.toISOString() ?? null,
+      completedAt: session.completedAt?.toISOString() ?? null,
+      error: session.error,
     };
   }
 }

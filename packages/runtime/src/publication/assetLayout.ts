@@ -154,7 +154,7 @@ export const resolvePublicationAssetLayout = async (input: {
 
   if (config.download.landscapeBadges) stage(names.landscape);
 
-  if (config.download.downloadFanart && input.assetDecisions?.fanart !== "preserve") {
+  if (config.download.downloadFanart) {
     for (const ext of imageExtensions) {
       const name = `${parse(names.fanart).name}${ext}`;
       stage(name);

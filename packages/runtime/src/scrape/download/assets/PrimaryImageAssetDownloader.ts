@@ -44,6 +44,8 @@ export class PrimaryImageAssetDownloader implements AssetDownloader {
         assets[task.key] = existingAsset;
         continue;
       }
+      // Preserving an image the movie lacks leaves it without one.
+      if (plan.assetDecisions[task.key] === "preserve") continue;
 
       if (task.candidates.length > 0) {
         pendingPrimaryTasks.push(task);
@@ -143,7 +145,7 @@ export class PrimaryImageAssetDownloader implements AssetDownloader {
 
   private async deriveSmallPosterFromThumb(context: DownloadExecutionContext): Promise<void> {
     const { assets, logger, plan } = context;
-    if (!plan.config.download.downloadPoster) {
+    if (!plan.config.download.downloadPoster || plan.assetDecisions.poster === "preserve") {
       return;
     }
     if (

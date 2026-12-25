@@ -252,15 +252,15 @@ describe("AggregationService", () => {
     expect(dmmResult?.reason).toBe("timeout");
   });
 
-  it("uses configured durationSeconds priority instead of completion order", async () => {
+  it("uses configured priorities instead of completion order", async () => {
     const siteResults = makeSiteResults(
       [Website.AVBASE, { title: undefined, durationSeconds: 8_100, thumb_url: undefined }],
       [Website.DMM_TV, { durationSeconds: 7_200, thumb_url: "https://dmmtv.example/thumb.jpg" }],
     );
 
     const provider = new MultiResultCrawlerProvider(siteResults, {
-      [Website.AVBASE]: 0,
-      [Website.DMM_TV]: 30,
+      [Website.AVBASE]: 30,
+      [Website.DMM_TV]: 0,
     });
     const config = makeConfig({
       scrape: {
@@ -278,6 +278,8 @@ describe("AggregationService", () => {
     expect(result).not.toBeNull();
     expect(result?.data.durationSeconds).toBe(7_200);
     expect(result?.sources.durationSeconds).toBe(Website.DMM_TV);
+    // The movie's own site has no field priority: it follows the order of the enabled sites.
+    expect(result?.data.website).toBe(Website.AVBASE);
   });
 
   it("prefers FC2HUB ahead of JAVDB for FC2 family metadata under the default priorities", async () => {

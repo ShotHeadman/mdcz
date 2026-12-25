@@ -1,8 +1,8 @@
 export const toDmmMovieNumber = (value: string, requestedNumber: string): string => {
-  const match = value.trim().match(/^(\d*)([a-z]+)[-_]?(\d+)$/iu);
+  const match = value.trim().match(/^(?:h_\d+|(\d*))([a-z]+)[-_]?(\d+)$/iu);
   if (!match) return value;
-  // DMM adds a numeric supplier namespace (e.g. 118abf075); amateur codes retain their own numeric prefix.
-  const prefix = /^\d/u.test(requestedNumber.trim()) ? match[1] : "";
+  // DMM adds a supplier namespace (e.g. 118abf075, h_113sw00130); amateur codes retain their own numeric prefix.
+  const prefix = /^\d/u.test(requestedNumber.trim()) ? (match[1] ?? "") : "";
   return `${prefix}${match[2].toUpperCase()}-${BigInt(match[3]).toString().padStart(3, "0")}`;
 };
 

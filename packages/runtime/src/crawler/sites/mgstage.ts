@@ -16,7 +16,7 @@ type CheerioInput = Parameters<CheerioAPI>[0];
 
 export class MGStageCrawler extends BaseCrawler {
   static readonly numberPattern =
-    /^(?:\d{3}[A-Z]+|SIRO|LUXU|GANA|ARA|MAAN|SCUTE|S-CUTE|SPAY|KIRAY|NAMA|MIUM|ABF|ABP|ABW|ABS|CHN|ENF|ESK|MBM|MGT|PPT|RDT|STARS|SDDE|SDJS|SDAB)[-_]?\d+$/iu;
+    /^(?:\d{3}[A-Z]+|SIRO|LUXU|GANA|ARA|MAAN|SCUTE|S-CUTE|SPAY|KIRAY|NAMA|MIUM|ABF|ABP|ABW|ABS|CHN|ENF|ESK|MBM|MGT|PPT|RDT|TEM|TKT|YRH|FIV|SGA|KBI|NTR|NDY|STARS|SDDE|SDJS|SDAB)[-_]?\d+$/iu;
   site(): Website {
     return Website.MGSTAGE;
   }
@@ -35,7 +35,11 @@ export class MGStageCrawler extends BaseCrawler {
       return null;
     }
 
-    return `${MGSTAGE_BASE_URL}/search/cSearch.php?search_word=${encodeURIComponent(number)}`;
+    // MGStage search requires the numeric part to be 3-digit padded without extra leading zeros (e.g. 300MIUM-123).
+    const match = number.match(/^(\d*[A-Z]+(?:-[A-Z]+)?)[-_]?0*(\d+)$/iu);
+    const searchWord = match ? `${match[1].toUpperCase()}-${match[2].padStart(3, "0")}` : number;
+
+    return `${MGSTAGE_BASE_URL}/search/cSearch.php?search_word=${encodeURIComponent(searchWord)}`;
   }
 
   protected async parseSearchPage(context: Context, $: CheerioAPI, _searchUrl: string): Promise<string | null> {

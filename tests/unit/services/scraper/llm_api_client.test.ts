@@ -8,12 +8,15 @@ import {
 } from "@mdcz/shared/llm";
 import { describe, expect, it, vi } from "vitest";
 
-const response = (data: unknown, ok = true, status = ok ? 200 : 400) => ({
+const { sleepMock } = vi.hoisted(() => ({ sleepMock: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("node:timers/promises", () => ({ setTimeout: sleepMock }));
+
+const response = (data: unknown, ok = true, status = ok ? 200 : 400, headers = {}) => ({
   ok,
   status,
   statusText: ok ? "OK" : "Bad Request",
   resolvedUrl: "",
-  headers: new Headers(),
+  headers: new Headers(headers),
   data,
 });
 
@@ -27,6 +30,7 @@ const textRequest = (overrides: {
   temperature?: number;
   model?: string;
   apiKey?: string;
+  maxRetries?: number;
 }) => ({
   model: overrides.model ?? "model",
   apiKey: overrides.apiKey ?? "",
@@ -211,6 +215,25 @@ describe("LlmApiClient", () => {
       ),
     ).rejects.toMatchObject({ status: 400, message: expect.stringContaining("unsupported parameter") });
     expect(postJsonDetailed).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { name: "a capped Retry-After", headers: { "Retry-After": "120" }, limited: 2, delays: [15_000, 15_000], calls: 3 },
+    { name: "growing delays", headers: {}, limited: Number.POSITIVE_INFINITY, delays: [1000, 2000, 4000], calls: 4 },
+  ])("asks again after HTTP 429 up to maxRetries times, with $name", async ({ headers, limited, delays, calls }) => {
+    sleepMock.mockClear();
+    const postJsonDetailed = vi.fn(async () =>
+      postJsonDetailed.mock.calls.length > limited
+        ? response({ output_text: "ok" })
+        : response({ error: { message: "slow down" } }, false, 429, headers),
+    );
+    const answer = new LlmApiClient({ postJsonDetailed } as never).generateText(
+      textRequest({ baseUrl: "", apiFormat: "responses", reasoning: "default", maxRetries: 3 }),
+    );
+    if (Number.isFinite(limited)) await expect(answer).resolves.toBe("ok");
+    else await expect(answer).rejects.toMatchObject({ status: 429 });
+    expect(postJsonDetailed).toHaveBeenCalledTimes(calls);
+    expect(sleepMock.mock.calls.map(([delay]) => delay)).toEqual(delays);
   });
 
   it("preserves transport failures with their cause", async () => {

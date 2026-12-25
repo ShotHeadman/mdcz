@@ -122,11 +122,10 @@ describe("shared output steps", () => {
     expect(callerSceneProgress).toHaveBeenCalledWith(1, 2);
   });
 
-  it("writes prepared NFO with injected probe and tag builder", async () => {
+  it("writes prepared NFO with injected tag builder", async () => {
     const crawlerData = createCrawlerData();
     const fileInfo = createFileInfo();
     const assets: DownloadedAssets = { downloaded: [], sceneImages: [] };
-    const probeVideoMetadata = vi.fn().mockResolvedValue({ durationSeconds: 120 });
     const buildTags: NonNullable<NfoOptions["buildTags"]> = () => ["tag"];
     const writeNfo = vi.fn().mockResolvedValue("/output/ABC-123.nfo");
     const result = await writePreparedNfo({
@@ -139,12 +138,10 @@ describe("shared output steps", () => {
       fileInfo,
       nfoGenerator: { writeNfo } as unknown as NfoGenerator,
       nfoPath: "/output/ABC-123.nfo",
-      probeVideoMetadata,
-      sourceVideoPath: fileInfo.filePath,
+      videoMeta: { durationSeconds: 120 },
     });
 
     expect(result).toBe("/output/ABC-123.nfo");
-    expect(probeVideoMetadata).toHaveBeenCalledWith(fileInfo.filePath);
     expect(writeNfo).toHaveBeenCalledWith(
       "/output/ABC-123.nfo",
       crawlerData,

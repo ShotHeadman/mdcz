@@ -4,6 +4,7 @@ export const pending: Messages["pending"] = {
   title: "待处理",
   empty: "没有需要处理的项目。",
   loadFailed: (error: string) => `无法加载待处理列表：${error}`,
+  detailLoadFailed: (error: string) => `无法加载详情：${error}`,
   kinds: {
     no_number: "未识别到番号",
     not_found: "所有站点均未找到",
@@ -24,6 +25,7 @@ export const pending: Messages["pending"] = {
   library: "库",
   noLibrary: "未指定库",
   updated: (value: string) => `更新于 ${value}`,
+  scraping: "已在刮削任务中",
   siteResultsTitle: "各站点结果",
   noSiteResults: "暂无站点查询记录。",
   siteResult: {

@@ -213,7 +213,7 @@ describe("JavdbCrawler", () => {
         `,
         detailHtml: `
           <html><head><title> Sign in | JavDB </title></head><body>
-            <form action="/user_sessions" accept-charset="UTF-8" method="post"><input name="email" /></form>
+            <div data-auth-page-value="true"><form action="/auth/signin" method="post"><input name="email" /></form></div>
           </body></html>
         `,
         cookies: undefined,
@@ -221,12 +221,25 @@ describe("JavdbCrawler", () => {
           expect(data.result).toMatchObject({ success: false, reason: "login_wall" });
         },
       },
+      {
+        number: "SNOS-461",
+        searchUrl: "https://javdb.com/search?q=SNOS-461",
+        searchHtml: `
+          <html><head><title> Sign in | JavDB </title></head><body>
+            <div data-auth-page-value="true"><form action="/auth/signin" method="post"><input name="email" /></form></div>
+          </body></html>
+        `,
+        cookies: undefined,
+        assert: (data: ReturnType<JavdbCrawler["crawl"]> extends Promise<infer T> ? T : never) => {
+          expect(data.result).toMatchObject({ success: false, reason: "rate_limited" });
+        },
+      },
     ];
 
     for (const { number, searchUrl, detailUrl, searchHtml, detailHtml, cookies, baseUrl, assert } of cases) {
       const fixtures = new Map<string, string>([
         [searchUrl, searchHtml],
-        [detailUrl, detailHtml],
+        ...(detailUrl ? [[detailUrl, detailHtml] as const] : []),
       ]);
       const networkClient = new FixtureNetworkClient(fixtures);
       const crawler = new JavdbCrawler(withGateway(networkClient));
@@ -237,10 +250,9 @@ describe("JavdbCrawler", () => {
         options: { cookies, baseUrl },
       });
 
-      expect(networkClient.requests.map(({ headers }) => headers.get("accept-language"))).toEqual([
-        "zh-TW,zh;q=0.9",
-        "zh-TW,zh;q=0.9",
-      ]);
+      expect(networkClient.requests.map(({ headers }) => headers.get("accept-language"))).toEqual(
+        [...fixtures.keys()].map(() => "zh-TW,zh;q=0.9"),
+      );
       assert(response as Awaited<ReturnType<JavdbCrawler["crawl"]>>);
     }
   });

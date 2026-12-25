@@ -16,6 +16,13 @@ import { isAbortError, throwIfAborted } from "./utils/abort";
 /** Fields whose published translation is already decided; a present key with no value publishes the source text. */
 export type SettledTranslations = Partial<Record<"title" | "plot", string | undefined>>;
 
+export interface TranslatedCrawlerData {
+  data: CrawlerData;
+  error: string | null;
+  /** Fields the engine was asked for and did not translate. */
+  failed: Array<"title" | "plot">;
+}
+
 export interface TranslateServiceOptions {
   logger?: RuntimeLogger;
   llmApiClient?: LlmApiClient;
@@ -34,7 +41,7 @@ export class TranslateService {
   constructor(networkClient: RuntimeNetworkClient, options: TranslateServiceOptions = {}) {
     this.logger = options.logger ?? noopRuntimeLogger;
     const llmApiClient = options.llmApiClient ?? new LlmApiClient(networkClient);
-    this.openAiTranslator = new OpenAiTranslator(this.logger, llmApiClient, networkClient);
+    this.openAiTranslator = new OpenAiTranslator(llmApiClient, networkClient);
     this.translators = {
       google: new GoogleTranslator(networkClient).translate,
       deepl: new DeeplTranslator(networkClient).translate,
@@ -49,9 +56,9 @@ export class TranslateService {
     signal?: AbortSignal,
     settled: SettledTranslations = {},
     kept: ReadonlySet<keyof CrawlerData> = new Set(),
-  ): Promise<{ data: CrawlerData; error: string | null }> {
+  ): Promise<TranslatedCrawlerData> {
     if (!config.translate.enableTranslation) {
-      return { data: { ...data, title_zh: settled.title, plot_zh: settled.plot }, error: null };
+      return { data: { ...data, title_zh: settled.title, plot_zh: settled.plot }, error: null, failed: [] };
     }
 
     throwIfAborted(signal);
@@ -133,6 +140,7 @@ export class TranslateService {
         genres: mappedGenres,
       },
       error: translationError,
+      failed: (["title", "plot"] as const).filter((field) => fields[field].source && !fields[field].translated),
     };
   }
 

@@ -32,7 +32,7 @@ export class AutomationRequestError extends Error {
   }
 }
 
-const MAX_TRACKED_WEBHOOK_TASKS = 1_000;
+const MAX_TRACKED_WEBHOOK_RUNS = 1_000;
 const MAX_QUEUED_DELIVERIES = 1_000;
 const DELIVERY_TIMEOUT_MS = 10_000;
 const DIGEST_CHECK_INTERVAL_MS = 10 * 60 * 1000;
@@ -75,7 +75,7 @@ export class AutomationService {
   };
   readonly #queue: Array<() => Promise<void>> = [];
   #delivering = false;
-  readonly #taskDeliveryPhases = new Map<string, number>();
+  readonly #deliveryPhases = new Map<string, number>();
   #pendingSinceLastMessage = 0;
   #digestTimer?: ReturnType<typeof setInterval>;
   #unsubscribeLifecycle?: () => void;
@@ -233,13 +233,14 @@ export class AutomationService {
   private enqueueWebhook(configuration: Configuration, task: TaskLifecycleEvent, terminal: boolean): void {
     const phase = task.status === "running" ? WEBHOOK_PHASE_STARTED : terminal ? WEBHOOK_PHASE_TERMINAL : 0;
     if (phase === 0) return;
-    const deliveredPhases = this.#taskDeliveryPhases.get(task.id) ?? 0;
+    const runId = task.runId ?? task.id;
+    const deliveredPhases = this.#deliveryPhases.get(runId) ?? 0;
     if ((deliveredPhases & phase) !== 0) return;
-    this.#taskDeliveryPhases.set(task.id, deliveredPhases | phase);
+    this.#deliveryPhases.set(runId, deliveredPhases | phase);
     // Terminal tombstones are kept until eviction so a repeated terminal event is not delivered twice.
-    if (this.#taskDeliveryPhases.size > MAX_TRACKED_WEBHOOK_TASKS) {
-      const oldestTaskId = this.#taskDeliveryPhases.keys().next().value;
-      if (oldestTaskId !== undefined) this.#taskDeliveryPhases.delete(oldestTaskId);
+    if (this.#deliveryPhases.size > MAX_TRACKED_WEBHOOK_RUNS) {
+      const oldestRunId = this.#deliveryPhases.keys().next().value;
+      if (oldestRunId !== undefined) this.#deliveryPhases.delete(oldestRunId);
     }
     const payload = this.toWebhookEvent(task);
     const { webhookUrl, webhookSecret } = configuration.notifications;

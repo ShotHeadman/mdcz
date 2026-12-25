@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import { registeredMediaLocations } from "@mdcz/runtime";
 import type { CrawlerProvider } from "@mdcz/runtime/crawler";
 import { resolveDesktopInputRootPath } from "@mdcz/runtime/library";
@@ -34,16 +35,19 @@ import { TOOL_DEFINITIONS } from "@mdcz/shared/toolCatalog";
 import type { ServerConfigService } from "./configService";
 import type { MediaRootService } from "./mediaRootService";
 import type { ServerPersistenceService } from "./persistenceService";
+import type { PublicationFollowUp } from "./publicationFollowUp";
 import type { ScrapeService } from "./scrapeService";
 
 export interface ToolsServiceDependencies {
   networkClient: NetworkClient;
   crawlerProvider: CrawlerProvider;
   imageHostCooldownStore: ImageHostCooldownStore;
+  followUp: PublicationFollowUp;
 }
 
 export class ToolsService {
   private readonly networkClient: NetworkClient;
+  private readonly followUp: PublicationFollowUp;
   private readonly crawlerProvider: CrawlerProvider;
   private readonly translate: TranslateService;
   private readonly localScanService = new LocalScanService(async (paths) => {
@@ -62,6 +66,7 @@ export class ToolsService {
     deps: ToolsServiceDependencies,
   ) {
     this.networkClient = deps.networkClient;
+    this.followUp = deps.followUp;
     this.crawlerProvider = deps.crawlerProvider;
     this.translate = new TranslateService(deps.networkClient);
     this.llmApiClient = new LlmApiClient(deps.networkClient);
@@ -150,6 +155,7 @@ export class ToolsService {
             });
           }
           const state = await this.persistence.getState();
+          const directories = new Set<string>();
           const results = await applyBatchNfoTranslations(
             items,
             config,
@@ -161,10 +167,12 @@ export class ToolsService {
                 outputs: state.repositories.library,
                 library: state.repositories.library,
                 roots: await this.mediaRoots.listRoots(),
+                onPublished: (paths) => paths.forEach((path) => void directories.add(dirname(path))),
               },
             },
             { mode: input.mode, maxBatchItems: input.batchSize },
           );
+          void this.followUp.published({ directories: [...directories], configuration: config });
           return { toolId: input.toolId, ok: results.every((item) => item.success), data: { results } };
         }
         if (!input.text) throw new Error("Text translation requires text");
@@ -192,14 +200,20 @@ export class ToolsService {
             });
           }
           const state = await this.persistence.getState();
+          const directories = new Set<string>();
           const results = await applyAmazonPosters(items, config, {
             downloadManager: this.downloadManager,
             localScanService: this.localScanService,
             nfoGenerator: this.nfoGenerator,
             dataDir: this.config.runtimePaths.dataDir,
             libraries: state.repositories.mediaLibraries.list(),
-            publication: { library: state.repositories.library, roots: await this.mediaRoots.listRoots() },
+            publication: {
+              library: state.repositories.library,
+              roots: await this.mediaRoots.listRoots(),
+              onPublished: (paths) => paths.forEach((path) => void directories.add(dirname(path))),
+            },
           });
+          void this.followUp.published({ directories: [...directories], configuration: config });
           return { toolId: input.toolId, ok: results.every((item) => item.success), data: { results } };
         }
         if (!input.rootDir) throw new Error("Amazon poster scan requires a root directory");

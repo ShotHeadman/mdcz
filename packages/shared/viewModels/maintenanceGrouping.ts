@@ -1,6 +1,8 @@
+import { getDefaultMaintenanceFieldSelection, type MaintenanceSessionDraft } from "@mdcz/shared/maintenanceTasks";
 import type {
   LandscapeUpdate,
   LocalScanEntry,
+  MaintenanceAddition,
   MaintenanceItemResult,
   MaintenancePreviewItem,
   PathDiff,
@@ -17,6 +19,8 @@ export interface MaintenanceEntryGroup extends RendererGroup<LocalScanEntry> {
 interface BuildMaintenanceEntryGroupsOptions {
   itemResults?: Record<string, MaintenanceItemResult>;
   previewResults?: Record<string, MaintenancePreviewItem>;
+  /** The sides picked by hand, by file; without them every field takes its default side. */
+  fieldSelections?: MaintenanceSessionDraft["fieldSelections"];
 }
 
 interface MaintenanceExecutionGroupSummary {
@@ -44,12 +48,15 @@ interface MaintenanceGroupExecutionState {
 interface MaintenanceGroupPreviewState {
   blockedPreview?: MaintenancePreviewItem;
   changedPathItems: Array<{ entry: LocalScanEntry; pathDiff: PathDiff }>;
+  /** Fields applying changes: a difference whose old side is kept is not one. */
   diffCount: number;
   hasPathChange: boolean;
   hasPreview: boolean;
   ready: boolean;
   poster?: PosterRebuild;
   landscape?: LandscapeUpdate;
+  additions: MaintenanceAddition[];
+  translationError?: string;
 }
 
 export interface MaintenanceEntryGroupViewModel extends MaintenanceEntryGroup {
@@ -230,7 +237,7 @@ export const buildMaintenanceEntryGroups = (
 
 const buildPreviewState = (
   group: MaintenanceEntryGroup,
-  previewResults: Record<string, MaintenancePreviewItem>,
+  { previewResults = {}, fieldSelections = {} }: BuildMaintenanceEntryGroupsOptions,
 ): MaintenanceGroupPreviewState => {
   const changedPathItems = group.items.flatMap((entry) => {
     const pathDiff = previewResults[entry.fileId]?.pathDiff;
@@ -246,12 +253,22 @@ const buildPreviewState = (
     hasPreview,
     ready,
     blockedPreview,
-    diffCount: Math.max(0, ...group.previewItems.map((preview) => preview.fieldDiffs?.length ?? 0)),
+    diffCount: Math.max(
+      0,
+      ...group.previewItems.map(
+        ({ fileId, fieldDiffs = [] }) =>
+          fieldDiffs.filter(
+            (diff) => (fieldSelections[fileId]?.[diff.field] ?? getDefaultMaintenanceFieldSelection(diff)) === "new",
+          ).length,
+      ),
+    ),
     changedPathItems,
     hasPathChange: changedPathItems.length > 0,
-    // The parts of a movie share its images, so they agree.
+    // The parts of a movie share its metadata and images, so they agree.
     poster: group.previewItems.find((preview) => preview.poster)?.poster,
     landscape: group.previewItems.find((preview) => preview.landscape)?.landscape,
+    additions: group.previewItems.find((preview) => preview.additions?.length)?.additions ?? [],
+    translationError: group.previewItems.find((preview) => preview.translationError)?.translationError,
   };
 };
 
@@ -285,7 +302,6 @@ export const buildMaintenanceEntryViewModel = (
   entries: LocalScanEntry[],
   options: BuildMaintenanceEntryGroupsOptions = {},
 ): MaintenanceEntryCollectionViewModel => {
-  const previewResults = options.previewResults ?? {};
   let previewTotalCount = 0;
   let previewReadyCount = 0;
   let previewBlockedCount = 0;
@@ -297,7 +313,7 @@ export const buildMaintenanceEntryViewModel = (
   const executableEntries: LocalScanEntry[] = [];
 
   const groups = buildMaintenanceEntryGroups(entries, options).map((group) => {
-    const previewState = buildPreviewState(group, previewResults);
+    const previewState = buildPreviewState(group, options);
     const executionState = buildExecutionState(group);
     const executableItems = previewState.ready ? group.items : [];
 

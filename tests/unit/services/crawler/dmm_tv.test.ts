@@ -1,7 +1,7 @@
 import { DmmTvCrawler } from "@mdcz/runtime/crawler/sites/dmm/dmm_tv";
-import { NetworkClient } from "@mdcz/runtime/network";
+import { NetworkClient, SiteError } from "@mdcz/runtime/network";
 import { Website } from "@mdcz/shared/enums";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { FixtureNetworkClient, withGateway } from "./fixtures";
 
@@ -103,9 +103,10 @@ class BodyAwareDmmTvNetworkClient extends NetworkClient {
 }
 
 describe("DmmTvCrawler", () => {
-  it("classifies login-wall detail pages", async () => {
+  it("classifies login-wall detail pages and stops at the first rate-limited reply", async () => {
     const number = "DLDSS-463";
     const guessedDetailUrl = "https://video.dmm.co.jp/av/content/?id=1dldss00463";
+    const graphqlUrl = "https://api.video.dmm.co.jp/graphql";
     const detailHtml = `
       <html>
         <head>
@@ -122,7 +123,7 @@ describe("DmmTvCrawler", () => {
     const networkClient = new FixtureNetworkClient(
       new Map<string, unknown>([
         [guessedDetailUrl, detailHtml],
-        ["https://api.video.dmm.co.jp/graphql", { data: {} }],
+        [graphqlUrl, { data: {} }],
       ]),
     );
     const crawler = new DmmTvCrawler(withGateway(networkClient));
@@ -138,6 +139,19 @@ describe("DmmTvCrawler", () => {
     }
 
     expect(response.result.error).toBe("DMM_TV: login wall");
+
+    const limited = new FixtureNetworkClient(
+      new Map<string, unknown>([
+        [guessedDetailUrl, detailHtml],
+        [graphqlUrl, new SiteError("rate_limited", "HTTP 429")],
+      ]),
+    );
+    const search = vi.spyOn(limited, "postJson");
+    await expect(new DmmTvCrawler(withGateway(limited)).crawl({ number, site: Website.DMM_TV })).rejects.toMatchObject({
+      reason: "rate_limited",
+    });
+    expect(search).toHaveBeenCalledOnce();
+    expect(limited.requests).toEqual([]);
   });
 
   it("searches GraphQL for a real content id when guessed ids miss", async () => {

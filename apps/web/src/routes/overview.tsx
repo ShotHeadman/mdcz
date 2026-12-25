@@ -85,7 +85,13 @@ export function OverviewPage() {
           </div>
           <RecentAcquisitionsGrid
             getImageSrc={(path, item) =>
-              getLibraryAssetSrc({ format: "webp", path, rootId: item.thumbnailRootId ?? item.rootId, width: 400 })
+              getLibraryAssetSrc({
+                format: "webp",
+                path,
+                revision: item.lastRefreshedAt ?? item.completedAt,
+                rootId: item.thumbnailRootId ?? item.rootId,
+                width: 400,
+              })
             }
             isError={overviewQ.isError}
             isLoading={overviewQ.isLoading}

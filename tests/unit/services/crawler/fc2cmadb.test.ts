@@ -38,7 +38,6 @@ describe("Fc2CmaDbCrawler", () => {
         release_date: "2025-04-03",
         durationSeconds: 3080,
         thumb_url: cover,
-        poster_url: cover,
       },
     });
   });

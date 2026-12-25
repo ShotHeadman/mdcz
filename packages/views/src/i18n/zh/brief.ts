@@ -193,8 +193,8 @@ export const brief: Messages["brief"] = {
       addField: "添加字段",
       findField: "查找设置…",
       noField: "没有匹配的设置",
-      tryPrompt: "试译",
-      runTrial: "用此提示词翻译一段样例",
+      trial: "试译",
+      runTrial: "按此要求翻译一段样例",
     },
     confirm: {
       scrape: (count, library) => `将 ${count} 个文件刮削到 ${library}`,

@@ -137,7 +137,8 @@ const translateSchema = z.object({
   baiduAppId: z.string().default(""),
   baiduSecretKey: z.string().default(""),
   baiduApiKey: z.string().default(""),
-  llmPrompt: z.string().default("自动识别原文语言，将以下内容翻译为{lang}。只输出最终翻译结果。\\n{content}"),
+  /** Requirements added to the built-in translation prompts. */
+  llmInstructions: z.string().default(""),
   targetLanguage: translationTargetSchema,
 });
 
@@ -210,8 +211,8 @@ const personSyncSchema = z.object({
   personImageSources: z.array(z.enum(ACTOR_IMAGE_SOURCE_OPTIONS)).default(["local", "gfriends", "official", "avbase"]),
   downloadActorPhotos: z.boolean().default(true),
   /**
-   * After a scrape run, syncs the actors it published on every server that was asked to scan the published folders
-   * (`notifyAfterPublish`); other servers never create those people.
+   * After a scrape run or maintenance batch, syncs the actors it published on every server that was asked to scan the
+   * published folders (`notifyAfterPublish`); other servers never create those people.
    */
   syncAfterPublish: z.boolean().default(false),
   /** Language of the labels MDCz writes into actor bios, such as height and blood type. */
@@ -504,6 +505,10 @@ const aggregationSchema = z
     }
   });
 
+/** Accepts standard hyphenated UUIDs and the 32-hex dashless user IDs Jellyfin displays and returns. */
+export const isJellyfinUserId = (value: string): boolean =>
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[0-9a-f]{32})$/iu.test(value.trim());
+
 export const configurationSchema = z
   .object({
     network: networkSchema.default(() => networkSchema.parse({})),
@@ -533,10 +538,7 @@ export const configurationSchema = z
         message: "actorPhotoFolderNotAbsolute" satisfies ConfigIssueCode,
       });
 
-    if (
-      data.jellyfin.userId.trim().length > 0 &&
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(data.jellyfin.userId.trim())
-    ) {
+    if (data.jellyfin.userId.trim().length > 0 && !isJellyfinUserId(data.jellyfin.userId)) {
       ctx.addIssue({
         code: "custom",
         path: ["jellyfin", "userId"],

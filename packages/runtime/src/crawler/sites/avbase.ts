@@ -9,6 +9,7 @@ import { BaseCrawler } from "../base/BaseCrawler";
 import { parseDate } from "../base/parser";
 import type { Context } from "../base/types";
 import type { CrawlerRegistration } from "../registration";
+import { parseMinutesToSeconds } from "./helpers";
 
 const AVBASE_BASE_URL = "https://www.avbase.net";
 // AVBASE titles a work after its on-demand disc edition (BOD Blu-ray, DOD DVD), which is rarely the scraped release.
@@ -107,20 +108,6 @@ const toNonEmptyString = (value: unknown): string | undefined => {
   return normalized.length > 0 ? normalized : undefined;
 };
 
-const parseMinutesToSeconds = (value: string | undefined): number | undefined => {
-  if (!value) {
-    return undefined;
-  }
-
-  const match = value.match(/(\d{1,4})/u);
-  if (!match) {
-    return undefined;
-  }
-
-  const minutes = Number.parseInt(match[1], 10);
-  return Number.isFinite(minutes) ? minutes * 60 : undefined;
-};
-
 const formatDatePart = (value: number): string => {
   return String(value).padStart(2, "0");
 };
@@ -193,9 +180,16 @@ const ownText = ($: CheerioAPI, element: Parameters<CheerioAPI>[0]): string => {
 const extractActorNamesFromScope = ($: CheerioAPI, scope: Parameters<CheerioAPI>[0]): string[] => {
   return uniqueStrings(
     $(scope)
-      .find("a[href*='/talents/'] span")
+      .find("a[href*='/talents/']")
       .toArray()
-      .map((element) => toNonEmptyString($(element).text())),
+      // The name comes first; a note such as the role she plays may follow it.
+      .map((link) =>
+        $(link)
+          .find("span")
+          .toArray()
+          .map((element) => toNonEmptyString($(element).text()))
+          .find(Boolean),
+      ),
   );
 };
 

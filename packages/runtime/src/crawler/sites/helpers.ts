@@ -33,13 +33,8 @@ export const toAbsoluteUrl = (baseUrl: string, value: string | undefined): strin
   return new URL(value, baseUrl).href;
 };
 
-const normalizeSearchResultHref = (href: string): string => {
-  const hrefWithoutQuery = href.split(/[?#]/u)[0] ?? href;
-  return normalizeCode(hrefWithoutQuery);
-};
-
-const stripNumericPadding = (value: string): string =>
-  value.replace(/\d+/gu, (digits) => digits.replace(/^0+(?=\d)/u, ""));
+const normalizeSearchCode = (value: string): string =>
+  normalizeCode(value).replace(/\d+/gu, (digits) => digits.replace(/^0+(?=\d)/u, ""));
 
 type CheerioInput = Parameters<CheerioAPI>[0];
 
@@ -59,8 +54,8 @@ const findLabeledParent = (
 };
 
 /**
- * Search result URLs often encode the same number with separator or zero-padding variants.
- * Prefer the first href whose normalized form matches the expected number.
+ * Search result URLs often encode the same number with separator or zero-padding variants, behind a supplier prefix.
+ * Prefer the first href with a path segment that holds the expected number, and not a longer one (ABP-100 for ABP-010).
  * If nothing matches, return null instead of guessing from an unrelated candidate.
  */
 export const pickSearchResultDetailUrl = (
@@ -69,24 +64,22 @@ export const pickSearchResultDetailUrl = (
   expectedNumber: string,
 ): string | null => {
   const candidates = candidateHrefs.filter((href): href is string => typeof href === "string" && href.length > 0);
-  const normalizedExpected = normalizeCode(expectedNumber);
+  const expected = normalizeSearchCode(expectedNumber);
 
-  if (!normalizedExpected) {
+  if (!expected) {
     return candidates[0] ? (toAbsoluteUrl(baseUrl, candidates[0]) ?? null) : null;
   }
 
-  const normalizedExpectedWithoutPadding = stripNumericPadding(normalizedExpected);
-  for (const href of candidates) {
-    const normalizedHref = normalizeSearchResultHref(href);
-    if (
-      normalizedHref.includes(normalizedExpected) ||
-      stripNumericPadding(normalizedHref).includes(normalizedExpectedWithoutPadding)
-    ) {
-      return toAbsoluteUrl(baseUrl, href) ?? null;
-    }
-  }
-
-  return null;
+  const match = candidates.find((href) =>
+    href
+      .split(/[?#]/u)[0]
+      .split("/")
+      .some((segment) => {
+        const [, ...tails] = normalizeSearchCode(segment).split(expected);
+        return tails.some((tail) => !/^\d/u.test(tail));
+      }),
+  );
+  return match ? (toAbsoluteUrl(baseUrl, match) ?? null) : null;
 };
 
 export const extractParentTextByLabelSelector = (
@@ -126,6 +119,12 @@ export const normalizeFc2Number = (value: string): string => {
     .toUpperCase()
     .replace(/^FC2[\s_-]*(?:PPV[\s_-]*)?/u, "")
     .trim();
+};
+
+/** Reads a length given in minutes, such as `120`, `"120"` or `"120分"`. */
+export const parseMinutesToSeconds = (value: unknown): number | undefined => {
+  const minutes = Number(String(value ?? "").match(/\d+/u)?.[0]);
+  return minutes > 0 ? minutes * 60 : undefined;
 };
 
 export const parseClockDurationToSeconds = (value: string | undefined): number | undefined => {

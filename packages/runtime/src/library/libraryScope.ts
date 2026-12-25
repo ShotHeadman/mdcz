@@ -15,6 +15,7 @@ export const toLibraryEntryFilter = async (
   if (!configuration.download.downloadFanart) disabledResources.push("missingBackdrop");
   if (!configuration.download.downloadPoster) disabledResources.push("missingPoster");
   if (!configuration.download.generateNfo) disabledResources.push("noNfo");
+  if (configuration.download.nfoIgnoreFields.includes("plot")) disabledResources.push("missingSynopsis");
   return {
     query,
     multiVersion: input?.multiVersion,

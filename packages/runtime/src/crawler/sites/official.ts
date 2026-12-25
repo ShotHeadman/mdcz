@@ -6,7 +6,7 @@ import { BaseCrawler } from "../base/BaseCrawler";
 import { parseDate } from "../base/parser";
 import type { Context, SearchPageResolution } from "../base/types";
 import type { CrawlerRegistration } from "../registration";
-import { toAbsoluteUrl } from "./helpers";
+import { parseMinutesToSeconds, toAbsoluteUrl } from "./helpers";
 
 const MAKER_BY_PREFIX = new Map(
   OFFICIAL_MAKERS.flatMap((maker) => maker.prefixes.split(" ").map((prefix) => [prefix, maker] as const)),
@@ -56,7 +56,6 @@ export class OfficialCrawler extends BaseCrawler {
         ?.find("a[href*='/works/list/genre/']")
         .toArray()
         .map((element) => $(element).text().trim()) ?? [];
-    const minutes = Number.parseInt(info.get("収録時間")?.text().match(/\d+/u)?.[0] ?? "", 10);
     const image = $(".p-slider img").first();
     return {
       number,
@@ -68,7 +67,7 @@ export class OfficialCrawler extends BaseCrawler {
         (maker) => maker.domain.replace(/^www\./u, "") === new URL(detailUrl).hostname.replace(/^www\./u, ""),
       )?.studio,
       release_date: parseDate(info.get("発売日")?.text()),
-      durationSeconds: Number.isFinite(minutes) ? minutes * 60 : undefined,
+      durationSeconds: parseMinutesToSeconds(info.get("収録時間")?.text()),
       director: info.get("監督")?.text().trim() || undefined,
       plot: $(".p-workPage__text").first().text().trim() || undefined,
       series: info.get("シリーズ")?.text().trim() || undefined,

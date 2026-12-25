@@ -115,7 +115,7 @@ export function ImageOptionCard({
   const renderSrc = candidates[candidateIndex] ?? "";
   const resolvedWidth = width ?? (measuredSize?.src === renderSrc ? measuredSize.width : null);
   const resolvedHeight = height ?? (measuredSize?.src === renderSrc ? measuredSize.height : null);
-  const clickable = Boolean(onClick) && !loading && !empty;
+  const clickable = Boolean(onClick) && !loading;
 
   useEffect(() => {
     if (previousFirstCandidateRef.current === firstCandidate) {

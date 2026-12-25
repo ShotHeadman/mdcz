@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { filesystemPathKey, type MediaRoot, resolveRootRelativePath, toRootRelativePath } from "@mdcz/media-store";
 import type { Configuration } from "@mdcz/shared/config";
 import type { RootFileRef } from "@mdcz/shared/mediaRef";
 import type { FileInfo, UncensoredChoice } from "@mdcz/shared/types";
 import type { ManualScrapeOptions } from "./aggregation";
 import type { DirectoryInventory } from "./DirectoryInventory";
-import { normalizeTypedNumber, parseFileInfo } from "./utils/number";
+import { normalizeTypedNumber } from "./utils/number";
 
 export type MovieOwnership = RootFileRef & { movieId: string; fileId: string | null; kind: string; published: number };
 export interface MovieMember {
@@ -124,21 +124,11 @@ const expandLocalParts = async (
   if (member.ownerId || !member.fileInfo.part || !member.fileInfo.number.trim()) return;
   const root = await resolveRoot(member.source.rootId);
   const filePath = resolveRootRelativePath(root, member.source.relativePath);
-  const manualScrape = JSON.stringify(member.manualScrape ?? null);
-  for (const sibling of await inventory.mediaEntries(dirname(filePath))) {
-    const siblingPath = join(dirname(filePath), sibling.name);
-    const parsed = parseFileInfo(siblingPath, configuration.scrape);
-    if (parsed.number.trim().toUpperCase() !== member.fileInfo.number.trim().toUpperCase()) continue;
-    const relativePath = toRootRelativePath(root, siblingPath);
-    const queued = pending.some(
-      (item) =>
-        `${item.rootId}\0${item.relativePath}\0${JSON.stringify(item.manualScrape ?? null)}` ===
-        `${root.id}\0${relativePath}\0${manualScrape}`,
-    );
-    if (queued || owned.has(filesystemPathKey(await inventory.entryPath(siblingPath)))) continue;
+  for (const video of await inventory.videosOfMovie(filePath, member.fileInfo.number, configuration.scrape)) {
+    if (owned.has(filesystemPathKey(await inventory.entryPath(video.filePath)))) continue;
     pending.push({
       rootId: root.id,
-      relativePath,
+      relativePath: toRootRelativePath(root, video.filePath),
       manualScrape: member.manualScrape,
       uncensoredChoice: member.uncensoredChoice,
     });

@@ -370,7 +370,10 @@ export const settingsFields: Messages["settingsFields"] = {
       label: "服务类型",
       description: "使用自定义中转地址时，请手动选择对应的服务类型（如 Google 或 DeepSeek）。",
     },
-    "translate.llmPrompt": { label: "LLM 翻译提示词", aliases: ["提示词"] },
+    "translate.llmInstructions": {
+      label: "LLM 附加提示词",
+      description: "附加到内置提示词，例如「人名保留原文」。",
+    },
     "llm.temperature": {
       label: "温度",
       description: "控制输出随机性（0–2），值越低结果越稳定；留空使用服务端默认值。",

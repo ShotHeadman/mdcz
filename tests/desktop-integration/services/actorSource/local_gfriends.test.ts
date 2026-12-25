@@ -31,6 +31,7 @@ const createConfig = (overrides: Record<string, unknown> = {}) =>
 
 class FakeNetworkClient {
   readonly getJson = vi.fn(async (_url: string) => ({}));
+  readonly setDomainLimit = vi.fn();
 }
 
 const createCrawlerData = (overrides: Partial<CrawlerData> = {}): CrawlerData => ({

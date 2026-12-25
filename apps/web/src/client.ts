@@ -108,6 +108,7 @@ export const getLibraryPosterSrc = (entry: LibraryEntryDto): string =>
   getLibraryAssetSrc({
     format: "webp",
     path: entry.thumbnailPath,
+    revision: entry.lastRefreshedAt ?? entry.createdAt,
     rootId: entry.thumbnailRootId ?? entry.fileRefs.find((file) => file.id === entry.displayFileId)?.rootId,
     width: 160,
   });
@@ -335,7 +336,7 @@ export const api: ServerApiContract = {
   scrape: {
     actorSyncStatus: () => trpcQuery("scrape.actorSyncStatus"),
     cancelActorSync: (input) => trpcMutation("scrape.cancelActorSync", input),
-    liveRuns: () => trpcQuery("scrape.liveRuns"),
+    liveRuns: (input) => trpcQuery("scrape.liveRuns", input),
     snapshot: (input) => trpcQuery("scrape.snapshot", input),
     removeRecord: (input) => trpcMutation("scrape.removeRecord", input),
     history: (input) => trpcQuery("scrape.history", input),
@@ -369,28 +370,48 @@ const taskEventsUrl = (): string => {
   return `${resolveDefaultApiBase()}/events/tasks${token ? `?token=${encodeURIComponent(token)}` : ""}`;
 };
 
+/** Twice the server's heartbeat interval. */
+const STREAM_SILENCE_LIMIT_MS = 60_000;
+
+/** Every (re)connect starts with a `ready` invalidation, which stands in for the events missed in between. */
 export const subscribeTaskNotifications = (handlers: {
   onNotification?: (payload: TaskNotificationDto) => void;
   onError?: () => void;
   onHeartbeat?: () => void;
-  onOpen?: () => void;
 }): (() => void) => {
   if (DEMO) {
-    handlers.onOpen?.();
+    handlers.onHeartbeat?.();
     return () => {};
   }
-  const eventSource = new EventSource(taskEventsUrl());
-  eventSource.addEventListener("open", () => {
-    handlers.onOpen?.();
-  });
-  eventSource.addEventListener("error", () => {
-    handlers.onError?.();
-  });
-  eventSource.addEventListener("heartbeat", () => {
-    handlers.onHeartbeat?.();
-  });
-  eventSource.addEventListener("notification", (event) => {
-    handlers.onNotification?.(JSON.parse(event.data) as TaskNotificationDto);
-  });
-  return () => eventSource.close();
+  let eventSource: EventSource;
+  let silenceTimer: ReturnType<typeof setTimeout>;
+  const restartSilenceTimer = (): void => {
+    clearTimeout(silenceTimer);
+    // The browser never replaces a stream that a proxy keeps open but stalls, or one that was refused outright.
+    silenceTimer = setTimeout(() => {
+      eventSource.close();
+      handlers.onError?.();
+      connect();
+    }, STREAM_SILENCE_LIMIT_MS);
+  };
+  const connect = (): void => {
+    eventSource = new EventSource(taskEventsUrl());
+    eventSource.addEventListener("error", () => {
+      handlers.onError?.();
+    });
+    eventSource.addEventListener("heartbeat", () => {
+      restartSilenceTimer();
+      handlers.onHeartbeat?.();
+    });
+    eventSource.addEventListener("notification", (event) => {
+      restartSilenceTimer();
+      handlers.onNotification?.(JSON.parse(event.data) as TaskNotificationDto);
+    });
+    restartSilenceTimer();
+  };
+  connect();
+  return () => {
+    clearTimeout(silenceTimer);
+    eventSource.close();
+  };
 };

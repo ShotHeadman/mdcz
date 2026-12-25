@@ -242,7 +242,6 @@ export class Fc2HubCrawler extends BaseFc2Crawler {
       studio,
       genres,
       thumbUrl: coverUrl,
-      posterUrl: coverUrl,
       plot,
       releaseDate: parseDate(movie?.datePublished) ?? undefined,
       durationSeconds: parseIsoDurationToSeconds(movie?.duration),

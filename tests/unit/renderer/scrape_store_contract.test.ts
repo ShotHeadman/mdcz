@@ -74,6 +74,17 @@ describe("scrape store contract", () => {
       { fileId: "retried-id", status: "processing", artworkRevision: "retry-run" },
     ]);
 
+    // An earlier run of the chain keeps following the library, but never goes back to an older revision.
+    const [published, failed] = completed.items;
+    const moved = { ...published, outputRootId: "root-1", outputRelativePath: "moved/a.mp4" };
+    useScrapeStore.getState().setSnapshot({ ...completed, items: [moved, failed] });
+    useScrapeStore.getState().setSnapshot({ ...completed, task: { ...completed.task, revision: 0 } });
+    expect(selectScrapeTaskId(useScrapeStore.getState())).toBe("retry-run");
+    expect(selectScrapeResults(useScrapeStore.getState())).toMatchObject([
+      { fileId: "item-success", output: { relativePath: "moved/a.mp4" } },
+      { fileId: "retried-id", status: "processing" },
+    ]);
+
     useScrapeStore.getState().setSnapshot(
       buildScrapeSnapshot({
         task: { ...completed.task, id: "rerun", previousTaskId: "retry-run", revision: 1 },

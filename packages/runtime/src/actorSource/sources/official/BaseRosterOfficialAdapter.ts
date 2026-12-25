@@ -1,4 +1,4 @@
-import { isUnrecoverableNetworkError, runWithSharedNetworkData } from "@mdcz/runtime/network";
+import { isUnrecoverableNetworkError, runWithNetworkSignal, runWithSharedNetworkData } from "@mdcz/runtime/network";
 import { CachedAsyncResolver } from "@mdcz/runtime/shared";
 import type { ActorSourceHint } from "../../types";
 import { createCacheBucket } from "./shared";
@@ -11,6 +11,8 @@ import type {
 
 // Every actor lookup checks the agency rosters, so a site that is down would otherwise be refetched for each actor.
 const ROSTER_FAILURE_TTL_MS = 5 * 60 * 1000;
+// Retries included: a lookup waits for every roster, so one agency's dead site holds up the movie being published.
+const ROSTER_TIMEOUT_MS = 10_000;
 
 interface RosterOfficialAdapterConfig {
   key: string;
@@ -46,7 +48,15 @@ export abstract class BaseRosterOfficialAdapter<TRoster> implements OfficialSite
 
     if (this.rosterFailure && Date.now() < this.rosterFailure.until) throw this.rosterFailure.error;
     try {
-      return await this.rosterResolver.resolve(this.key, async () => await runWithSharedNetworkData(loadRoster));
+      return await this.rosterResolver.resolve(this.key, async () => {
+        const timeout = AbortSignal.timeout(ROSTER_TIMEOUT_MS);
+        try {
+          return await runWithNetworkSignal(timeout, async () => await runWithSharedNetworkData(loadRoster));
+        } catch (error) {
+          if (!timeout.aborted) throw error;
+          throw new Error(`The roster didn't load within ${ROSTER_TIMEOUT_MS} ms`, { cause: error });
+        }
+      });
     } catch (error) {
       if (!isUnrecoverableNetworkError(error))
         this.rosterFailure = { error, until: Date.now() + ROSTER_FAILURE_TTL_MS };

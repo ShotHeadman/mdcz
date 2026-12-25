@@ -156,6 +156,7 @@ export interface LibraryOverviewEntryRecord {
   thumbnailRootId: string | null;
   lastKnownPath: string | null;
   createdAt: Date;
+  lastRefreshedAt: Date | null;
   hiddenFromRecentAt: Date | null;
 }
 
@@ -331,6 +332,14 @@ export class LibraryRepository {
 
   constructor(private readonly database: PersistenceDatabase) {}
 
+  get revision(): number {
+    return this.database.libraryRevision();
+  }
+
+  entryRevision(id: string): number {
+    return this.database.libraryRevision(id);
+  }
+
   publicationRoots() {
     return this.database.db.select({ id: mediaRoots.id, hostPath: mediaRoots.hostPath }).from(mediaRoots).all();
   }
@@ -484,12 +493,14 @@ export class LibraryRepository {
 
   async touchEntry(id: string, refreshedAt = new Date()): Promise<LibraryEntryRecord> {
     this.database.db.update(libraryItems).set({ lastRefreshedAt: refreshedAt }).where(eq(libraryItems.id, id)).run();
+    this.database.libraryChanged(id);
     return await this.getEntryById(id);
   }
 
   async hideFromRecent(id: string, hiddenAt = new Date()): Promise<LibraryEntryRecord> {
     await this.getLibraryItem(id);
     this.database.db.update(libraryItems).set({ hiddenFromRecentAt: hiddenAt }).where(eq(libraryItems.id, id)).run();
+    this.database.libraryChanged(id);
     return await this.getEntryById(id);
   }
 
@@ -532,6 +543,7 @@ export class LibraryRepository {
       })
       .where(eq(libraryItemFiles.id, file.id))
       .run();
+    this.database.libraryChanged(file.itemId);
   }
 
   async getEntryByFileId(fileId: string): Promise<LibraryEntryRecord> {
@@ -555,6 +567,7 @@ export class LibraryRepository {
         this.database.db.delete(libraryItems).where(eq(libraryItems.id, id)).run();
       }
     })();
+    this.database.libraryChanged(...ids);
   }
 
   async getEntry(rootId: string, rootRelativePath: string): Promise<LibraryEntryRecord> {
@@ -610,6 +623,24 @@ export class LibraryRepository {
       const item = itemMap.get(id);
       return item ? [toLibraryEntryRecord(item, filesByItem.get(id) ?? [], assetsByItem.get(id) ?? [])] : [];
     });
+  }
+
+  /** Keyed by the asked file ids; files no longer in the library are left out. */
+  async getEntriesByFileIds(fileIds: readonly string[]): Promise<Map<string, LibraryEntryRecord>> {
+    const files = this.database.db
+      .select({ id: libraryItemFiles.id, itemId: libraryItemFiles.itemId })
+      .from(libraryItemFiles)
+      .where(inArray(libraryItemFiles.id, [...fileIds]))
+      .all();
+    const entries = new Map(
+      (await this.getEntriesByIds(files.map((file) => file.itemId))).map((entry) => [entry.id, entry]),
+    );
+    return new Map(
+      files.flatMap((file) => {
+        const entry = entries.get(file.itemId);
+        return entry ? [[file.id, entry] as const] : [];
+      }),
+    );
   }
 
   async getAvailabilityEntriesByIds(ids: string[]): Promise<LibraryAvailabilityEntryRecord[]> {
@@ -883,12 +914,22 @@ export class LibraryRepository {
       .map((row) => row.id);
   }
 
+  /** One file of every movie the filter lists, which is enough to name the movie. */
+  refsMatching(filter: LibraryEntryFilter): Array<{ rootId: string; relativePath: string }> {
+    return this.database.db.all(
+      sql`SELECT root_id AS rootId, root_relative_path AS relativePath, min(id) FROM library_item_files
+        WHERE item_id IN (SELECT ${libraryItems.id} FROM library_items WHERE ${buildLibraryListWhere(filter) ?? sql`1`})
+        GROUP BY item_id`,
+    );
+  }
+
   /** Stops counting `filter.health` for every movie the filter lists. */
   ignoreHealth(filter: LibraryEntryFilter & { health: LibraryHealthIssue }): void {
     this.database.db.run(
       sql`INSERT OR IGNORE INTO library_health_ignores (item_id, issue)
         SELECT ${libraryItems.id}, ${filter.health} FROM library_items WHERE ${buildLibraryListWhere(filter)}`,
     );
+    this.database.libraryChanged();
   }
 
   /** Counts every issue again for the ignored movies the filter lists. */
@@ -898,6 +939,7 @@ export class LibraryRepository {
         SELECT ${libraryItems.id} FROM library_items WHERE ${buildLibraryListWhere({ ...filter, healthIgnored: true })}
       )`,
     );
+    this.database.libraryChanged();
   }
 
   async getOverviewSummary(recentLimit: number): Promise<LibraryOverviewSummary> {
@@ -951,6 +993,7 @@ export class LibraryRepository {
                 thumbnailRootId: thumbnail?.rootId ?? null,
                 lastKnownPath: representativeFile.lastKnownPath,
                 createdAt: item.createdAt,
+                lastRefreshedAt: item.lastRefreshedAt,
                 hiddenFromRecentAt: item.hiddenFromRecentAt,
               },
             ]
@@ -1063,11 +1106,11 @@ const unresolvedCondition = (
   if (issue !== "duplicate" && filter.disabledResources?.includes(issue)) return sql`0`;
   // A video copied as-is has no metadata because no site has it, so nothing it lacks is a problem to fix.
   if (issue !== "duplicate") return sql`${libraryItems.crawlerDataJson} IS NOT NULL AND ${HEALTH_CONDITIONS[issue]}`;
-  // The same number in another library is a different copy, not a duplicate.
+  // The same number in another library is a different copy, not a duplicate. The filter keeps this row in scope too.
   const sameScope = filter.pathPrefixes ? sql`AND ${pathPrefixCondition(filter.pathPrefixes, sql`other.id`)}` : sql``;
-  return sql`trim(coalesce(${libraryItems.number}, '')) <> '' AND EXISTS (
-    SELECT 1 FROM library_items AS other
-    WHERE other.id <> ${libraryItems.id} AND lower(other.number) = lower(${libraryItems.number}) ${sameScope}
+  return sql`lower(${libraryItems.number}) IN (
+    SELECT lower(other.number) FROM library_items AS other WHERE trim(other.number) <> '' ${sameScope}
+    GROUP BY 1 HAVING count(*) > 1
   )`;
 };
 

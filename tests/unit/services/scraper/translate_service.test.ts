@@ -7,18 +7,6 @@ import { configurationSchema } from "@mdcz/shared/config";
 import { TranslateEngine, UiLanguage, Website } from "@mdcz/shared/enums";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sleepMock } = vi.hoisted(() => {
-  return {
-    sleepMock: vi.fn().mockResolvedValue(undefined),
-  };
-});
-
-vi.mock("node:timers/promises", () => {
-  return {
-    setTimeout: sleepMock,
-  };
-});
-
 const findMappedGenreName = vi.fn();
 
 const createBaseConfig = () => {
@@ -63,11 +51,13 @@ describe("TranslateService term consistency", () => {
 
   it("batches metadata and preserves translated names", async () => {
     const plot = "这是あき的旅行日记。";
-    const generateText = vi.fn().mockResolvedValue(JSON.stringify({ title: "中文标题", plot, genres: ["统一译名"] }));
+    const reply = JSON.stringify({ title: "中文标题", plot, genres: ["统一译名"] });
+    const generateText = vi.fn().mockResolvedValue(`\`\`\`json\n${reply}\n\`\`\``);
     const llmApiClient = createLlmApiClient(generateText);
 
     const service = createTranslateService(new NetworkClient({}), llmApiClient);
     const config = createBaseConfig();
+    config.translate.llmInstructions = "人名保留原文";
 
     const translated = await service.translateCrawlerData(
       {
@@ -90,6 +80,7 @@ describe("TranslateService term consistency", () => {
       }),
       undefined,
     );
+    expect(generateText.mock.calls[0][0].prompt).toContain("人名保留原文");
     expect(translated.data.title_zh).toBe("中文标题");
     expect(translated.data.plot_zh).toBe(plot);
     expect(translated.data.genres).toEqual(["统一译名"]);
@@ -151,46 +142,6 @@ describe("TranslateService term consistency", () => {
   });
 
   it.each([
-    [
-      "capped Retry-After",
-      Object.assign(new Error("rate limited"), { status: 429, headers: new Headers({ "Retry-After": "120" }) }),
-      15_000,
-    ],
-    [
-      "default rate-limit delay",
-      Object.assign(new Error("rate limited"), { status: 429, headers: new Headers() }),
-      1000,
-    ],
-  ] as const)("retries HTTP 429 llm failures with %s and sets host concurrency", async (_name, error, delay) => {
-    const generateText = vi.fn().mockRejectedValueOnce(error).mockResolvedValueOnce("重试成功");
-    const network = new NetworkClient({});
-    const setDomainLimit = vi.spyOn(network, "setDomainLimit");
-    const service = createTranslateService(network, createLlmApiClient(generateText));
-    const config = createBaseConfig();
-    config.scrape.threadNumber = 4;
-    config.llm.maxRequestsPerSecond = 3;
-    await expect(service.translateText("hello", "zh_cn", config)).resolves.toBe("重试成功");
-    expect(setDomainLimit).toHaveBeenCalledWith("api.openai.com", 3, 4);
-    expect(generateText).toHaveBeenCalledTimes(2);
-    expect(sleepMock).toHaveBeenCalledExactlyOnceWith(delay, undefined, undefined);
-  });
-
-  it("retries HTTP 429 until llm.maxRetries is exhausted", async () => {
-    const rateLimited = Object.assign(new Error("rate limited"), { status: 429, headers: new Headers() });
-    const generateText = vi.fn().mockRejectedValue(rateLimited);
-    const logger = createLogger();
-    const service = createTranslateService(new NetworkClient({}), createLlmApiClient(generateText), logger);
-    const config = createBaseConfig();
-    config.llm.maxRetries = 3;
-
-    await expect(service.translateText("hello", "zh_cn", config)).rejects.toBe(rateLimited);
-
-    expect(generateText).toHaveBeenCalledTimes(4);
-    expect(sleepMock).toHaveBeenCalledTimes(3);
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("HTTP 429 (1/3)"));
-  });
-
-  it.each([
     [null, "engine returned no translation"],
     [" English plot\r\n", "source echoed"],
     [" ", "engine returned no translation"],
@@ -249,12 +200,17 @@ describe("TranslateService term consistency", () => {
         new Error("body timed out"),
       ),
     ],
-  ] as const)("propagates non-retryable llm failures: %s", async (_name, error) => {
+  ] as const)("limits the llm host and propagates its failures: %s", async (_name, error) => {
     const generateText = vi.fn().mockRejectedValue(error);
-    const service = createTranslateService(new NetworkClient({}), createLlmApiClient(generateText));
-    await expect(service.translateText("hello", "zh_cn", createBaseConfig())).rejects.toBe(error);
+    const network = new NetworkClient({});
+    const setDomainLimit = vi.spyOn(network, "setDomainLimit");
+    const service = createTranslateService(network, createLlmApiClient(generateText));
+    const config = createBaseConfig();
+    config.scrape.threadNumber = 4;
+    config.llm.maxRequestsPerSecond = 3;
+    await expect(service.translateText("hello", "zh_cn", config)).rejects.toBe(error);
+    expect(setDomainLimit).toHaveBeenCalledWith("api.openai.com", 3, 4);
     expect(generateText).toHaveBeenCalledTimes(1);
-    expect(sleepMock).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -458,6 +414,7 @@ describe("TranslateService term consistency", () => {
           plot_zh: undefined,
         },
         error: message,
+        failed: ["title", "plot"],
       });
     }
     const controller = new AbortController();

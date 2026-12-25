@@ -14,23 +14,24 @@ export const createRefreshCoordinator = <T>(input: {
   let dirty = false;
   let inFlight = false;
   let activeRequest: Promise<void> | null = null;
-  let requestedVersion = 0;
+  let received = 0;
 
   const drain = async (): Promise<void> => {
     try {
       while (dirty && !disposed) {
         dirty = false;
-        const version = requestedVersion;
+        const receivedBefore = received;
         try {
           const response = await input.read();
           if (disposed) return;
-          if (version !== requestedVersion) continue;
+          // Only a pushed snapshot outdates a read. A newer request reads again after it, and discarding this one would
+          // leave the screen unchanged for as long as requests arrive faster than reads finish.
+          if (received !== receivedBefore) continue;
           input.apply(response);
           input.onSuccess?.();
         } catch (error) {
-          if (disposed || version !== requestedVersion) continue;
+          if (disposed || dirty || received !== receivedBefore) continue;
           input.onError?.(error);
-          dirty = true;
           return;
         }
       }
@@ -43,14 +44,13 @@ export const createRefreshCoordinator = <T>(input: {
   return {
     receive: (response) => {
       if (disposed) return;
-      requestedVersion += 1;
+      received += 1;
       dirty = false;
       input.apply(response);
       input.onSuccess?.();
     },
     request: async () => {
       dirty = true;
-      requestedVersion += 1;
       if (!inFlight) {
         inFlight = true;
         activeRequest = drain();

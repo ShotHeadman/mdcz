@@ -1,7 +1,11 @@
-import { buildCommittedCrawlerData, buildMaintenanceApplyData } from "@mdcz/runtime/maintenance";
+import {
+  buildCommittedCrawlerData,
+  buildMaintenanceApplyData,
+  type MaintenanceCommitPreview,
+} from "@mdcz/runtime/maintenance";
 import { Website } from "@mdcz/shared/enums";
 import { getDefaultMaintenanceFieldSelection } from "@mdcz/shared/maintenanceTasks";
-import type { LocalScanEntry, MaintenancePreviewItem } from "@mdcz/shared/types";
+import type { LocalScanEntry } from "@mdcz/shared/types";
 import { resolveMaintenanceDiffImageCollection, resolveMaintenanceDiffImageOption } from "@mdcz/views/maintenance";
 import { describe, expect, it } from "vitest";
 import {
@@ -15,9 +19,8 @@ import {
 describe("buildCommittedCrawlerData", () => {
   it("merges selected old and new diff values onto existing crawler data", () => {
     const entry = createMaintenanceEntry(createMaintenanceCrawlerData({ website: undefined }));
-    const preview: MaintenancePreviewItem = {
-      fileId: entry.fileId,
-      status: "ready",
+    const preview: MaintenanceCommitPreview = {
+      presetId: "refresh_metadata",
       proposedCrawlerData: createMaintenanceCrawlerData({
         title: "New Title",
         title_zh: "新标题",
@@ -62,9 +65,8 @@ describe("buildCommittedCrawlerData", () => {
 
   it("returns base data directly when preview has no field diffs", () => {
     const entry = createMaintenanceEntry(createMaintenanceCrawlerData({ website: undefined }));
-    const preview: MaintenancePreviewItem = {
-      fileId: entry.fileId,
-      status: "ready",
+    const preview: MaintenanceCommitPreview = {
+      presetId: "refresh_metadata",
       proposedCrawlerData: createMaintenanceCrawlerData({ title: "Other" }),
     };
 
@@ -89,9 +91,8 @@ describe("buildMaintenanceApplyData", () => {
         thumb_source_url: "https://example.com/old-thumb.jpg",
       }),
     );
-    const preview: MaintenancePreviewItem = {
-      fileId: entry.fileId,
-      status: "ready",
+    const preview: MaintenanceCommitPreview = {
+      presetId: "refresh_metadata",
       proposedCrawlerData: createMaintenanceCrawlerData({
         poster_url: "https://example.com/new-poster.jpg",
         thumb_url: "https://example.com/new-thumb.jpg",
@@ -157,9 +158,8 @@ describe("buildMaintenanceApplyData", () => {
         scene_images: [],
       }),
     );
-    const scenePreview: MaintenancePreviewItem = {
-      fileId: sceneEntry.fileId,
-      status: "ready",
+    const scenePreview: MaintenanceCommitPreview = {
+      presetId: "refresh_metadata",
       proposedCrawlerData: createMaintenanceCrawlerData({
         scene_images: ["https://example.com/new-scene.jpg"],
       }),
@@ -209,9 +209,8 @@ describe("buildMaintenanceApplyData", () => {
         trailer_source_url: "https://example.com/trailer-old.mp4",
       }),
     );
-    const remotePreview: MaintenancePreviewItem = {
-      fileId: remoteEntry.fileId,
-      status: "ready",
+    const remotePreview: MaintenanceCommitPreview = {
+      presetId: "refresh_metadata",
       proposedCrawlerData: createMaintenanceCrawlerData({
         trailer_url: "https://example.com/trailer-new.mp4",
         trailer_source_url: "https://example.com/trailer-new.mp4",
@@ -240,9 +239,8 @@ describe("buildMaintenanceApplyData", () => {
       ...createMaintenanceEntry(),
       scanError: "NFO 解析失败: NFO missing website",
     };
-    const localPreview: MaintenancePreviewItem = {
-      fileId: localEntry.fileId,
-      status: "ready",
+    const localPreview: MaintenanceCommitPreview = {
+      presetId: "refresh_metadata",
       proposedCrawlerData: createMaintenanceCrawlerData({
         trailer_url: "https://example.com/trailer-new.mp4",
         trailer_source_url: "https://example.com/trailer-new.mp4",
@@ -273,9 +271,8 @@ describe("buildMaintenanceApplyData", () => {
       ...createMaintenanceEntry(),
       scanError: "NFO 解析失败: NFO missing website",
     };
-    const preview: MaintenancePreviewItem = {
-      fileId: entry.fileId,
-      status: "ready",
+    const preview: MaintenanceCommitPreview = {
+      presetId: "refresh_metadata",
       proposedCrawlerData: createMaintenanceCrawlerData({
         poster_url: "https://example.com/new-poster.jpg",
         poster_source_url: "https://example.com/new-poster.jpg",
@@ -400,7 +397,7 @@ describe("resolveMaintenanceDiffImageOption", () => {
 });
 
 describe("getDefaultMaintenanceFieldSelection", () => {
-  it("prefers old when only old has value, except for cleared translations, otherwise new", () => {
+  it("fills empty fields, preserves edits and accepts cleared translations", () => {
     const onlyOldDiff = createMaintenanceValueDiff({
       field: "plot",
       oldValue: "Existing outline",
@@ -417,6 +414,8 @@ describe("getDefaultMaintenanceFieldSelection", () => {
       changed: true,
     });
     expect(getDefaultMaintenanceFieldSelection(onlyNewDiff)).toBe("new");
+    // An edited plot has no translation of its own; filling that one in would replace the edit.
+    expect(getDefaultMaintenanceFieldSelection({ ...onlyNewDiff, field: "plot_zh", userEdited: true })).toBe("old");
 
     const bothDiff = createMaintenanceValueDiff({
       field: "plot",
@@ -425,5 +424,6 @@ describe("getDefaultMaintenanceFieldSelection", () => {
       changed: true,
     });
     expect(getDefaultMaintenanceFieldSelection(bothDiff)).toBe("new");
+    expect(getDefaultMaintenanceFieldSelection({ ...bothDiff, userEdited: true })).toBe("old");
   });
 });

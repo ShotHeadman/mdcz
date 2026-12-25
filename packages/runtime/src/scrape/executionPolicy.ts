@@ -1,7 +1,8 @@
 import { type Configuration, OFFICIAL_SITE_HOSTS, resolveSiteUrl } from "@mdcz/shared/config";
 import { Website } from "@mdcz/shared/enums";
 import { MEDIA_SERVER_CONCURRENCY } from "../mediaserver/client";
-import { createScrapeRestGate, type ScrapeRestGate, type ScrapeRestGateLogger } from "./restGate";
+import { ScrapeRestGate } from "./restGate";
+import { DMM_IMAGE_CONCURRENCY, DMM_IMAGE_HOSTS } from "./utils/dmmImage";
 
 export interface ScrapeNetworkPolicyClient {
   setDomainInterval(domain: string, intervalMs: number, intervalCap?: number, concurrency?: number): void;
@@ -31,6 +32,7 @@ export const applyScrapeNetworkPolicy = (
     if (!servers.has(host)) networkClient.clearDomainLimit(host);
   }
   for (const host of servers) networkClient.setDomainLimit(host, 5, MEDIA_SERVER_CONCURRENCY);
+  for (const host of DMM_IMAGE_HOSTS) networkClient.setDomainLimit(host, 5, DMM_IMAGE_CONCURRENCY);
 
   const javdbHosts = new Set([
     ...OFFICIAL_SITE_HOSTS[Website.JAVDB],
@@ -49,12 +51,11 @@ export const applyScrapeNetworkPolicy = (
 
 export const createScrapeExecutionPolicy = (
   configuration: Configuration,
-  options: { logger?: ScrapeRestGateLogger } = {},
+  onRest: (message: string) => void,
 ): ScrapeExecutionPolicy => ({
   concurrency: getScrapeConcurrency(configuration),
-  restGate: createScrapeRestGate({
-    restAfterCount: configuration.scrape.restAfterCount,
-    restDurationSeconds: configuration.scrape.restDuration,
-    logger: options.logger,
-  }),
+  restGate:
+    configuration.scrape.restDuration > 0
+      ? new ScrapeRestGate(configuration.scrape.restAfterCount, configuration.scrape.restDuration, onRest)
+      : null,
 });

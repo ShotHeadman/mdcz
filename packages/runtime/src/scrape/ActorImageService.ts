@@ -7,7 +7,7 @@ import { noopRuntimeLogger, type RuntimeLogger } from "../shared";
 import { ActorImageFileStore, type ActorImageLookupOptions } from "./actorImage/ActorImageFileStore";
 import { ActorPhotoMaterializer } from "./actorImage/ActorPhotoMaterializer";
 import type { RuntimeActorImageService, RuntimeActorSourceHint, RuntimeActorSourceProvider } from "./actorOutput";
-import { throwIfAborted } from "./utils/abort";
+import { throwIfAborted, waitUntilAborted } from "./utils/abort";
 
 export { resolveActorPhotoFolderPath, usesLocalActorImageSource } from "./actorImage/actorPhotoPath";
 
@@ -316,14 +316,16 @@ export class ActorImageService implements RuntimeActorImageService {
 
     throwIfAborted(signal);
 
-    const lookup = await actorSourceProvider.lookup(configuration, {
-      name: actorName,
-      aliases: existingProfile?.aliases,
-      requiredField: "photo_url",
-      sourceHints,
-    });
-
-    throwIfAborted(signal);
+    // Movies with the same actor share one lookup, so stopping one of them leaves it running.
+    const lookup = await waitUntilAborted(
+      actorSourceProvider.lookup(configuration, {
+        name: actorName,
+        aliases: existingProfile?.aliases,
+        requiredField: "photo_url",
+        sourceHints,
+      }),
+      signal,
+    );
 
     if (lookup.profile.photo_url) {
       this.logger.info(

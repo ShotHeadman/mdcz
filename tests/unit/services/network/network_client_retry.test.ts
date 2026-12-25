@@ -175,6 +175,11 @@ describe("NetworkClient retry policy", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(json).toHaveBeenCalledTimes(1);
     expect(sleepMock).toHaveBeenCalledWith(1000);
+
+    // The caller reads this answer and decides itself when to ask again.
+    fetchMock.mockResolvedValueOnce(new Response("busy", { status: 429, headers: { "retry-after": "2" } }));
+    await expect(client.postJsonDetailed("https://example.com/responses", {})).resolves.toMatchObject({ status: 429 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("retries interrupted transfers and publishes only complete downloads of real assets", async () => {
@@ -215,6 +220,14 @@ describe("NetworkClient retry policy", () => {
         reason: "not_found",
       });
       expect(fetchMock).toHaveBeenCalledTimes(4);
+      const webPage = Object.assign(
+        new Response("<html>Gone</html>", { headers: { "content-type": "text/html; charset=utf-8" } }),
+        { abort: vi.fn() },
+      );
+      fetchMock.mockResolvedValueOnce(webPage);
+      await expect(client.download("https://example.com/gone.mp4", target)).rejects.toThrow("A web page was served");
+      expect(webPage.abort).toHaveBeenCalledOnce();
+      expect(fetchMock).toHaveBeenCalledTimes(5);
       await expect(readFile(target, "utf8")).resolves.toBe("cover");
       await expect(readdir(directory)).resolves.toEqual(["trailer.mp4"]);
     } finally {
@@ -293,7 +306,8 @@ describe("NetworkClient retry policy", () => {
     }
   });
 
-  it("captures image dimensions from ranged probes and keeps a whole body the server sent anyway", async () => {
+  it("captures image dimensions from ranged probes, keeps a small whole body and hangs up on a large one", async () => {
+    const abortUnread = vi.fn();
     const cases = [
       {
         setup: () => {
@@ -338,27 +352,36 @@ describe("NetworkClient retry policy", () => {
         expectedRanges: ["bytes=0-65535", "bytes=0-262143"],
         expectedBody: undefined,
       },
-      {
+      ...([true, false] as const).map((withLength) => ({
         setup: () => {
-          const { response } = createProbeResponse(WEBP_PROBE_BYTES, {
-            status: 200,
-            headers: {
-              "Content-Type": "image/webp",
-              "Content-Length": String(WEBP_PROBE_BYTES.length),
-            },
-          });
+          const response = withLength
+            ? createProbeResponse(WEBP_PROBE_BYTES, {
+                status: 200,
+                headers: { "Content-Type": "image/webp", "Content-Length": String(WEBP_PROBE_BYTES.length) },
+              }).response
+            : Object.assign(
+                new Response(WEBP_PROBE_BYTES, { status: 200, headers: { "Content-Type": "image/webp" } }),
+                { abort: vi.fn() },
+              );
           fetchMock.mockResolvedValueOnce(response);
         },
         url: "https://example.com/poster.webp",
-        expectedResult: {
-          ok: true,
-          status: 200,
-          contentLength: WEBP_PROBE_BYTES.length,
-          width: 640,
-          height: 360,
-        },
+        expectedResult: { ok: true, status: 200, contentLength: WEBP_PROBE_BYTES.length, width: 640, height: 360 },
         expectedRanges: ["bytes=0-65535"],
         expectedBody: WEBP_PROBE_BYTES,
+      })),
+      {
+        setup: () => {
+          const { response } = createProbeResponse(JPEG_PROBE_BYTES, {
+            status: 200,
+            headers: { "Content-Type": "image/jpeg", "Content-Length": "5000000" },
+          });
+          fetchMock.mockResolvedValueOnce(Object.assign(response, { abort: abortUnread }));
+        },
+        url: "https://example.com/ignores-range.jpg",
+        expectedResult: { ok: true, status: 200, contentLength: 5_000_000 },
+        expectedRanges: ["bytes=0-65535"],
+        expectedBody: undefined,
       },
     ];
 
@@ -378,6 +401,7 @@ describe("NetworkClient retry policy", () => {
         expect(new Headers(fetchMock.mock.calls[index]?.[1]?.headers).get("range")).toBe(range);
       });
     }
+    expect(abortUnread).toHaveBeenCalledOnce();
   });
 
   it("reuses a shared Impit client until proxy settings change, and keeps direct sites, local hosts, and bypassing requests off the proxy, including cookie sessions", async () => {

@@ -95,7 +95,7 @@ describe("FileScraper plan timing", () => {
         totalElapsedMs: 1,
       },
     });
-    const translateCrawlerData = vi.fn().mockResolvedValue({ data: translatedData, error: null });
+    const translateCrawlerData = vi.fn().mockResolvedValue({ data: translatedData, error: null, failed: [] });
     let currentConfig = config;
     const scraper = createFileScraper({
       aggregationService: {

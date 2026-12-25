@@ -116,9 +116,9 @@ export const writePublishedMovie = async (
             number: crawlerData.number,
             actors: crawlerData.actors,
             crawlerDataJson: JSON.stringify(crawlerData),
-            lastRefreshedAt: new Date(),
           }
         : {}),
+      lastRefreshedAt: new Date(),
       assets: [
         ...entry.assets.filter(
           (asset) =>

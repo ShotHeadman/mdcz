@@ -1156,10 +1156,10 @@ describe("buildServer composition integration", () => {
     expect(preamble).not.toMatch(/^id:/mu);
     const listenerCountWithSse = services.taskEvents.listenerCount();
 
-    services.taskEvents.invalidate("scan");
+    services.taskEvents.invalidate("activity");
 
-    const scanEvent = formatSseEvent({ kind: "invalidate", resources: ["scan"] });
-    expect(await readStreamUntil(reader, scanEvent)).toBe(scanEvent);
+    const activityEvent = formatSseEvent({ kind: "invalidate", resources: ["activity"] });
+    expect(await readStreamUntil(reader, activityEvent)).toBe(activityEvent);
 
     await reader.cancel();
     abortController.abort();

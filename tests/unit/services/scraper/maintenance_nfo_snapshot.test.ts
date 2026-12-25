@@ -22,7 +22,7 @@ describe("maintenance NFO snapshot identifiers", () => {
   it("keeps source-unknown NFO data usable without trusting website text", () => {
     const parsed = parseNfoSnapshot(`
       <movie>
-        <title>External Title</title>
+        <title>007</title>
         <num>ABP-123</num>
         <thumb aspect="poster">poster.jpg</thumb>
         <trailer>https://example.com/trailer.mp4</trailer>
@@ -32,7 +32,7 @@ describe("maintenance NFO snapshot identifiers", () => {
     `);
 
     expect(parsed.crawlerData).toMatchObject({
-      title: "External Title",
+      title: "007",
       number: "ABP-123",
       poster_url: "poster.jpg",
       trailer_url: "https://example.com/trailer.mp4",

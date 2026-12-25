@@ -19,6 +19,7 @@ const assetKey = (asset: {
 
 /** Removes a file row, and its movie once no file is left. */
 export const removeLibraryFile = (database: PersistenceDatabase, file: { id: string; itemId: string }): void => {
+  database.libraryChanged(file.itemId);
   database.db.delete(libraryItemAssets).where(eq(libraryItemAssets.fileId, file.id)).run();
   database.db.delete(libraryItemFiles).where(eq(libraryItemFiles.id, file.id)).run();
   if (database.db.select().from(libraryItemFiles).where(eq(libraryItemFiles.itemId, file.itemId)).get()) return;
@@ -89,6 +90,7 @@ export const writeLibraryRows = (
   if (!id) throw new Error("Library write requires a declared movie ID");
   if (id !== movie.id && database.db.select().from(libraryItems).where(eq(libraryItems.id, movie.id)).get())
     throw new Error("Library write cannot merge independent movies");
+  database.libraryChanged(id);
   const movingFileIds = new Set(occupants.flatMap(({ occupant }) => (occupant ? [occupant.id] : [])));
   // The other rows matched are out of date: a file only moves onto a path publication found empty, and a source copied
   // again to another path is still one movie, not a second entry beside its earlier copy.

@@ -6,6 +6,7 @@ import { BaseCrawler } from "../base/BaseCrawler";
 import { movieNumbersMatch } from "../base/identity";
 import type { Context } from "../base/types";
 import type { CrawlerRegistration } from "../registration";
+import { parseMinutesToSeconds } from "./helpers";
 
 interface PrestigeSearchResponse {
   hits?: {
@@ -77,12 +78,17 @@ export class PrestigeCrawler extends BaseCrawler {
       return path ? `${BASE_URL}/api/media/${path}` : undefined;
     };
 
+    const mgsNumber = data.mgsLink?.match(/\/product_detail\/([^/]+)/u)?.[1];
+    const skuNumber = data.sku?.find((sku) =>
+      movieNumbersMatch(sku.deliveryItemId ?? "", context.number),
+    )?.deliveryItemId;
+    // Prestige's mgsLink can carry an MGS supplier prefix (e.g. 099TEM-093 for TEM-093); prefer whichever matches.
+    const number =
+      (mgsNumber && movieNumbersMatch(mgsNumber, context.number) ? mgsNumber : skuNumber) ?? mgsNumber ?? "";
+
     return {
       title,
-      number:
-        data.mgsLink?.match(/\/product_detail\/([^/]+)/u)?.[1] ??
-        data.sku?.find((sku) => movieNumbersMatch(sku.deliveryItemId ?? "", context.number))?.deliveryItemId ??
-        "",
+      number,
       actors,
       genres,
       studio: data.maker?.name,
@@ -91,6 +97,7 @@ export class PrestigeCrawler extends BaseCrawler {
       series: data.series?.name,
       plot: data.body,
       release_date: data.sku?.[0]?.salesStartAt?.slice(0, 10),
+      durationSeconds: parseMinutesToSeconds(data.playTime),
       rating: undefined,
       thumb_url: toMedia(data.packageImage?.path),
       poster_url: toMedia(data.thumbnail?.path),

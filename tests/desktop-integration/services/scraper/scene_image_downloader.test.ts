@@ -40,29 +40,19 @@ describe("SceneImageDownloader", () => {
     ).toEqual([["https://IMG.example.com/1.jpg#preferred"], ["https://img.example.com/2.jpg"]]);
   });
 
-  it("falls back to a later scene image set when the first set is incomplete", async () => {
+  it("replaces an incomplete set with a complete one that is no smaller, downloading side by side from DMM only", async () => {
     const root = await createTempDir();
+    const active = new Map<string, number>();
+    const peaks = new Map<string, number>();
     const downloadValidatedImageCandidate = vi.fn(async (url: string, outputPath: string) => {
-      if (url === "https://set1.example.com/1.jpg") {
-        return {
-          status: "downloaded" as const,
-          path: await writeSceneCandidate(outputPath, "set1-1"),
-          width: 1_200,
-          height: 800,
-        };
-      }
-
-      if (url === "https://set1.example.com/2.jpg") {
-        return { status: "skipped" as const, reason: "download_failed" as const };
-      }
-
-      const content = url.endsWith("/1.jpg") ? "set2-1" : "set2-2";
-      return {
-        status: "downloaded" as const,
-        path: await writeSceneCandidate(outputPath, content),
-        width: 1_200,
-        height: 800,
-      };
+      const { host } = new URL(url);
+      active.set(host, (active.get(host) ?? 0) + 1);
+      peaks.set(host, Math.max(peaks.get(host) ?? 0, active.get(host) ?? 0));
+      const path = await writeSceneCandidate(outputPath, url);
+      active.set(host, (active.get(host) ?? 0) - 1);
+      return url === "https://set1.example.com/1.jpg"
+        ? { status: "skipped" as const, reason: "not_found" as const }
+        : { status: "downloaded" as const, path, width: 1_200, height: 800 };
     });
     const hostCooldown = {
       filterUrls: vi.fn((urls: string[]) => urls),
@@ -80,27 +70,28 @@ describe("SceneImageDownloader", () => {
       sceneFolder: "extrafanart",
       sceneImageSets: [
         {
-          urls: ["https://set1.example.com/1.jpg", "https://set1.example.com/2.jpg"],
+          urls: ["https://set1.example.com/1.jpg", "https://set1.example.com/2.jpg", "https://set1.example.com/3.jpg"],
         },
+        { urls: ["https://set2.example.com/1.jpg"] },
         {
-          urls: ["https://set2.example.com/1.jpg", "https://set2.example.com/2.jpg"],
+          urls: ["https://pics.dmm.co.jp/1.jpg", "https://pics.dmm.co.jp/2.jpg"],
         },
       ],
-      targetSceneCount: 2,
-      maxConcurrent: 2,
+      targetSceneCount: 3,
+      maxConcurrent: 5,
       dedupeAgainstPaths: [],
     });
 
-    expect(result.map((item) => item.url)).toEqual([
-      "https://set2.example.com/1.jpg",
-      "https://set2.example.com/2.jpg",
-    ]);
-    await expect(readFile(result[0]?.path ?? "", "utf8")).resolves.toBe("set2-1");
-    await expect(readFile(result[1]?.path ?? "", "utf8")).resolves.toBe("set2-2");
-    await expect(access(join(root, "extrafanart", ".scene-set-01-candidate-001.jpg"))).rejects.toThrow();
+    // The second set can't hold more than the first already gave, so its host isn't asked.
+    expect(Object.fromEntries(peaks)).toEqual({ "set1.example.com": 1, "pics.dmm.co.jp": 2 });
+
+    expect(result.map((item) => item.url)).toEqual(["https://pics.dmm.co.jp/1.jpg", "https://pics.dmm.co.jp/2.jpg"]);
+    await expect(readFile(result[0]?.path ?? "", "utf8")).resolves.toBe("https://pics.dmm.co.jp/1.jpg");
+    await expect(readFile(result[1]?.path ?? "", "utf8")).resolves.toBe("https://pics.dmm.co.jp/2.jpg");
+    await expect(access(join(root, "extrafanart", ".scene-set-01-candidate-002.jpg"))).rejects.toThrow();
   });
 
-  it("skips downloaded scene images that duplicate an existing asset signature", async () => {
+  it("drops scene images that duplicate an existing asset without trying another set", async () => {
     const root = await createTempDir();
     const existingPath = join(root, "thumb.jpg");
     await writeFile(existingPath, "duplicate-image", "utf8");
@@ -130,6 +121,7 @@ describe("SceneImageDownloader", () => {
         {
           urls: ["https://img.example.com/duplicate.jpg", "https://img.example.com/unique.jpg"],
         },
+        { urls: ["https://fallback.example.com/1.jpg", "https://fallback.example.com/2.jpg"] },
       ],
       targetSceneCount: 2,
       maxConcurrent: 2,
@@ -137,6 +129,7 @@ describe("SceneImageDownloader", () => {
     });
 
     expect(result.map((item) => item.url)).toEqual(["https://img.example.com/unique.jpg"]);
+    expect(downloadValidatedImageCandidate).toHaveBeenCalledTimes(2);
     await expect(readFile(result[0]?.path ?? "", "utf8")).resolves.toBe("unique-image");
     await expect(access(join(root, "extrafanart", ".scene-set-01-candidate-001.jpg"))).rejects.toThrow();
   });

@@ -9,6 +9,7 @@ import type { LocalScanEntry } from "@mdcz/shared/types";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { PublicationConflictError } from "../publication/conflicts";
 import { LibraryTaskGate } from "../tasks";
+import type { MaintenancePreviewResult } from "../tasks/session/MaintenanceSession";
 import { type MaintenancePersistencePort, MaintenanceSessionCoordinator } from "./coordinator";
 import type { MaintenanceRuntime } from "./MaintenanceRuntime";
 
@@ -42,17 +43,19 @@ const createEntry = (relativePath: string, mediaRoot = root): LocalScanEntry => 
   currentDir: mediaRoot.hostPath,
 });
 
-const toRuntimePreview = (entry: LocalScanEntry) => ({
+const toRuntimePreview = (entry: LocalScanEntry): MaintenancePreviewResult => ({
   entry,
   affectedFiles: [{ fileId: entry.fileId, currentPath: entry.fileInfo.filePath, targetPath: entry.fileInfo.filePath }],
   files: [entry],
-  rootId: entry.ref.rootId,
-  relativePath: entry.ref.relativePath ?? entry.fileInfo.fileName,
-  status: "ready" as const,
+  status: "ready",
   error: null,
+  translationError: null,
   fieldDiffs: [],
   unchangedFieldDiffs: [],
   pathDiff: null,
+  poster: undefined,
+  landscape: undefined,
+  additions: [],
   proposedCrawlerData: {
     title: entry.fileId,
     number: entry.fileId,
@@ -74,7 +77,7 @@ const createCoordinator = (
     ),
     previewMovie: vi.fn(async ({ entry }: { entry: LocalScanEntry }) => toRuntimePreview(entry)),
     previewPaths: vi.fn(async ({ files }) => ({
-      pathDiff: undefined,
+      pathDiff: null,
       affectedFiles: files.map((file: LocalScanEntry) => ({
         fileId: file.fileId,
         currentPath: file.fileInfo.filePath,
@@ -110,8 +113,10 @@ const createCoordinator = (
       }),
     },
     events: {
-      publish: (event) => {
-        events.push(event);
+      publish: async (event) => {
+        events.push(
+          event.kind === "session-changed" ? { ...event, session: await coordinator.getActiveSession() } : event,
+        );
       },
     },
     ...overrides,
@@ -134,7 +139,7 @@ describe("MaintenanceSessionCoordinator", () => {
       refs: [ref("one.mp4")],
     });
     const batch = await preview.completion;
-    expect(batch.items[0].movieGroup?.files[0].fileId).toBe("file-1");
+    expect(batch.items[0].movieGroup.files[0].fileId).toBe("file-1");
     fixture.library.inventoryOwnership.mockReturnValue([]);
     const apply = await fixture.coordinator.beginApply({
       sessionId: preview.session.id,
@@ -225,7 +230,7 @@ describe("MaintenanceSessionCoordinator", () => {
     }
     await fixture.coordinator.close();
   });
-  it("reserves preview startup against concurrent previews and applies and releases it after scan failure", async () => {
+  it("reserves preview startup against concurrent previews and applies and releases it after a failed scan", async () => {
     const scanning = promiseWithResolvers<void>();
     const scanned = promiseWithResolvers<LocalScanEntry[]>();
     const fixture = createCoordinator();
@@ -237,7 +242,8 @@ describe("MaintenanceSessionCoordinator", () => {
       return await scanned.promise;
     });
     const starting = await fixture.coordinator.startPreview(input);
-    const failed = expect(starting.completion).rejects.toThrow("scan failed");
+    // The movie is listed before its files are read, and a failed read blocks that movie alone.
+    expect(starting.session.previews).toEqual([expect.objectContaining({ relativePath: "one.mp4" })]);
     await scanning.promise;
     await expect(fixture.coordinator.startPreview(input)).rejects.toThrow(
       "An active maintenance session already exists",
@@ -249,7 +255,9 @@ describe("MaintenanceSessionCoordinator", () => {
       }),
     ).rejects.toThrow("Maintenance session not found");
     scanned.reject(new Error("scan failed"));
-    await failed;
+    expect((await starting.completion).items).toEqual([
+      expect.objectContaining({ status: "blocked", error: "scan failed" }),
+    ]);
     const retry = await fixture.coordinator.startPreview(input);
     await retry.completion;
     await fixture.coordinator.close();
@@ -353,13 +361,13 @@ describe("MaintenanceSessionCoordinator", () => {
     expect(batch.items.map((item) => item.relativePath)).toEqual(["one.mp4"]);
     expect(batch.items[0]?.affectedFiles).toEqual([
       {
-        fileId: batch.items[0]?.movieGroup?.files[0]?.fileId,
+        fileId: batch.items[0]?.movieGroup.files[0]?.fileId,
         currentPath: createEntry("one.mp4").fileInfo.filePath,
         targetPath,
       },
     ]);
     expect(batch.items[0]?.affectedFiles?.map((file) => file.fileId)).toEqual(
-      batch.items[0]?.movieGroup?.files.map((file) => file.fileId),
+      batch.items[0]?.movieGroup.files.map((file) => file.fileId),
     );
     await fixture.coordinator.close();
   });
@@ -425,13 +433,14 @@ describe("MaintenanceSessionCoordinator", () => {
     await fixture.coordinator.close();
   });
 
-  it("commits the active preview once while paused and resumes only pending refs", async () => {
-    const { promise: blocked, resolve: releaseFirst } = promiseWithResolvers<void>();
-    const { promise: started, resolve: firstStarted } = promiseWithResolvers<void>();
+  it("commits the active previews once while paused and resumes only pending refs", async () => {
+    const { promise: blocked, resolve: release } = promiseWithResolvers<void>();
+    const { promise: started, resolve: bothStarted } = promiseWithResolvers<void>();
     const fixture = createCoordinator();
-    vi.mocked(fixture.runtime.previewMovie).mockImplementation(async ({ entry }) => {
-      firstStarted();
-      if (entry.fileId === "one.mp4") await blocked;
+    const { previewMovie } = fixture.runtime;
+    vi.mocked(previewMovie).mockImplementation(async ({ entry }) => {
+      if (vi.mocked(previewMovie).mock.calls.length === defaultConfiguration.scrape.threadNumber) bothStarted();
+      await blocked;
       return toRuntimePreview(entry);
     });
     const handle = await fixture.coordinator.startPreview({
@@ -441,19 +450,18 @@ describe("MaintenanceSessionCoordinator", () => {
     });
     await started;
     const pausing = fixture.coordinator.pause(handle.session.id);
-    const signal = vi.mocked(fixture.runtime.previewMovie).mock.calls[0]?.[0].signal;
-    expect(signal?.aborted).toBe(false);
-    releaseFirst();
+    const signal = vi.mocked(previewMovie).mock.calls[0]?.[0].signal;
+    release();
     await expect(pausing).resolves.toMatchObject({ status: "paused" });
-    expect((await fixture.coordinator.readPreview(handle.session.id)).items).toHaveLength(1);
-    expect(vi.mocked(fixture.runtime.previewMovie)).toHaveBeenCalledTimes(1);
+    expect((await fixture.coordinator.readPreview(handle.session.id)).items).toHaveLength(2);
+    expect(previewMovie).toHaveBeenCalledTimes(2);
     expect(signal?.aborted).toBe(false);
 
     await expect(fixture.coordinator.resume(handle.session.id)).resolves.toMatchObject({ status: "running" });
     const batch = await handle.completion;
     expect(batch.session.status).toBe("completed");
     expect(batch.items.map((item) => item.relativePath)).toEqual(["one.mp4", "three.mp4", "two.mp4"]);
-    expect(vi.mocked(fixture.runtime.previewMovie)).toHaveBeenCalledTimes(3);
+    expect(previewMovie).toHaveBeenCalledTimes(3);
     expect(new Set(batch.items.map((item) => item.id)).size).toBe(3);
     await fixture.coordinator.close();
   });
@@ -463,7 +471,7 @@ describe("MaintenanceSessionCoordinator", () => {
     const fixture = createCoordinator();
     vi.mocked(fixture.runtime.applyEntry).mockImplementation(async ({ signal }) => {
       const { promise, reject } = promiseWithResolvers<never>();
-      applyStarted();
+      if (vi.mocked(fixture.runtime.applyEntry).mock.calls.length === 2) applyStarted();
       signal?.addEventListener(
         "abort",
         () => {
@@ -497,8 +505,8 @@ describe("MaintenanceSessionCoordinator", () => {
     expect(batch.items).toEqual([]);
     expect(snapshot?.currentBatch?.items).toHaveLength(3);
     expect(snapshot?.currentBatch?.items.every((item) => item.status === "skipped")).toBe(true);
-    expect(vi.mocked(fixture.runtime.applyEntry)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(fixture.runtime.applyEntry).mock.calls[0]?.[0].signal?.aborted).toBe(true);
+    const applying = vi.mocked(fixture.runtime.applyEntry).mock.calls;
+    expect(applying.map(([input]) => input.signal?.aborted)).toEqual([true, true]);
     expect(fixture.events).toContainEqual({
       kind: "session-changed",
       session: expect.objectContaining({
@@ -511,22 +519,23 @@ describe("MaintenanceSessionCoordinator", () => {
     await fixture.coordinator.close();
   });
 
-  it("pauses after the active apply commit and resumes pending work without replay", async () => {
-    const { promise: blocked, resolve: releaseFirst } = promiseWithResolvers<void>();
-    const { promise: started, resolve: firstStarted } = promiseWithResolvers<void>();
+  it("pauses after the active apply commits, reports what they published, and resumes without replay", async () => {
+    const { promise: blocked, resolve: release } = promiseWithResolvers<void>();
+    const { promise: started, resolve: bothStarted } = promiseWithResolvers<void>();
     const fixture = createCoordinator();
-    vi.mocked(fixture.runtime.applyEntry).mockImplementation(async ({ entry }) => {
-      if ("files" in entry) throw new Error("Expected scanned maintenance entry");
-      if (entry.fileInfo.number === "one") {
-        firstStarted();
-        await blocked;
-      }
-      return { status: "failed", error: entry.fileId };
+    const { applyEntry } = fixture.runtime;
+    const publication = { directories: [root.hostPath], newActors: ["Actor"] };
+    vi.mocked(applyEntry).mockImplementation(async ({ entry }) => {
+      if (vi.mocked(applyEntry).mock.calls.length === 2) bothStarted();
+      await blocked;
+      return entry.fileInfo.number === "one"
+        ? { status: "success", publication }
+        : { status: "failed", error: entry.fileId };
     });
     const previewHandle = await fixture.coordinator.startPreview({
       rootId: root.id,
       presetId: "local_organize",
-      refs: [ref("one.mp4"), ref("two.mp4")],
+      refs: ["one.mp4", "two.mp4", "three.mp4"].map(ref),
     });
     const previewBatch = await previewHandle.completion;
     const applyHandle = await fixture.coordinator.beginApply({
@@ -535,25 +544,43 @@ describe("MaintenanceSessionCoordinator", () => {
     });
     await started;
     const pausing = fixture.coordinator.pause(previewHandle.session.id);
-    releaseFirst();
+    release();
     await pausing;
 
     const paused = await fixture.coordinator.getActiveSession();
-    expect(paused?.currentBatch?.items.filter((item) => item.result)).toHaveLength(1);
-    expect(paused?.currentBatch?.items.map((item) => item.status).sort()).toEqual(["failed", "pending"]);
+    expect(paused?.currentBatch?.items.map((item) => item.status).sort()).toEqual(["failed", "pending", "success"]);
+    expect(fixture.events.filter((event) => (event as { kind: string }).kind === "published")).toEqual([
+      { kind: "published", batchId: paused?.currentBatch?.id, publication },
+    ]);
 
     await fixture.coordinator.resume(previewHandle.session.id);
     const applied = await applyHandle.completion;
-    expect(applied.applied).toHaveLength(2);
-    expect(
-      vi
-        .mocked(fixture.runtime.applyEntry)
-        .mock.calls.map(([input]) => ("files" in input.entry ? undefined : input.entry.fileId)),
-    ).toEqual(previewBatch.items.map((item) => item.movieGroup?.files[0]?.fileId));
+    expect(applied.applied).toHaveLength(3);
+    expect(vi.mocked(applyEntry).mock.calls.map(([input]) => input.entry.fileId)).toEqual(
+      previewBatch.items.map((item) => item.movieGroup.files[0]?.fileId),
+    );
     await fixture.coordinator.close();
   });
 
   it("keeps unselected drafts and derives the latest batch log and result from currentBatch", async () => {
+    const previewPaths = vi.fn<MaintenanceRuntime["previewPaths"]>(async ({ entry, files, fieldSelections }) => {
+      const targetPath = join(root.hostPath, `${fieldSelections?.title}-${entry.fileInfo.number}.mp4`);
+      return {
+        pathDiff: {
+          fileId: entry.fileId,
+          currentVideoPath: entry.fileInfo.filePath,
+          targetVideoPath: targetPath,
+          currentDir: entry.currentDir,
+          targetDir: root.hostPath,
+          changed: targetPath !== entry.fileInfo.filePath,
+        },
+        affectedFiles: files.map((file) => ({
+          fileId: file.fileId,
+          currentPath: file.fileInfo.filePath,
+          targetPath,
+        })),
+      };
+    });
     const fixture = createCoordinator({
       scanRefs: vi.fn(async ({ root: scanRoot, refs }) =>
         refs.map((item: { relativePath: string }) => {
@@ -593,24 +620,13 @@ describe("MaintenanceSessionCoordinator", () => {
           title: `new-${entry.fileInfo.number}`,
         },
       })),
-      previewPaths: vi.fn(async ({ entry, files, crawlerData }) => {
-        const targetPath = join(root.hostPath, `${crawlerData.title}.mp4`);
-        return {
-          pathDiff: {
-            fileId: entry.fileId,
-            currentVideoPath: entry.fileInfo.filePath,
-            targetVideoPath: targetPath,
-            currentDir: entry.currentDir,
-            targetDir: root.hostPath,
-            changed: targetPath !== entry.fileInfo.filePath,
-          },
-          affectedFiles: files.map((file: LocalScanEntry) => ({
-            fileId: file.fileId,
-            currentPath: file.fileInfo.filePath,
-            targetPath,
-          })),
-        };
-      }),
+      previewPaths,
+      previewOutcome: vi.fn(async (input) => ({
+        ...(await previewPaths(input)),
+        poster: "redraw" as const,
+        landscape: undefined,
+        additions: [],
+      })),
       applyEntry: vi.fn(async ({ entry }) => ({ status: "failed" as const, error: entry.fileId })),
     });
     const previewHandle = await fixture.coordinator.startPreview({
@@ -625,17 +641,16 @@ describe("MaintenanceSessionCoordinator", () => {
       previewId: first?.id ?? "",
       fieldSelections: { title: "new" },
     });
-    const draft = await fixture.coordinator.updateDraft({
+    await fixture.coordinator.updateDraft({
       sessionId: previewHandle.session.id,
       previewId: second?.id ?? "",
       fieldSelections: { title: "old" },
     });
-    expect(draft.previews.find((item) => item.id === first?.id)?.pathDiff?.targetVideoPath).toBe(
-      join(root.hostPath, "new-one.mp4"),
-    );
-    expect(draft.previews.find((item) => item.id === second?.id)?.pathDiff?.targetVideoPath).toBe(
-      join(root.hostPath, "old-two.mp4"),
-    );
+    const draft = await fixture.coordinator.getActiveSession();
+    expect(draft?.previews.map((item) => [item.id, item.poster, item.pathDiff?.targetVideoPath])).toEqual([
+      [first?.id, "redraw", join(root.hostPath, "new-one.mp4")],
+      [second?.id, "redraw", join(root.hostPath, "old-two.mp4")],
+    ]);
     await expect(
       fixture.coordinator.beginApply({
         sessionId: previewHandle.session.id,
@@ -659,16 +674,17 @@ describe("MaintenanceSessionCoordinator", () => {
       sessionId: previewHandle.session.id,
       event: expect.objectContaining({
         type: "failed",
-        message: `one.mp4: ${first?.movieGroup?.files[0]?.fileId}`,
+        message: `one.mp4: ${first?.movieGroup.files[0]?.fileId}`,
       }),
     });
     expect(snapshot?.draft.fieldSelections).toEqual({ [second?.id ?? ""]: { title: "old" } });
     expect(snapshot?.currentBatch?.items).toHaveLength(1);
     expect(snapshot?.currentBatch?.items[0]?.result).toMatchObject({
       status: "failed",
-      error: first?.movieGroup?.files[0]?.fileId,
+      error: first?.movieGroup.files[0]?.fileId,
     });
-    expect(fixture.runtime.previewPaths).toHaveBeenCalledTimes(4);
+    // Applying the recorded draft needs no second look at the paths.
+    expect(previewPaths).toHaveBeenCalledTimes(3);
     await fixture.coordinator.close();
   });
 
@@ -768,7 +784,7 @@ describe("MaintenanceSessionCoordinator", () => {
     });
     const batch = await preview.completion;
     expect(batch.items).toHaveLength(1);
-    expect(batch.items[0].movieGroup?.files.map((file) => file.relativePath)).toEqual(
+    expect(batch.items[0].movieGroup.files.map((file) => file.relativePath)).toEqual(
       names.map((name) => `nested/${name}`),
     );
 

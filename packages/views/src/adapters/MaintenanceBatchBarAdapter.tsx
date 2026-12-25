@@ -1,5 +1,4 @@
 import { toErrorMessage } from "@mdcz/shared/error";
-import type { MaintenancePreviewItem } from "@mdcz/shared/types";
 import { buildMaintenanceEntryViewModel } from "@mdcz/shared/viewModels/maintenanceGrouping";
 import {
   resetMaintenanceSession,
@@ -16,23 +15,23 @@ import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 import { useT } from "../i18n";
-import { type MaintenanceBatchBarPreviewGroup, MaintenanceBatchBarView } from "../maintenance";
+import {
+  type MaintenanceBatchBarPreviewGroup,
+  type MaintenanceBatchBarResults,
+  MaintenanceBatchBarView,
+} from "../maintenance";
 import type { MaintenanceActionPort } from "./ports";
+import { startMaintenancePreview } from "./workbenchSession";
 
 export function MaintenanceBatchBarAdapter({ port }: { port: MaintenanceActionPort }) {
   const rerunning = useRef(false);
-  const directorySessionId = useMaintenanceStore((state) =>
-    state.snapshot?.directoryScope ? state.snapshot.id : null,
-  );
-  const totalUnknown = useMaintenanceStore((state) => state.snapshot?.totalEntries === null);
+  const snapshot = useMaintenanceStore((state) => state.snapshot);
   const isScraping = useScrapeStore(selectIsScraping);
-  const { entries, selectedIds, presetId, currentPath, setCurrentPath } = useMaintenanceStore(
+  const { entries, selectedIds, presetId } = useMaintenanceStore(
     useShallow((state) => ({
       entries: selectMaintenanceEntries(state),
       selectedIds: state.selectedIds,
       presetId: state.presetId,
-      currentPath: state.currentPath,
-      setCurrentPath: state.setCurrentPath,
     })),
   );
   const { executionStatus, progressValue, itemResults, previewPending, previewResults, fieldSelections } =
@@ -58,17 +57,17 @@ export function MaintenanceBatchBarAdapter({ port }: { port: MaintenanceActionPo
   const hasPreviewResults = Object.values(previewResults).some(
     (preview) => preview.status === "ready" || preview.status === "blocked",
   );
-  const selectedEntries = useMemo(
-    () => entries.filter((entry) => selectedIds.includes(entry.fileId)),
-    [entries, selectedIds],
-  );
+  const selectedEntries = useMemo(() => {
+    const selected = new Set(selectedIds);
+    return entries.filter((entry) => selected.has(entry.fileId));
+  }, [entries, selectedIds]);
   const allEntriesViewModel = useMemo(
     () => buildMaintenanceEntryViewModel(entries, { itemResults, previewResults }),
     [entries, itemResults, previewResults],
   );
   const selectedEntriesViewModel = useMemo(
-    () => buildMaintenanceEntryViewModel(selectedEntries, { itemResults, previewResults }),
-    [itemResults, previewResults, selectedEntries],
+    () => buildMaintenanceEntryViewModel(selectedEntries, { itemResults, previewResults, fieldSelections }),
+    [fieldSelections, itemResults, previewResults, selectedEntries],
   );
   const entriesCount = allEntriesViewModel.displayCount;
   const selectedCount = selectedEntriesViewModel.displayCount;
@@ -89,6 +88,8 @@ export function MaintenanceBatchBarAdapter({ port }: { port: MaintenanceActionPo
         hasPathChange: group.previewState.hasPathChange,
         poster: group.previewState.poster,
         landscape: group.previewState.landscape,
+        additions: group.previewState.additions,
+        translationError: group.previewState.translationError,
         changedPathItems: group.previewState.changedPathItems.map(({ entry, pathDiff }) => ({
           fileId: entry.fileId,
           fileName: entry.fileInfo.fileName,
@@ -98,42 +99,37 @@ export function MaintenanceBatchBarAdapter({ port }: { port: MaintenanceActionPo
     [selectedEntriesViewModel.groups],
   );
 
-  const handlePreview = async (): Promise<void> => {
-    useMaintenanceStore.getState().setPending(true);
-    try {
-      await port.preview(
-        selectedEntries.map((entry) => entry.ref),
-        presetId,
-      );
-    } catch (error) {
-      useMaintenanceStore.getState().setPending(false);
-      if (toErrorMessage(error) === "Operation aborted") {
-        return;
-      }
-      useMaintenanceStore.getState().setError(toErrorMessage(error));
-      toast.error(t.maintenance.previewFailed(toErrorMessage(error)), { id: "maintenance" });
-    }
-  };
+  // Counted from the batch itself: applied movies have left the list.
+  const recentBatch = useMemo<MaintenanceBatchBarResults | null>(() => {
+    const items = snapshot?.currentBatch?.items;
+    if (!items) return null;
+    const relativePaths = new Map(snapshot.previews.map((preview) => [preview.id, preview.relativePath]));
+    const count = (status: string) => items.filter((item) => item.status === status).length;
+    return {
+      success: count("success"),
+      failed: count("failed"),
+      skipped: count("skipped"),
+      errors: items.flatMap(({ id, selection, error }) =>
+        error ? [{ id, file: relativePaths.get(selection.previewId) ?? "", message: error }] : [],
+      ),
+    };
+  }, [snapshot]);
 
-  const handleExecute = async (previewMapOverride?: Record<string, MaintenancePreviewItem>) => {
-    const liveEntryState = useMaintenanceStore.getState();
-    const effectivePreviewResults = previewMapOverride ?? previewResults;
-    const latestSelectedEntries = selectMaintenanceEntries(liveEntryState).filter((entry) =>
-      liveEntryState.selectedIds.includes(entry.fileId),
-    );
-    const executionViewModel = buildMaintenanceEntryViewModel(latestSelectedEntries, {
-      previewResults: effectivePreviewResults,
+  const handlePreview = () =>
+    startMaintenancePreview(port, {
+      refs: selectedEntries.map((entry) => entry.ref),
+      presetId,
+      libraryId: snapshot?.libraryId ?? undefined,
     });
-    const executableEntries = executionViewModel.executableEntries;
-    const selections = executableEntries.map((entry) => {
-      const preview = effectivePreviewResults[entry.fileId];
-      if (!preview?.previewId) throw new Error(`Maintenance preview is missing an ID: ${entry.fileInfo.filePath}`);
-      return { previewId: preview.previewId, fieldSelections: fieldSelections[entry.fileId] };
+
+  const handleExecute = async () => {
+    const selections = selectedEntriesViewModel.executableEntries.map((entry) => {
+      const previewId = previewResults[entry.fileId]?.previewId;
+      if (!previewId) throw new Error(`Maintenance preview is missing an ID: ${entry.fileInfo.filePath}`);
+      return { previewId, fieldSelections: fieldSelections[entry.fileId] };
     });
 
     useMaintenanceStore.getState().setPending(true);
-    setCurrentPath(executableEntries[0]?.fileInfo.filePath ?? currentPath);
-
     try {
       await port.execute(selections);
     } catch (error) {
@@ -196,12 +192,12 @@ export function MaintenanceBatchBarAdapter({ port }: { port: MaintenanceActionPo
       onPreview={handlePreview}
       onReturnToSetup={() => void handleReturnToSetup()}
       onRerunDirectory={
-        directorySessionId && port.rerunDirectory
+        snapshot?.directoryScope
           ? () => {
               if (rerunning.current) return;
               rerunning.current = true;
               void port
-                .rerunDirectory?.(directorySessionId)
+                .start({ rerunSessionId: snapshot.id })
                 .catch((error) => toast.error(toErrorMessage(error), { id: "maintenance" }))
                 .finally(() => {
                   rerunning.current = false;
@@ -213,9 +209,9 @@ export function MaintenanceBatchBarAdapter({ port }: { port: MaintenanceActionPo
       paused={paused}
       presetLabel={t.domain.maintenancePresets[presetId].label}
       previewPending={previewPending}
-      progressValue={totalUnknown ? null : progressValue}
+      progressValue={snapshot?.totalEntries === null ? null : progressValue}
       readyCount={previewSummary.readyCount}
-      recentResults={Object.values(itemResults)}
+      recentBatch={recentBatch}
       selectedCount={selectedCount}
       stopping={stopping}
       presetId={presetId}

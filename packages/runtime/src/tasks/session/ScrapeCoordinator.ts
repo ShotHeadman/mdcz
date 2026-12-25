@@ -3,7 +3,6 @@ import { runtimeLoggerService } from "../../shared";
 import {
   type ScrapeRunExecution,
   type ScrapeRunItem,
-  type ScrapeRunLogEntry,
   ScrapeRunSession,
   type ScrapeRunSnapshot,
   type ScrapeRunStageSnapshot,
@@ -111,17 +110,6 @@ export class ScrapeCoordinator<TStart, TRun, TItem extends ScrapeRunItem = Scrap
       snapshot: entry.session.snapshot(),
       startedAt: entry.startedAt,
     }));
-  }
-
-  recordLog(
-    runId: string,
-    log: Omit<ScrapeRunLogEntry, "timestamp" | "itemId" | "relativePath"> & {
-      timestamp?: Date;
-      itemId?: string | null;
-    },
-  ): void {
-    const entry = this.requireLive(runId);
-    entry.session.recordLog(log);
   }
 
   async pause(runId: string): Promise<ScrapeRunSnapshot<TItem>> {

@@ -220,7 +220,7 @@ export class DownloadManager {
     const size = sitePoster
       ? await this.probeImageSize(sitePoster, input.signal)
       : input.thumbPath
-        ? await sharp(input.thumbPath).metadata()
+        ? (await sharp(input.thumbPath).metadata()).autoOrient
         : undefined;
     if (!size?.width || !size.height) return undefined;
     const region = resolveThumbToPosterCropRegion(size.width, size.height);

@@ -63,7 +63,12 @@ export function PendingItemSummary({ item }: { item: PendingItemDto }) {
         {item.fileName}
       </div>
       <div className="mt-0.5 truncate text-xs text-muted-foreground">
-        {item.libraryName ?? t.pending.noLibrary} · {t.pending.updated(formatDateTime(item.updatedAt))}
+        {item.libraryName ?? t.pending.noLibrary} ·{" "}
+        {item.scraping ? (
+          <span className="font-medium text-foreground">{t.pending.scraping}</span>
+        ) : (
+          t.pending.updated(formatDateTime(item.updatedAt))
+        )}
       </div>
     </>
   );

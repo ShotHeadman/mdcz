@@ -12,7 +12,7 @@ import { FieldAggregator, summarizeFailedSiteResults } from "./fieldAggregation"
 import { ScrapeFailureError } from "./scrapeFailure";
 import { type AdmissionReject, resolveSiteAdmission } from "./siteAdmission";
 import { applyTextRepair } from "./textRepair";
-import { createAbortError, throwIfAborted } from "./utils/abort";
+import { throwIfAborted, waitUntilAborted } from "./utils/abort";
 
 export type { AggregationStrategy } from "./fieldAggregation";
 export { FIELD_STRATEGIES, FieldAggregator } from "./fieldAggregation";
@@ -64,10 +64,12 @@ export const mergeSiteData = (
   siteData: ReadonlyMap<Website, CrawlerData>,
   config: Configuration,
 ): Pick<AggregationResult, "data" | "sources" | "imageAlternatives"> => {
+  // Answers arrive in any order; fields without their own site priority follow the user's site order.
+  const rank = ([site]: [Website, CrawlerData]) => config.scrape.sites.indexOf(site) + 1 || Number.MAX_SAFE_INTEGER;
   const { data, sources, imageAlternatives } = new FieldAggregator(
     config.aggregation.fieldPriorities,
     config.aggregation.behavior,
-  ).aggregate(siteData);
+  ).aggregate(new Map([...siteData].sort((left, right) => rank(left) - rank(right))));
   return {
     data: applyTextRepair(data, config.titleRepair),
     sources,
@@ -192,22 +194,7 @@ export class AggregationService {
       this.inFlight.set(key, execution);
     }
 
-    return structuredClone(await this.awaitShared(pending, options?.signal));
-  }
-
-  private async awaitShared<T>(shared: Promise<T>, waiter?: AbortSignal): Promise<T> {
-    if (!waiter) return await shared;
-    throwIfAborted(waiter);
-    let onAbort: (() => void) | undefined;
-    const aborted = new Promise<never>((_, reject) => {
-      onAbort = () => reject(createAbortError());
-      waiter.addEventListener("abort", onAbort, { once: true });
-    });
-    try {
-      return await Promise.race([shared, aborted]);
-    } finally {
-      if (onAbort) waiter.removeEventListener("abort", onAbort);
-    }
+    return structuredClone(await waitUntilAborted(pending, options?.signal));
   }
 
   private async executeAggregation(number: string, manualScrape?: ManualScrapeOptions): Promise<AggregationResult> {

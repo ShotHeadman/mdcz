@@ -6,29 +6,29 @@ const createSession = () =>
     id: "maintenance-1",
     rootId: "root-1",
     presetId: "local_organize",
-    refs: [
-      { rootId: "root-1", relativePath: "one.mp4" },
-      { rootId: "root-1", relativePath: "two.mp4" },
-    ],
+    movies: ["one", "two"].map((name) => ({
+      entry: {
+        fileId: `${name}.mp4`,
+        ref: { rootId: "root-1", relativePath: `${name}.mp4` },
+        fileInfo: {
+          filePath: `/media/${name}.mp4`,
+          fileName: `${name}.mp4`,
+          extension: ".mp4",
+          number: name.toUpperCase(),
+          isSubtitled: false,
+        },
+        nfoPaths: [],
+        assets: { sceneImages: [], actorPhotos: [] },
+        currentDir: "/media",
+      },
+      movieGroup: {
+        movieId: name,
+        files: [{ rootId: "root-1", relativePath: `${name}.mp4`, fileId: `${name}.mp4` }],
+        assets: [],
+      },
+    })),
     now: new Date("2026-01-01T00:00:00.000Z"),
   });
-
-const initialEntries = [
-  {
-    fileId: "one.mp4",
-    ref: { rootId: "root-1", relativePath: "one.mp4" },
-    fileInfo: {
-      filePath: "/media/one.mp4",
-      fileName: "one.mp4",
-      extension: ".mp4",
-      number: "ONE",
-      isSubtitled: false,
-    },
-    nfoPaths: [],
-    assets: { sceneImages: [], actorPhotos: [] },
-    currentDir: "/media",
-  },
-];
 
 describe("MaintenanceSession", () => {
   afterEach(() => vi.useRealTimers());
@@ -37,26 +37,19 @@ describe("MaintenanceSession", () => {
     vi.useFakeTimers({ now: new Date("2026-01-01T00:00:00.000Z") });
     const session = createSession();
     session.startRunning();
-    session.initializeEntries(initialEntries);
-    expect(session.snapshot().previews).toEqual([
-      expect.objectContaining({ relativePath: "one.mp4", status: "pending" }),
+    expect(session.snapshot().previews.map((preview) => [preview.relativePath, preview.status])).toEqual([
+      ["one.mp4", "pending"],
+      ["two.mp4", "pending"],
     ]);
     expect(session.progress()).toMatchObject({ totalEntries: 2, completedEntries: 0, successCount: 0 });
 
-    const processing = session.markPreviewProcessing("root-1", "one.mp4");
-    expect(processing?.status).toBe("processing");
+    const [one] = session.pendingPreviews();
+    if (!one) throw new Error("Expected a pending preview");
+    session.markPreviewProcessing(one.id);
     expect(session.snapshot().previews[0]?.status).toBe("processing");
+    expect(session.pendingPreviews().map((preview) => preview.relativePath)).toEqual(["two.mp4"]);
 
-    session.commitPreview({
-      rootId: "root-1",
-      relativePath: "one.mp4",
-      status: "ready",
-      error: null,
-      fieldDiffs: [],
-      unchangedFieldDiffs: [],
-      pathDiff: null,
-      proposedCrawlerData: null,
-    });
+    session.commitPreview(one.id, { status: "ready" });
     const first = session.snapshot();
     expect(first).toMatchObject({ status: "running", completedEntries: 1, successCount: 1 });
     const [firstRef] = first.refs;

@@ -79,14 +79,8 @@ const findFirstExistingPath = async (paths: string[], inventory: DirectoryInvent
 };
 
 const listExistingPaths = async (paths: string[], inventory: DirectoryInventory): Promise<string[]> => {
-  const outputs: string[] = [];
-  for (const path of paths) {
-    if (await fileExists(path, inventory)) {
-      outputs.push(path);
-    }
-  }
-
-  return outputs;
+  const existing = await Promise.all(paths.map((path) => fileExists(path, inventory)));
+  return paths.filter((_, index) => existing[index]);
 };
 
 /** List files in a subdirectory matching the given extensions. */
@@ -315,19 +309,18 @@ export class LocalScanService {
       listed.landscape && (await fileExists(listed.landscape, inventory))
         ? listed.landscape
         : found && join(assetDir, found.name);
-    const missing = new Set<string>();
-    for (const path of [
+    const recorded = uniqueDefinedPaths([
       listed.thumb,
       listed.poster,
       listed.fanart,
       listed.trailer,
       ...listed.sceneImages,
       ...listed.actorPhotos,
-    ]) {
-      if (!path || (await fileExists(path, inventory))) continue;
-      missing.add(path);
+    ]);
+    const existing = new Set(await listExistingPaths(recorded, inventory));
+    const missing = new Set(recorded.filter((path) => !existing.has(path)));
+    for (const path of missing)
       scanError = [scanError, `File recorded in library does not exist: ${path}`].filter(Boolean).join("; ");
-    }
     // The library keeps recording files deleted since; the entry lists what is on disk, so a refresh fetches the rest.
     const onDisk = (path: string | undefined) => (path && missing.has(path) ? undefined : path);
     const assets: DiscoveredAssets = {

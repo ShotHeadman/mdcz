@@ -1,8 +1,8 @@
 import { toErrorMessage } from "@mdcz/shared/error";
-import type { MaintenanceSessionStatus } from "@mdcz/shared/maintenanceTasks";
+import type { MaintenanceFieldSelectionSide, MaintenanceSessionStatus } from "@mdcz/shared/maintenanceTasks";
+import type { FieldDiff } from "@mdcz/shared/types";
 import { findMaintenanceEntryGroup } from "@mdcz/shared/viewModels/maintenanceGrouping";
 import {
-  applyMaintenanceSessionSnapshot,
   selectMaintenanceEntries,
   selectMaintenanceFieldSelections,
   selectMaintenanceItemResults,
@@ -10,7 +10,7 @@ import {
   useMaintenanceStore,
 } from "@mdcz/views/state/maintenanceStore";
 import { CircleStop, Loader2, SearchX, TriangleAlert } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 import { toDetailViewItemFromMaintenanceEntry } from "../detail";
@@ -66,21 +66,27 @@ export function MaintenanceWorkbenchAdapter({ ports }: { ports: SharedWorkbenchP
       activeGroup.previewItems.find((item) => item.fileId === activeId)
     );
   }, [activeGroup, activeId, detailEntry]);
+  const draftSave = useRef(Promise.resolve());
   const usesDiffView = presetId === "refresh_metadata" || presetId === "remerge" || presetId === "rebuild_all";
   const handleFieldSelectionChange = (
     fileId: string,
-    field: import("@mdcz/shared/types").FieldDiff["field"],
-    side: import("@mdcz/shared/maintenanceTasks").MaintenanceFieldSelectionSide,
+    field: FieldDiff["field"],
+    side: MaintenanceFieldSelectionSide,
   ) => {
-    const state = useMaintenanceStore.getState();
-    const previewId = selectMaintenancePreviewResults(state)[fileId]?.previewId;
+    const previewId = previewResults[fileId]?.previewId;
     if (!previewId) return;
-    const selections = { ...selectMaintenanceFieldSelections(state)[fileId], [field]: side };
-    void ports.maintenance
-      .updateDraft(previewId, { fieldSelections: selections })
-      .then(async () => applyMaintenanceSessionSnapshot(await ports.maintenance.getActiveSession()))
-      .catch((error) => toast.error(t.maintenance.saveSelectionsFailed(toErrorMessage(error)), { id: "maintenance" }));
+    useMaintenanceStore.getState().selectFieldSide(previewId, field, side);
+    const selections = selectMaintenanceFieldSelections(useMaintenanceStore.getState())[fileId];
+    // One at a time, because the server keeps whichever draft it finishes last.
+    draftSave.current = draftSave.current
+      .then(() => ports.maintenance.updateDraft(previewId, selections))
+      .catch(async (error) => {
+        toast.error(t.maintenance.saveSelectionsFailed(toErrorMessage(error)), { id: "maintenance" });
+        useMaintenanceStore.getState().discardDraftEdits(previewId);
+        await ports.maintenance.refresh();
+      });
   };
+  const movedFiles = (detailPreview?.affectedFiles ?? []).filter((file) => file.targetPath !== file.currentPath);
   const detailItem = useMemo(() => {
     if (!activeGroup || !detailEntry) {
       return null;
@@ -124,18 +130,15 @@ export function MaintenanceWorkbenchAdapter({ ports }: { ports: SharedWorkbenchP
           />
         ) : (
           <div className="flex h-full flex-col overflow-auto">
-            {snapshot?.previews.find((preview) => preview.entry?.fileId === detailEntry?.fileId)?.affectedFiles
-              ?.length ? (
+            {/* The comparison shows the path of a single file itself. */}
+            {movedFiles.length > (usesDiffView ? 1 : 0) ? (
               <section className="space-y-2 border-b p-4 text-sm">
                 <h3 className="font-semibold">{t.maintenance.fileChanges}</h3>
-                {snapshot.previews
-                  .find((preview) => preview.entry?.fileId === detailEntry?.fileId)
-                  ?.affectedFiles?.map((file) => (
-                    <p className="wrap-anywhere" key={file.fileId}>
-                      {file.currentPath}
-                      {file.targetPath !== file.currentPath ? ` → ${file.targetPath}` : ""}
-                    </p>
-                  ))}
+                {movedFiles.map((file) => (
+                  <p className="wrap-anywhere" key={file.fileId}>
+                    {file.currentPath} → {file.targetPath}
+                  </p>
+                ))}
               </section>
             ) : null}
             <DetailPanelAdapter

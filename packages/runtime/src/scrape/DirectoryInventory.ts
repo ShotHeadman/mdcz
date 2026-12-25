@@ -10,12 +10,12 @@ import { type FilenameRules, parseFileInfo, withPartFromRun } from "./utils/numb
 import { inspectStrmTarget } from "./utils/strm";
 
 /** Equal numbers are one movie; a video whose name yields no number is a movie of its own. */
-const movieIdentity = (fileInfo: FileInfo): string => {
+const movieIdentity = (fileInfo: Pick<FileInfo, "number" | "filePath">): string => {
   const number = fileInfo.number.trim().toUpperCase();
   return number ? `number:${number}` : `path:${filesystemPathKey(fileInfo.filePath)}`;
 };
 
-type MoviesByDirectory = Map<string, Promise<ReadonlyMap<string, readonly string[]>>>;
+type MoviesByDirectory = Map<string, Promise<ReadonlyMap<string, readonly FileInfo[]>>>;
 
 export class DirectoryInventory {
   readonly registeredNfos = new Map<string, readonly string[]>();
@@ -24,6 +24,7 @@ export class DirectoryInventory {
   private readonly fileObservations = new Map<string, Promise<{ entryPath: string; stats: Stats }>>();
   private readonly nfos = new Map<string, Promise<ParsedNfoSnapshot | undefined>>();
   private readonly nfoContents = new Map<string, Promise<string | undefined>>();
+  private readonly videos = new Map<string, Promise<readonly Dirent[]>>();
   private readonly moviesByRules = new WeakMap<FilenameRules, MoviesByDirectory>();
 
   observeDirectory(path: string, canonicalPath: string, entries: readonly Dirent[]): void {
@@ -207,7 +208,7 @@ export class DirectoryInventory {
   }
 
   // A batch may scan with default rules and name new assets with the configured rules.
-  private movieFileNames(directory: string, rules: FilenameRules): Promise<ReadonlyMap<string, readonly string[]>> {
+  private movies(directory: string, rules: FilenameRules): Promise<ReadonlyMap<string, readonly FileInfo[]>> {
     const key = filesystemPathKey(directory);
     let directories = this.moviesByRules.get(rules);
     if (!directories) {
@@ -217,11 +218,11 @@ export class DirectoryInventory {
     let pending = directories.get(key);
     if (!pending) {
       pending = this.mediaEntries(directory).then((entries) => {
-        const movies = new Map<string, string[]>();
+        const movies = new Map<string, FileInfo[]>();
         for (const entry of entries) {
           const fileInfo = parseFileInfo(join(directory, entry.name), rules);
           const identity = movieIdentity(fileInfo);
-          movies.set(identity, [...(movies.get(identity) ?? []), fileInfo.fileName]);
+          movies.set(identity, [...(movies.get(identity) ?? []), fileInfo]);
         }
         return movies;
       });
@@ -232,23 +233,39 @@ export class DirectoryInventory {
 
   /** Whether `directory` holds a movie other than the one `videoPath` belongs to; the video need not be in it. */
   async holdsOtherMovies(directory: string, videoPath: string, rules: FilenameRules): Promise<boolean> {
-    const movies = await this.movieFileNames(directory, rules);
+    const movies = await this.movies(directory, rules);
     return movies.size > (movies.has(movieIdentity(parseFileInfo(videoPath, rules))) ? 1 : 0);
   }
 
   /** What the video's name says, read next to the other names in its folder. */
   async fileInfo(videoPath: string, rules: FilenameRules): Promise<FileInfo> {
     const fileInfo = parseFileInfo(videoPath, rules);
-    const movies = await this.movieFileNames(dirname(videoPath), rules);
-    return withPartFromRun(fileInfo, movies.get(movieIdentity(fileInfo)) ?? [], rules);
+    const videos = await this.videosOfMovie(videoPath, fileInfo.number, rules);
+    return withPartFromRun(
+      fileInfo,
+      videos.map((video) => video.fileName),
+      rules,
+    );
   }
 
-  async mediaEntries(directory: string): Promise<readonly Dirent[]> {
-    const videos = await this.files(directory, isPrimaryVideoFile);
-    const baseKey = (entry: Dirent) => filesystemPathKey(join(directory, parse(entry.name).name));
-    const isStrm = (entry: Dirent) => parse(entry.name).ext.toLowerCase() === ".strm";
-    return videos.filter(
-      (entry) => !isStrm(entry) || !videos.some((sibling) => !isStrm(sibling) && baseKey(sibling) === baseKey(entry)),
-    );
+  /** The videos next to `videoPath` whose names carry `number`. */
+  async videosOfMovie(videoPath: string, number: string, rules: FilenameRules): Promise<readonly FileInfo[]> {
+    const movies = await this.movies(dirname(videoPath), rules);
+    return movies.get(movieIdentity({ number, filePath: videoPath })) ?? [];
+  }
+
+  mediaEntries(directory: string): Promise<readonly Dirent[]> {
+    const key = filesystemPathKey(directory);
+    let pending = this.videos.get(key);
+    if (!pending) {
+      pending = this.files(directory, isPrimaryVideoFile).then((videos) => {
+        const baseKey = (entry: Dirent) => filesystemPathKey(join(directory, parse(entry.name).name));
+        const isStrm = (entry: Dirent) => parse(entry.name).ext.toLowerCase() === ".strm";
+        const localVideos = new Set(videos.filter((entry) => !isStrm(entry)).map(baseKey));
+        return videos.filter((entry) => !isStrm(entry) || !localVideos.has(baseKey(entry)));
+      });
+      this.videos.set(key, pending);
+    }
+    return pending;
   }
 }

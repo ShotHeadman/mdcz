@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { unlink, writeFile } from "node:fs/promises";
 import { atomicCopyFile } from "@mdcz/media-store";
-import type { RuntimeDownloadNetworkClient, RuntimeProbeResult } from "../../network";
+import { failureReasonOf, type RuntimeDownloadNetworkClient, type RuntimeProbeResult } from "../../network";
 import { toErrorMessage } from "../../shared";
 import { isAbortError, throwIfAborted } from "../utils/abort";
 import {
@@ -17,13 +17,11 @@ interface DownloadLogger {
   warn(message: string): void;
 }
 
-type ImageDownloadSkipReason = "host_cooldown" | "download_failed" | "invalid_image";
-type SafeDownloadResult =
-  | { status: "downloaded"; path: string }
-  | { status: "skipped"; reason: "host_cooldown" | "download_failed" };
+type DownloadSkipReason = "host_cooldown" | "not_found" | "download_failed";
+type SafeDownloadResult = { status: "downloaded"; path: string } | { status: "skipped"; reason: DownloadSkipReason };
 export type DownloadValidatedImageResult =
   | { status: "downloaded"; path: string; width: number; height: number; format?: ImageFileFormat }
-  | { status: "skipped"; reason: ImageDownloadSkipReason };
+  | { status: "skipped"; reason: DownloadSkipReason | "invalid_image" };
 export type ProbedImageCandidate = RuntimeProbeResult & { index: number; url: string };
 type ProbedImageCandidateWithDimensions = ProbedImageCandidate & { width: number; height: number };
 type SavedImage = ImageDimensions & { path: string; url: string; failedUrls: readonly string[] };
@@ -186,7 +184,7 @@ export class ImageDownloadService {
       const message = toErrorMessage(error);
       this.hostCooldown.recordFailure(url, message);
       this.logger.warn(`Download failed for ${url}: ${message}`);
-      return { status: "skipped", reason: "download_failed" };
+      return { status: "skipped", reason: failureReasonOf(error) === "not_found" ? "not_found" : "download_failed" };
     }
   }
 
@@ -204,6 +202,11 @@ export class ImageDownloadService {
       for (const [rank, candidate] of candidates.entries()) {
         throwIfAborted(signal);
         if (bestCandidate && this.canSkipCandidateDownload(candidate, bestCandidate)) {
+          continue;
+        }
+        // The probe already retried these; with an image saved, a dead link is not worth asking again.
+        if (bestCandidate && !candidate.ok && (candidate.status === 0 || candidate.status >= 500)) {
+          failedUrls.push(candidate.url);
           continue;
         }
 

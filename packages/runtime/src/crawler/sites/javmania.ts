@@ -84,7 +84,7 @@ export class JavManiaCrawler extends BaseCrawler {
       release_date: parseDate(typeof video.uploadDate === "string" ? video.uploadDate : undefined),
       durationSeconds: parseIsoDurationToSeconds(video.duration),
       thumb_url: thumb,
-      poster_url: thumb,
+      poster_url: undefined,
       scene_images: $(".gallery img")
         .toArray()
         .map((img) => toAbsoluteUrl(detailUrl, $(img).attr("src")))

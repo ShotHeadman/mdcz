@@ -256,6 +256,14 @@ describe("parseNfo", () => {
       );
     expect(editsOf(rewritten)).toEqual([]);
 
+    // An emptied element holds nothing to protect: it is no edit, and its source text does not stand in for it.
+    const emptied = published
+      .replace(/<(plot|outline)>[\s\S]*?<\/\1>/gu, "<$1></$1>")
+      .replace("<mdcz>", "<mdcz><original_plot>Source plot</original_plot>");
+    expect(emptied).toContain("<original_plot>");
+    expect(editsOf(emptied)).toEqual([]);
+    expect(parseNfoSnapshot(emptied).crawlerData.plot).toBeUndefined();
+
     const edited = rewritten
       .replace("<rating>9.340000</rating>", "<rating>4.2</rating>")
       .replace("<title>ABC-123 Source Title</title>", "<title>User Title</title>")

@@ -52,6 +52,17 @@ export const publishMetadata = async (input: {
     settled,
     kept,
   );
+  for (const field of translated.failed) {
+    if (!published?.[`${field}_zh`]?.trim()) continue;
+    // The published source comes back with its translation: beside the new source, the old translation would look
+    // current and never be translated again.
+    const keys =
+      field === "title" ? (["title", "original_title", "title_zh"] as const) : (["plot", "plot_zh"] as const);
+    for (const key of keys) Object.assign(translated.data, { [key]: published[key] });
+  }
   // The user's mappings come last, so they also rename what the built-in tables and the translator wrote.
-  return { ...translated, data: applyNameMappings(translated.data, input.configuration.nameMappings, kept) };
+  return {
+    error: translated.error,
+    data: applyNameMappings(translated.data, input.configuration.nameMappings, kept),
+  };
 };

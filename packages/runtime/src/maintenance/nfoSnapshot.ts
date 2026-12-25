@@ -13,8 +13,8 @@ const WEBSITE_VALUES: Readonly<Record<Website, true>> = Object.fromEntries(
 const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: "@_",
-  // Elements MDCz doesn't write go back into its rewrites, so their text must stay as written: "007", not 7.
-  tagValueProcessor: (_name, value, path) => (MDCZ_NFO_ELEMENTS.has(String(path).split(".")[1]) ? value : null),
+  // Text stays as written: "007", not 7.
+  parseTagValue: false,
 });
 
 // MDCx writes external IDs as <{site}id>. Keep only sites present in both projects.
@@ -42,12 +42,8 @@ const parseWebsite = (value: unknown): Website | null => {
 };
 
 const toStringValue = (value: unknown): string | undefined => {
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    return trimmed.length > 0 ? trimmed : undefined;
-  }
-  if (typeof value === "number") return String(value);
-  return undefined;
+  if (typeof value !== "string") return undefined;
+  return value.trim() || undefined;
 };
 
 const toRecord = (value: unknown): Record<string, unknown> | undefined =>
@@ -206,7 +202,7 @@ export const parseNfoSnapshot = (xml: string): ParsedNfoSnapshot => {
   const shownTitle = (!edits.title && toStringValue(mdczNode?.raw_title)) || title;
   const sourceTitle = originaltitle ?? shownTitle;
   const shownPlot = plot ?? toStringValue(movieNode.outline);
-  const sourcePlot = toStringValue(mdczNode?.original_plot) ?? shownPlot;
+  const sourcePlot = shownPlot && (toStringValue(mdczNode?.original_plot) ?? shownPlot);
   const durationSeconds = parseDurationSeconds(movieNode);
 
   return {

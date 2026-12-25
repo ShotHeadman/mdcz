@@ -28,6 +28,9 @@ const JAVDB_SITE_REQUEST_CONFIGS: readonly SiteRequestConfig[] = [
   },
 ];
 
+// Every page carries the sign-in form; only the sign-in page itself shows it as the page.
+const isSignInPage = ($: CheerioAPI): boolean => $('[data-auth-page-value="true"]').length > 0;
+
 export class JavdbCrawler extends BaseCrawler {
   static readonly contentTypes: readonly ContentType[] = ["censored", "uncensored", "fc2"];
   static readonly siteRequestConfigs = JAVDB_SITE_REQUEST_CONFIGS;
@@ -57,6 +60,9 @@ export class JavdbCrawler extends BaseCrawler {
   }
 
   protected async parseSearchPage(context: Context, $: CheerioAPI, searchUrl: string): Promise<string | null> {
+    // A visitor who isn't signed in gets a few searches, then the sign-in page until some minutes have passed.
+    if (isSignInPage($)) throw new SiteError("rate_limited", "JavDB asks visitors to sign in after a few searches");
+
     // Search results include similar numbers, such as another studio's title from the same day.
     const matches = new Map<string, CheerioInput>();
     for (const element of $("a.box").toArray()) {
@@ -86,10 +92,8 @@ export class JavdbCrawler extends BaseCrawler {
   }
 
   // JavDB redirects FC2 and uncensored titles to its sign-in page unless the cookie belongs to a signed-in account.
-  protected override classifyDetailFailure(_context: Context, detailHtml: string): SiteError | null {
-    return detailHtml.includes('action="/user_sessions"')
-      ? new SiteError("login_wall", "JavDB requires a signed-in cookie for this title")
-      : null;
+  protected override classifyDetailFailure(_context: Context, _detailHtml: string, $: CheerioAPI): SiteError | null {
+    return isSignInPage($) ? new SiteError("login_wall", "JavDB requires a signed-in cookie for this title") : null;
   }
 
   protected async parseDetailPage(_context: Context, $: CheerioAPI, detailUrl: string): Promise<CrawlerData | null> {

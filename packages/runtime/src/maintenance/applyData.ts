@@ -5,10 +5,13 @@ import type {
   LocalScanEntry,
   MaintenanceAssetDecisions,
   MaintenanceImageAlternatives,
+  MaintenancePresetId,
   MaintenancePreviewItem,
 } from "@mdcz/shared/types";
+import { getMaintenancePreset } from "./presets";
 
 export interface MaintenanceCommitPreview {
+  presetId: MaintenancePresetId;
   fieldDiffs?: MaintenancePreviewItem["fieldDiffs"];
   proposedCrawlerData?: MaintenancePreviewItem["proposedCrawlerData"] | null;
   imageAlternatives?: MaintenancePreviewItem["imageAlternatives"];
@@ -258,6 +261,9 @@ export const buildMaintenanceApplyData = (
   imageAlternatives?: MaintenanceImageAlternatives;
   assetDecisions?: MaintenanceAssetDecisions;
 } => {
+  // Local presets compare no fields: what they propose, names mapped, is what they apply.
+  if (preview && getMaintenancePreset(preview.presetId).dataSource === "local")
+    return { crawlerData: preview.proposedCrawlerData ?? undefined };
   const crawlerData = buildCommittedCrawlerData(entry, preview, fieldSelections);
   const proposedCrawlerData = preview?.proposedCrawlerData;
   const imageAlternatives = preview?.imageAlternatives;

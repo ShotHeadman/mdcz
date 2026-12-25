@@ -3,6 +3,7 @@ import { openNewWorkbenchTask, resetScrapeWorkbenchToSetup } from "@mdcz/views/a
 import {
   changeMaintenancePreset,
   selectMaintenanceEntries,
+  selectMaintenanceFieldSelections,
   selectMaintenanceHasWork,
   selectMaintenanceProgress,
   useMaintenanceStore,
@@ -45,47 +46,37 @@ describe("workbench session scrape setup", () => {
   });
 
   it("hydrates incremental import_local previews, holds the workbench until every change is applied, and rejects retired sessions", () => {
-    const refs = ["one.mp4", "two.mp4"].map((relativePath) => ({ rootId: "root-1", relativePath }));
     const session = new MaintenanceSession({
       id: "maintenance-1",
       rootId: "root-1",
       presetId: "import_local",
-      refs,
-    });
-    session.startRunning();
-    useMaintenanceStore.getState().setSnapshot(session.snapshot());
-    expect(selectMaintenanceEntries(useMaintenanceStore.getState())).toEqual([]);
-
-    for (const ref of refs) {
-      session.commitPreview({
-        ...ref,
-        status: "ready",
-        error: null,
-        fieldDiffs: [],
-        unchangedFieldDiffs: [],
-        pathDiff: null,
-        proposedCrawlerData: null,
+      movies: ["one.mp4", "two.mp4"].map((relativePath) => ({
         entry: {
-          ref,
-          fileId: `${ref.rootId}:${ref.relativePath}`,
+          ref: { rootId: "root-1", relativePath },
+          fileId: `root-1:${relativePath}`,
           fileInfo: {
-            filePath: `/media/${ref.relativePath}`,
-            fileName: ref.relativePath,
+            filePath: `/media/${relativePath}`,
+            fileName: relativePath,
             extension: ".mp4",
-            number: ref.relativePath,
+            number: relativePath,
             isSubtitled: false,
           },
           nfoPaths: [],
           assets: { sceneImages: [], actorPhotos: [] },
-          crawlerData: { title: ref.relativePath, number: ref.relativePath, actors: [], genres: [], scene_images: [] },
           currentDir: "/media",
         },
-      });
+        movieGroup: { movieId: relativePath, files: [], assets: [] },
+      })),
+    });
+    session.startRunning();
+    useMaintenanceStore.getState().setSnapshot(session.snapshot());
+    expect(selectMaintenanceEntries(useMaintenanceStore.getState())).toHaveLength(2);
+    useMaintenanceStore.getState().toggleSelectedIds(["root-1:one.mp4"]);
+
+    for (const [index, preview] of session.pendingPreviews().entries()) {
+      session.commitPreview(preview.id, { status: "ready" });
       useMaintenanceStore.getState().setSnapshot(session.snapshot());
-      if (ref.relativePath === "one.mp4") {
-        expect(selectMaintenanceProgress(useMaintenanceStore.getState())).toBe(50);
-        useMaintenanceStore.getState().toggleSelectedIds(["root-1:one.mp4"]);
-      }
+      expect(selectMaintenanceProgress(useMaintenanceStore.getState())).toBe((index + 1) * 50);
     }
     session.finish("completed", null);
     const completed = session.snapshot();
@@ -93,6 +84,19 @@ describe("workbench session scrape setup", () => {
     expect(selectMaintenanceEntries(useMaintenanceStore.getState())).toHaveLength(2);
     expect(selectMaintenanceProgress(useMaintenanceStore.getState())).toBe(100);
     expect(useMaintenanceStore.getState().selectedIds).toEqual(["root-1:two.mp4"]);
+
+    // A pick shows at once and outlasts a snapshot read before the server saved it; a rejected one goes back.
+    const [{ id: previewId }] = completed.previews;
+    useMaintenanceStore.getState().selectFieldSide(previewId, "title", "old");
+    useMaintenanceStore.getState().setSnapshot(completed);
+    useMaintenanceStore.getState().selectFieldSide(previewId, "plot", "new");
+    expect(selectMaintenanceFieldSelections(useMaintenanceStore.getState())["root-1:one.mp4"]).toEqual({
+      title: "old",
+      plot: "new",
+    });
+    useMaintenanceStore.getState().discardDraftEdits(previewId);
+    useMaintenanceStore.getState().setSnapshot(completed);
+    expect(selectMaintenanceFieldSelections(useMaintenanceStore.getState())).toEqual({});
 
     // Applied previews leave the list; a failed one stays for a retry and keeps the run on the workbench.
     const applied = { ...completed, phase: "apply" as const };
@@ -121,7 +125,7 @@ describe("workbench session scrape setup", () => {
       id: "maintenance-2",
       rootId: "root-1",
       presetId: "import_local",
-      refs: [{ rootId: "root-1", relativePath: "one.mp4" }],
+      movies: [],
     });
     session.startRunning();
     session.finish("completed", null);

@@ -571,6 +571,13 @@ export class FileScraper {
           );
         }
       }
+      let { videoMeta } = first;
+      if (videoMeta && first.fileInfo.part) {
+        const lengths = prepared.members.map((member) => member.videoMeta?.durationSeconds);
+        // A movie split into parts is as long as all of them; with one unread, the length the site gives is used.
+        const durationSeconds = lengths.reduce((sum, length) => sum && length && sum + length);
+        videoMeta = { ...videoMeta, durationSeconds };
+      }
       let crawlerData = prepared.crawlerData;
       if (!crawlerData.website) throw new Error("Scrape crawler website not initialized");
       signalService.showScrapeStep("download");
@@ -613,7 +620,7 @@ export class FileScraper {
                 localState: first.localState,
                 signal,
                 signalService,
-                videoMeta: first.videoMeta,
+                videoMeta,
                 landscape: {
                   cover: assets.thumb ?? assets.fanart,
                   current: landscape,
@@ -668,10 +675,8 @@ export class FileScraper {
             nfoGenerator: this.deps.nfoGenerator,
             buildTags: this.deps.buildTags,
             nfoPath: plan.nfoPath,
-            sourceVideoPath: first.fileInfo.filePath,
             sources: aggregation.sources,
-            videoMeta: first.videoMeta,
-            probeVideoMetadata: this.deps.probeVideoMetadata,
+            videoMeta,
             writeFile,
           }),
       });

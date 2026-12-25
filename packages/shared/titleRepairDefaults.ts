@@ -45,17 +45,4 @@ export const BUILTIN_TITLE_REPAIR_RULES: readonly TitleRepairRuleItem[] = [
   { source: "拉●", replacement: "拉致" },
   { source: "緊●", replacement: "緊縛" },
   { source: "奴●", replacement: "奴隷" },
-
-  // 3. DLsite 常见替换用语（特定替代词还原）
-  { source: "合意なし", replacement: "レイプ" },
-  { source: "閉じ込め", replacement: "監禁" },
-  { source: "超ひどい", replacement: "鬼畜" },
-  { source: "秘密さわさわ", replacement: "痴漢" },
-  { source: "精神支配", replacement: "洗脳" },
-  { source: "責め苦", replacement: "拷問" },
-  { source: "虫えっち", replacement: "蟲姦" },
-  { source: "すやすやえっち", replacement: "睡眠姦" },
-  { source: "異種えっち", replacement: "異種姦" },
-  { source: "機械責め", replacement: "機械姦" },
-  { source: "動物なかよし", replacement: "獣姦" },
 ] as const;

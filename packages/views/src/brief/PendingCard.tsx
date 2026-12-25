@@ -19,7 +19,9 @@ import {
 type PendingAction = NonNullable<BriefParams["pending"]["action"]>;
 
 const fits = (action: PendingAction | undefined, item: PendingItemDto): boolean =>
-  action === "confirm" ? item.kind === "uncensored" : action === "ignore" || item.kind !== "uncensored";
+  action === "confirm"
+    ? item.kind === "uncensored"
+    : action === "ignore" || (item.kind !== "uncensored" && !item.scraping);
 
 /** Files are never named by the model: its filters run over the pending list, and the card lists what they match. */
 export function PendingCard({ cell, libraries, port, onChange, onConfirmed }: BriefCardProps) {

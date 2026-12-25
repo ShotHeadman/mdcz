@@ -200,7 +200,7 @@ export const settings = {
     scope: "Fields and language",
     service: "Service",
     appId: "APPID",
-    prompt: "Prompt",
+    instructions: "Instructions",
     baiduKeysHint: {
       general: "The APPID and secret key are on the Developer Info page of the Baidu Translate open platform.",
       llm: "The APPID is on the Developer Info page of the Baidu Translate open platform; create the API key on the API Key Management page of the console.",

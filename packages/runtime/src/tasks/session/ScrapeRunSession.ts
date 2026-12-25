@@ -4,13 +4,13 @@ import { toErrorMessage } from "@mdcz/shared/error";
 import type { ScrapeRunStage } from "@mdcz/shared/serverDtos";
 import type { ScrapeResult, ScrapeResultStatus } from "@mdcz/shared/types";
 import { runWithScrapeItem } from "../../network/networkExecution";
+import { PublicationConflictError } from "../../publication/conflicts";
 import type { PreparedMovieOutput } from "../../publication/movieArtifacts";
 import type { MovieGroup } from "../../scrape/movieGroups";
-import { ScrapeTargetConflictError } from "../../scrape/preflightScrapeTask";
-import { isAbortError } from "../../scrape/utils/abort";
-import { TaskExecutor } from "../executor";
+import { runtimeLoggerService } from "../../shared";
 
-export const MAX_LIVE_SCRAPE_LOGS = 200;
+/** How many movies may wait for a download; stopping a run throws their lookups and paid translations away. */
+const MAX_READY_MOVIES = 10;
 
 export type ScrapeRunLiveStatus =
   | "queued"
@@ -37,6 +37,8 @@ export type ScrapeRunItemSnapshot<TItem extends ScrapeRunItem = ScrapeRunItem> =
   status: ScrapeRunItemStatus;
   error: string | null;
   result?: ScrapeResult;
+  /** The run's revision at which the item last changed, so a reader can be sent only what it lacks. */
+  revision: number;
 };
 
 export interface ScrapeRunProgress {
@@ -51,14 +53,6 @@ export interface ScrapeRunStageSnapshot {
   relativePath: string | null;
 }
 
-export interface ScrapeRunLogEntry {
-  timestamp: Date;
-  level: "debug" | "info" | "warn" | "error";
-  message: string;
-  itemId: string | null;
-  relativePath: string | null;
-}
-
 export interface ScrapeRunSnapshot<TItem extends ScrapeRunItem = ScrapeRunItem> {
   runId: string;
   revision: number;
@@ -67,7 +61,6 @@ export interface ScrapeRunSnapshot<TItem extends ScrapeRunItem = ScrapeRunItem> 
   discovery?: DiscoveryProgress;
   items: ScrapeRunItemSnapshot<TItem>[];
   latestStage: ScrapeRunStageSnapshot | null;
-  logs: ScrapeRunLogEntry[];
   error: string | null;
 }
 
@@ -75,16 +68,19 @@ export type ScrapePreparationResult<TPrepared> =
   | { status: "prepared"; prepared: TPrepared }
   | { status: "failed" | "skipped"; result: ScrapeResult };
 
+export interface PreparedMovie<TItem extends ScrapeRunItem, TPrepared> {
+  group: MovieGroup<TItem>;
+  prepared: TPrepared;
+}
+
 export interface ScrapeRunExecution<TItem extends ScrapeRunItem = ScrapeRunItem, TPrepared = unknown> {
   concurrency: number;
   movieGroups: readonly MovieGroup<TItem>[];
   prepareGroup: (group: MovieGroup<TItem>, signal: AbortSignal) => Promise<ScrapePreparationResult<TPrepared>>;
-  checkTargets: (groups: readonly { group: MovieGroup<TItem>; prepared: TPrepared }[]) => Promise<void>;
+  /** Reserves the movie's file names for the rest of the run; rejects when they are taken. */
+  claimTargets: (movie: PreparedMovie<TItem, TPrepared>) => Promise<void>;
   executePreparedGroup: (
-    group: {
-      group: MovieGroup<TItem>;
-      prepared: TPrepared;
-    },
+    movie: PreparedMovie<TItem, TPrepared>,
     signal: AbortSignal,
   ) => Promise<{
     results: readonly { itemId: string; result: ScrapeResult }[];
@@ -108,16 +104,7 @@ export interface ScrapeRunSessionOptions<TItem extends ScrapeRunItem = ScrapeRun
 type MutableScrapeRunItem<TItem extends ScrapeRunItem> = ScrapeRunItemSnapshot<TItem> & {
   progress: number;
 };
-type RuntimeMovieGroup<TItem extends ScrapeRunItem, TPrepared> = MovieGroup<MutableScrapeRunItem<TItem>> & {
-  preparation?: ScrapePreparationResult<TPrepared>;
-};
-type ScrapeGroupExecution<TItem extends ScrapeRunItem> = {
-  output?: PreparedMovieOutput;
-  results: Array<{ item: MutableScrapeRunItem<TItem>; result?: ScrapeResult }>;
-  release: () => Promise<void>;
-};
-
-class InactiveScrapeRunError extends Error {}
+type RuntimeMovieGroup<TItem extends ScrapeRunItem> = MovieGroup<MutableScrapeRunItem<TItem>>;
 
 const isTerminalItemStatus = (status: ScrapeRunItemStatus): boolean =>
   status === "success" || status === "failed" || status === "skipped";
@@ -169,21 +156,22 @@ const retargetPreparedResult = <TItem extends ScrapeRunItem>(
 });
 
 export class ScrapeRunSession<TItem extends ScrapeRunItem = ScrapeRunItem, TPrepared = unknown> {
-  private movieGroups: RuntimeMovieGroup<TItem, TPrepared>[] = [];
+  private movieGroups: RuntimeMovieGroup<TItem>[] = [];
+  /** Movies still to look up, and those looked up and waiting to be downloaded. */
+  private waiting: RuntimeMovieGroup<TItem>[] = [];
+  private ready: Array<{ group: RuntimeMovieGroup<TItem>; prepared: TPrepared }> = [];
   private itemsById = new Map<string, MutableScrapeRunItem<TItem>>();
   private executionConfig: ScrapeRunExecution<TItem, TPrepared> | null = null;
   private totalItems: number | null;
   private discovery?: DiscoveryProgress;
   private started = false;
   private readonly discoveryController = new AbortController();
-  private readonly logs: ScrapeRunLogEntry[] = [];
   private revision = 0;
   private status: ScrapeRunLiveStatus = "queued";
   private latestStage: ScrapeRunStageSnapshot | null = null;
   private error: string | null = null;
-  private preflightPassed = false;
   private readonly shutdownController = new AbortController();
-  private executor: { pause(): void; stop(): void } | null = null;
+  private workers: { pause(): void; stop(): void } | null = null;
   private runPromise: Promise<void> | null = null;
   private stopPromise: Promise<ScrapeRunSnapshot<TItem>> | null = null;
 
@@ -209,7 +197,7 @@ export class ScrapeRunSession<TItem extends ScrapeRunItem = ScrapeRunItem, TPrep
     const ids = new Set<string>();
     const paths = new Set<string>();
     this.movieGroups = options.movieGroups.map(
-      (group): RuntimeMovieGroup<TItem, TPrepared> => ({
+      (group): RuntimeMovieGroup<TItem> => ({
         movieId: group.movieId,
         error: group.error,
         assets: group.assets ?? [],
@@ -229,10 +217,12 @@ export class ScrapeRunSession<TItem extends ScrapeRunItem = ScrapeRunItem, TPrep
             status: "pending",
             error: null,
             progress: 0,
+            revision: this.revision + 1,
           };
         }),
       }),
     );
+    this.waiting = [...this.movieGroups];
     this.itemsById = new Map(this.items.map((item) => [item.id, item]));
     this.totalItems = this.items.length;
     this.executionConfig = options;
@@ -242,7 +232,7 @@ export class ScrapeRunSession<TItem extends ScrapeRunItem = ScrapeRunItem, TPrep
   async start(): Promise<void> {
     if (this.status !== "queued") throw new Error(`Cannot start scrape run in ${this.status} state`);
     this.setStatus("running");
-    this.startDrain();
+    this.startRun();
   }
 
   async pause(): Promise<ScrapeRunSnapshot<TItem>> {
@@ -251,7 +241,7 @@ export class ScrapeRunSession<TItem extends ScrapeRunItem = ScrapeRunItem, TPrep
       throw new Error("Pausing is not supported during scanning; please stop the task directly");
     if (this.status !== "queued" && this.status !== "running")
       throw new Error(`Cannot pause scrape run in ${this.status} state`);
-    this.executor?.pause();
+    this.workers?.pause();
     this.setStatus("paused");
     return this.snapshot();
   }
@@ -271,7 +261,7 @@ export class ScrapeRunSession<TItem extends ScrapeRunItem = ScrapeRunItem, TPrep
     if (this.isTerminalStatus()) return this.snapshot();
     this.setStatus("stopping");
     this.discoveryController.abort();
-    this.executor?.stop();
+    this.workers?.stop();
     await this.waitForIdle();
     if (!this.started || !this.executionConfig) {
       this.setStatus("stopped");
@@ -286,7 +276,6 @@ export class ScrapeRunSession<TItem extends ScrapeRunItem = ScrapeRunItem, TPrep
         `Scrape interrupted because terminal outcome persistence failed: ${message}`,
       );
       this.error = terminalError.message;
-      this.recordLog({ level: "error", message: terminalError.message });
       this.setStatus("interrupted");
       return this.snapshot();
     }
@@ -306,7 +295,7 @@ export class ScrapeRunSession<TItem extends ScrapeRunItem = ScrapeRunItem, TPrep
     this.setStatus("stopping");
     this.shutdownController.abort(new Error("Scrape run interrupted by shutdown"));
     this.discoveryController.abort(this.shutdownController.signal.reason);
-    this.executor?.stop();
+    this.workers?.stop();
     await this.waitForIdle();
     this.setStatus("interrupted");
   }
@@ -329,7 +318,6 @@ export class ScrapeRunSession<TItem extends ScrapeRunItem = ScrapeRunItem, TPrep
       ...(this.discovery ? { discovery: structuredClone(this.discovery) } : {}),
       items: this.items.map(({ progress: _progress, ...item }) => item as ScrapeRunItemSnapshot<TItem>),
       latestStage: this.latestStage ? { ...this.latestStage } : null,
-      logs: this.logs.map((entry) => ({ ...entry, timestamp: new Date(entry.timestamp) })),
       error: this.error,
     };
   }
@@ -363,310 +351,198 @@ export class ScrapeRunSession<TItem extends ScrapeRunItem = ScrapeRunItem, TPrep
     this.emitSnapshot();
   }
 
-  recordLog(
-    entry: Omit<ScrapeRunLogEntry, "timestamp" | "itemId" | "relativePath"> & {
-      timestamp?: Date;
-      itemId?: string | null;
-    },
-  ): void {
-    const item = entry.itemId ? this.itemsById.get(entry.itemId) : undefined;
-    this.logs.push({
-      timestamp: entry.timestamp ?? new Date(),
-      level: entry.level,
-      message: entry.message,
-      itemId: entry.itemId ?? null,
-      relativePath: item?.relativePath ?? null,
-    });
-    if (this.logs.length > MAX_LIVE_SCRAPE_LOGS) this.logs.splice(0, this.logs.length - MAX_LIVE_SCRAPE_LOGS);
-    this.emitSnapshot();
-  }
-
-  private startDrain(): void {
-    if (this.runPromise || this.status !== "running") return;
-    const run = Promise.resolve()
-      .then(() => this.drain())
-      .catch(async (error: unknown) => {
-        if (error instanceof InactiveScrapeRunError) return;
-        await this.handleFatalError(error);
+  private startRun(): void {
+    this.runPromise = Promise.resolve()
+      .then(() => this.run())
+      .catch((error: unknown) => this.handleFatalError(error))
+      .finally(() => {
+        this.runPromise = null;
+        // Resumed while the movies in progress at the pause were still finishing.
+        if (this.status === "running") this.startRun();
       });
-    const tracked = run.finally(() => {
-      if (this.runPromise === tracked) this.runPromise = null;
-      if (
-        this.status === "running" &&
-        (this.items.some((item) => item.status === "pending") ||
-          this.items.every((item) => isTerminalItemStatus(item.status)))
-      ) {
-        this.startDrain();
-      }
-    });
-    this.runPromise = tracked;
   }
 
-  private async drain(): Promise<void> {
-    this.assertActive(["running"]);
+  private async run(): Promise<void> {
+    if (this.status !== "running") return;
     if (!this.started) {
       this.started = true;
+      const { signal } = this.discoveryController;
       if (this.options.discover) {
         this.setStatus("discovering");
         this.recordStage({ stage: "discovering" });
-        await this.options.discover(this.discoveryController.signal, (progress) => {
-          this.recordDiscovery(progress);
-        });
-        this.assertActive(["discovering"]);
-        this.discoveryController.signal.throwIfAborted();
+        await this.options.discover(signal, (progress) => this.recordDiscovery(progress));
+        signal.throwIfAborted();
         this.setStatus("running");
       }
-      const execution = await this.options.prepare(this.discoveryController.signal);
-      this.assertActive(["running", "discovering", "paused", "stopping"]);
+      const execution = await this.options.prepare(signal);
       // Stop still needs the prepared execution to commit outstanding items.
       if (execution) this.mountExecution(execution);
-      this.discoveryController.signal.throwIfAborted();
-      if (!execution) this.totalItems = 0;
+      signal.throwIfAborted();
       if (this.items.length === 0) {
+        this.totalItems = 0;
         this.recordStage({ stage: "completed" });
         this.setStatus("completed");
         return;
       }
-      if (this.status === "discovering") this.setStatus("running");
+      this.recordStage({ stage: "prepare" });
     }
-    if (this.status !== "running") return;
-    if (this.items.every((item) => isTerminalItemStatus(item.status))) {
-      this.completeLiveRunIfSettled();
-      return;
-    }
-    const unprepared = this.movieGroups.filter(
-      (group) => !group.preparation && group.members.some((item) => item.status === "pending"),
-    );
-    if (unprepared.length > 0) {
-      await this.prepareGroups(unprepared);
-      if (this.status !== "running") return;
-      if (
-        this.movieGroups.some((group) => !group.preparation && group.members.some((item) => item.status === "pending"))
-      )
-        return;
-    }
+    await this.processMovies();
+    this.completeRunIfSettled();
+  }
 
-    for (const group of this.movieGroups) {
-      const preparation = group.preparation;
-      if (!preparation || preparation.status === "prepared") continue;
-      for (const item of group.members) {
-        if (item.status !== "pending") continue;
-        const result = retargetPreparedResult(preparation.result, item);
-        const committed = await this.execution.commitItems([{ item, result }]);
-        this.assertActive(["running", "paused", "stopping"]);
-        this.applyCommittedResults([item], committed);
+  /** Movies are looked up and published side by side, so neither the sites nor the downloads wait for a whole batch. */
+  private async processMovies(): Promise<void> {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, this.shutdownController.signal]);
+    let paused = this.status !== "running";
+    let lookingUp = 0;
+    const waiters: Array<() => void> = [];
+    const changed = () => new Promise<void>((resolve) => waiters.push(resolve));
+    const wake = () => {
+      for (const resolve of waiters.splice(0)) resolve();
+    };
+    const admitting = () => !paused && !signal.aborted;
+
+    const lookUpMovies = async () => {
+      while (admitting()) {
+        if (this.ready.length >= MAX_READY_MOVIES) {
+          await changed();
+          continue;
+        }
+        const group = this.waiting.shift();
+        if (!group) return;
+        lookingUp += 1;
+        await this.lookUpMovie(group, signal);
+        lookingUp -= 1;
+        wake();
       }
-    }
-    const pending = this.items.filter((item) => item.status === "pending");
-    const preparedGroups = this.movieGroups.flatMap((group) => {
-      const pendingMembers = group.members.filter((item) => item.status === "pending");
-      return group.preparation?.status === "prepared" && pendingMembers.length
-        ? [{ group, prepared: group.preparation.prepared }]
-        : [];
-    });
-    if (!this.preflightPassed && preparedGroups.length > 0) {
-      this.recordStage({ stage: "check-output" });
-      try {
-        await this.execution.checkTargets(preparedGroups);
-        this.preflightPassed = true;
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        const itemIds = new Set(
-          error instanceof ScrapeTargetConflictError ? error.conflicts.map((conflict) => conflict.itemId) : [],
-        );
-        for (const { group } of preparedGroups) {
-          if (group.members.some((m) => itemIds.has(m.id))) {
-            for (const m of group.members) itemIds.add(m.id);
-          }
-        }
-        const conflictedItems = pending.filter((item) => itemIds.has(item.id));
-        const failedItems = conflictedItems.length > 0 ? conflictedItems : pending;
-        if (this.status !== "running") return;
-        this.assertActive(["running"]);
-        const messages = new Set<string>();
-        for (const item of failedItems) {
-          if (item.status !== "pending") continue;
-          const directConflicts =
-            error instanceof ScrapeTargetConflictError
-              ? error.conflicts.filter((conflict) => conflict.itemId === item.id)
-              : [];
-          const groupConflicts =
-            error instanceof ScrapeTargetConflictError
-              ? error.conflicts.filter((conflict) => itemIds.has(conflict.itemId))
-              : [];
-          const itemMessage =
-            directConflicts.length > 0
-              ? new ScrapeTargetConflictError(directConflicts).message
-              : groupConflicts.length > 0
-                ? new ScrapeTargetConflictError(groupConflicts).message
-                : message;
-          if (itemMessage) messages.add(itemMessage);
-          const committed = await this.execution.commitItems([{ item, result: createFailedResult(item, itemMessage) }]);
-          this.applyCommittedResults([item], committed);
-        }
-        if (conflictedItems.length === 0) {
-          this.error = [...messages].join("\n\n") || message;
-          this.setStatus("failed");
+    };
+    const publishMovies = async () => {
+      while (admitting()) {
+        const movie = this.ready.shift();
+        if (movie) {
+          wake();
+          await this.publishMovie(movie, signal);
+        } else if (lookingUp > 0 || this.waiting.length > 0) {
+          await changed();
+        } else {
           return;
         }
-        if (messages.size > 0) this.error = [this.error, ...messages].filter(Boolean).join("\n\n");
-        this.preflightPassed = true;
       }
-    }
+    };
 
-    if (this.status !== "running") return;
-    const remainingPending = this.items.filter((item) => item.status === "pending");
-    if (remainingPending.length === 0) {
-      this.completeLiveRunIfSettled();
+    this.workers = {
+      pause: () => {
+        paused = true;
+        wake();
+      },
+      stop: () => {
+        controller.abort();
+        wake();
+      },
+    };
+    const workers = Array.from({ length: this.execution.concurrency }, () => [lookUpMovies, publishMovies])
+      .flat()
+      .map((work) =>
+        work().catch((error: unknown) => {
+          controller.abort(error);
+          wake();
+          throw error;
+        }),
+      );
+    await Promise.allSettled(workers);
+    this.workers = null;
+    await Promise.all(workers);
+  }
+
+  private async lookUpMovie(group: RuntimeMovieGroup<TItem>, signal: AbortSignal): Promise<void> {
+    this.markMembers(group, "processing");
+    let preparation: ScrapePreparationResult<TPrepared>;
+    try {
+      preparation = group.error
+        ? { status: "failed", result: createFailedResult(group.members[0], group.error) }
+        : await runWithScrapeItem(
+            { caseId: group.members[0].caseId, execution: group },
+            async () => await this.execution.prepareGroup(group, signal),
+          );
+      if (preparation.status === "prepared")
+        await this.execution.claimTargets({ group, prepared: preparation.prepared });
+    } catch (error) {
+      if (!signal.aborted) this.applyCommittedResults(group.members, await this.commitFailure(group, error));
       return;
     }
-    this.recordStage({ stage: "execute" });
-    const executionGroups = this.movieGroups.flatMap((group) => {
-      const pendingMembers = group.members.filter((item) => item.status === "pending");
-      if (!pendingMembers.length || group.preparation?.status !== "prepared") return [];
-      return [{ group, prepared: group.preparation.prepared }];
-    });
-    const executor = new TaskExecutor<(typeof executionGroups)[number], ScrapeGroupExecution<TItem>>({
-      concurrency: this.execution.concurrency,
-      gate: {
-        beforeItem: async (entry) => {
-          this.assertActive(["running"]);
-          for (const item of entry.group.members) {
-            if (item.status === "pending") {
-              item.status = "processing";
-              item.error = null;
-            }
-          }
-          this.emitSnapshot();
-        },
-        beforeResult: async () => this.assertActive(["running", "paused", "stopping"]),
-      },
-      runItem: async (entry, context) => {
-        let release: (() => void | Promise<void>) | undefined;
-        const releaseResources = async () => {
-          const cleanup = release;
-          release = undefined;
-          if (cleanup) await cleanup();
-        };
-        try {
-          this.assertActive(["running", "paused"]);
-          const execution = await runWithScrapeItem(
-            { caseId: entry.group.members[0].caseId, execution: entry.group },
-            async () => await this.execution.executePreparedGroup(entry, context.signal),
-          );
-          release = execution.release;
-          const groupedResults = new Map(execution.results.map(({ itemId, result }) => [itemId, result]));
-          const eligibleIds = new Set(execution.output?.files.map((file) => file.scrape?.itemId) ?? []);
-          const pendingItems = entry.group.members.filter((m) => m.status === "processing" || m.status === "pending");
-          if (
-            execution.results.length + eligibleIds.size !== pendingItems.length ||
-            groupedResults.size !== execution.results.length
-          ) {
-            throw new Error("Scrape group execution returned an incomplete result set");
-          }
-          const results = pendingItems.map((item) => {
-            const executed = groupedResults.get(item.id);
-            if (!executed && !eligibleIds.has(item.id))
-              throw new Error(`Scrape group execution omitted item: ${item.id}`);
-            return { item, result: executed };
-          });
-          return {
-            output: execution.output,
-            results,
-            release: releaseResources,
-          };
-        } catch (error) {
-          try {
-            await releaseResources();
-          } catch (cleanupError) {
-            const message = error instanceof Error ? error.message : String(error);
-            const cleanupMessage = cleanupError instanceof Error ? cleanupError.message : String(cleanupError);
-            throw new AggregateError([error, cleanupError], `${message}; resource cleanup failed: ${cleanupMessage}`);
-          }
-          throw error;
-        }
-      },
-      finalizeResult: async (_entry, execution) => await execution.release(),
-      onFinalizeError: (entry, releaseError) => {
-        this.recordLog({
-          level: "warn",
-          message: `Staging cleanup failed: ${releaseError instanceof Error ? releaseError.message : String(releaseError)}`,
-          itemId: entry.group.members[0]?.id,
-        });
-      },
-      applyResult: async (_entry, execution) => {
-        this.assertActive(["running", "paused", "stopping"]);
-        let committed: Awaited<ReturnType<typeof this.execution.commitItems>>;
-        try {
-          committed = await this.execution.commitItems(execution.results, execution.output);
-        } catch (error) {
-          // A publish failure belongs to this group: file it as a failed item so the pending list can explain and
-          // repair it, instead of aborting the run and leaving the file only as skipped.
-          if (isAbortError(error) || this.shutdownController.signal.aborted) throw error;
-          this.assertActive(["running", "paused", "stopping"]);
-          const message = toErrorMessage(error);
-          this.error = [this.error, message].filter(Boolean).join("\n\n");
-          committed = await this.execution.commitItems(
-            execution.results.map(({ item }) => ({ item, result: createFailedResult(item, message) })),
-          );
-        }
-        this.assertActive(["running", "paused", "stopping"]);
-        this.applyCommittedResults(
-          execution.results.map(({ item }) => item),
-          committed,
-        );
-      },
-    });
-    this.executor = executor;
+    if (signal.aborted) return;
+    if (preparation.status === "prepared") {
+      this.markMembers(group, "pending");
+      this.ready.push({ group, prepared: preparation.prepared });
+      return;
+    }
+    const { result } = preparation;
+    this.applyCommittedResults(
+      group.members,
+      await this.execution.commitItems(
+        group.members.map((item) => ({ item, result: retargetPreparedResult(result, item) })),
+      ),
+    );
+  }
+
+  private async publishMovie(
+    movie: { group: RuntimeMovieGroup<TItem>; prepared: TPrepared },
+    signal: AbortSignal,
+  ): Promise<void> {
+    const { group } = movie;
+    this.markMembers(group, "processing");
+    const execution = await runWithScrapeItem(
+      { caseId: group.members[0].caseId, execution: group },
+      async () => await this.execution.executePreparedGroup(movie, signal),
+    );
     try {
-      await executor.execute(executionGroups, this.shutdownController.signal);
+      if (signal.aborted) return;
+      this.recordStage({ stage: "execute", itemId: group.members[0].id });
+      const results = new Map(execution.results.map(({ itemId, result }) => [itemId, result]));
+      const committed = await this.execution
+        .commitItems(
+          group.members.map((item) => ({ item, result: results.get(item.id) })),
+          execution.output,
+        )
+        .catch(async (error: unknown) => {
+          if (this.shutdownController.signal.aborted) throw error;
+          return await this.commitFailure(group, error);
+        });
+      this.applyCommittedResults(group.members, committed);
     } finally {
-      if (this.executor === executor) this.executor = null;
+      await execution
+        .release?.()
+        .catch((error: unknown) =>
+          runtimeLoggerService
+            .getLogger("Scrape")
+            .warn(`Staging cleanup failed for ${group.members[0].relativePath}: ${toErrorMessage(error)}`),
+        );
     }
   }
 
-  private async prepareGroups(groups: RuntimeMovieGroup<TItem, TPrepared>[]): Promise<void> {
-    this.recordStage({ stage: "prepare" });
-    const executor = new TaskExecutor<RuntimeMovieGroup<TItem, TPrepared>, ScrapePreparationResult<TPrepared>>({
-      concurrency: this.execution.concurrency,
-      gate: {
-        beforeItem: async (group) => {
-          this.assertActive(["running"]);
-          for (const item of group.members) {
-            item.status = "processing";
-            item.error = null;
-          }
-          this.emitSnapshot();
-        },
-        beforeResult: async () => this.assertActive(["running", "paused", "stopping"]),
-      },
-      runItem: async (group, context) => {
-        const error = group.error;
-        if (error) return { status: "failed", result: createFailedResult(group.members[0], error) };
-        return await runWithScrapeItem(
-          { caseId: group.members[0].caseId, execution: group },
-          async () => await this.execution.prepareGroup(group, context.signal),
-        );
-      },
-      applyResult: async (group, result) => {
-        this.assertActive(["running", "paused", "stopping"]);
-        group.preparation =
-          result.status === "prepared"
-            ? result
-            : {
-                status: result.status,
-                result: retargetPreparedResult(result.result, group.members[0]),
-              };
-        for (const item of group.members) item.status = "pending";
-        this.emitSnapshot();
-      },
-    });
-    this.executor = executor;
-    try {
-      await executor.execute(groups, this.shutdownController.signal);
-    } finally {
-      if (this.executor === executor) this.executor = null;
+  /**
+   * A name clash or a publish failure belongs to its movie: filed as failed items, so the pending list can explain and
+   * repair them, instead of aborting the run and leaving the files only as skipped.
+   */
+  private async commitFailure(
+    group: RuntimeMovieGroup<TItem>,
+    error: unknown,
+  ): Promise<readonly { itemId: string; result: ScrapeResult }[]> {
+    // A clash lists its paths on lines of their own, which the general formatting would run together.
+    const message = error instanceof PublicationConflictError ? error.message : toErrorMessage(error);
+    this.error = [this.error, message].filter(Boolean).join("\n\n");
+    return await this.execution.commitItems(
+      group.members.map((item) => ({ item, result: createFailedResult(item, message) })),
+    );
+  }
+
+  private markMembers(group: RuntimeMovieGroup<TItem>, status: "pending" | "processing"): void {
+    for (const item of group.members) {
+      item.status = status;
+      item.revision = this.revision + 1;
     }
+    this.emitSnapshot();
   }
 
   private applyCommittedResult(item: MutableScrapeRunItem<TItem>, result: ScrapeResult): void {
@@ -674,8 +550,8 @@ export class ScrapeRunSession<TItem extends ScrapeRunItem = ScrapeRunItem, TPrep
     item.progress = 0;
     item.error = result.error?.trim() || null;
     item.result = result;
+    item.revision = this.revision + 1;
     this.emitSnapshot();
-    if (this.runPromise === null && this.status === "running") this.startDrain();
   }
 
   private applyCommittedResults(
@@ -705,9 +581,8 @@ export class ScrapeRunSession<TItem extends ScrapeRunItem = ScrapeRunItem, TPrep
     );
   }
 
-  private completeLiveRunIfSettled(): void {
-    this.assertActive(["running"]);
-    if (this.items.some((item) => !isTerminalItemStatus(item.status))) return;
+  private completeRunIfSettled(): void {
+    if (this.status !== "running" || this.items.some((item) => !isTerminalItemStatus(item.status))) return;
     const hasSuccess = this.items.some((item) => item.status === "success");
     if (!hasSuccess && this.items.some((item) => item.status === "skipped")) {
       this.error ??= "Failed to scrape any files";
@@ -718,7 +593,6 @@ export class ScrapeRunSession<TItem extends ScrapeRunItem = ScrapeRunItem, TPrep
   private async handleFatalError(error: unknown): Promise<void> {
     if (this.status === "stopping" || this.isTerminalStatus()) return;
     this.error = error instanceof Error ? error.message : String(error);
-    this.recordLog({ level: "error", message: this.error });
     if (!this.executionConfig) {
       this.setStatus("failed");
       return;
@@ -733,24 +607,18 @@ export class ScrapeRunSession<TItem extends ScrapeRunItem = ScrapeRunItem, TPrep
         `${originalMessage}; terminal outcome persistence failed: ${commitMessage}`,
       );
       this.error = terminalError.message;
-      this.recordLog({ level: "error", message: terminalError.message });
       this.setStatus("interrupted");
       return;
     }
     this.setStatus("failed");
   }
 
-  private assertActive(allowedStatuses: readonly ScrapeRunLiveStatus[]): void {
-    if (!allowedStatuses.includes(this.status)) {
-      throw new InactiveScrapeRunError(`Inactive scrape result for ${this.options.runId}`);
-    }
-  }
-
   private setStatus(status: ScrapeRunLiveStatus): void {
     if (this.status === status) return;
     this.status = status;
     if (this.isTerminalStatus()) {
-      for (const group of this.movieGroups) delete group.preparation;
+      this.waiting = [];
+      this.ready = [];
     }
     this.emitSnapshot();
   }

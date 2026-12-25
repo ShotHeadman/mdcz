@@ -7,7 +7,13 @@ import type { RootFileRef } from "@mdcz/shared/mediaRef";
 import { isPrimaryVideoFile } from "../scrape/media/generatedSidecarVideos";
 import { type RuntimeLogger, runtimeLoggerService, toErrorMessage } from "../shared";
 import { PublicationConflictError } from "./conflicts";
-import { CreatedDirectories, outputFileSystem, removeEmptyDirectory, writeVerifiedFile } from "./outputFileSystem";
+import {
+  CreatedDirectories,
+  foldedPathKey,
+  outputFileSystem,
+  removeEmptyDirectory,
+  writeVerifiedFile,
+} from "./outputFileSystem";
 import { publicationJournal, TemporaryPaths } from "./publicationJournal";
 import { publicationPolicy } from "./publicationPolicy";
 import type { PublicationFileSystem } from "./types";
@@ -161,21 +167,22 @@ export class MoveOutput {
         protectedMediaFiles: [...protectedMediaFiles, ...moves.flatMap((move) => [move.sourcePath, move.targetPath])],
         beforeCommit: async () => {
           const parkedSources = new Map<string, string>();
-          if (input.reorganize) {
-            for (const move of moves) {
-              if (!targets.has(filesystemPathKey(move.sourcePath))) continue;
-              await assertSource(move, move.sourcePath);
-              const parked = path.join(
-                path.dirname(move.sourcePath),
-                `${PARKED_SOURCE_PREFIX}${randomUUID()}-${path.basename(move.sourcePath)}`,
-              );
-              await assertMoveTargetAbsent(parked, fs);
-              publicationJournal.record(parked, move.sourcePath);
-              parkedPaths.push(parked);
-              await fs.rename(move.sourcePath, parked);
-              relocations.push({ from: move.sourcePath, to: parked, kind: "renamed" });
-              parkedSources.set(move.sourcePath, parked);
-            }
+          // A source in the way of a target steps aside first. It may be the moved file itself, when the new name
+          // differs only in case and the disk ignores case.
+          const targetNames = new Set(moves.map((move) => foldedPathKey(move.targetPath)));
+          for (const move of moves) {
+            if (move.transfer !== "move" || !targetNames.has(foldedPathKey(move.sourcePath))) continue;
+            await assertSource(move, move.sourcePath);
+            const parked = path.join(
+              path.dirname(move.sourcePath),
+              `${PARKED_SOURCE_PREFIX}${randomUUID()}-${path.basename(move.sourcePath)}`,
+            );
+            await assertMoveTargetAbsent(parked, fs);
+            publicationJournal.record(parked, move.sourcePath);
+            parkedPaths.push(parked);
+            await fs.rename(move.sourcePath, parked);
+            relocations.push({ from: move.sourcePath, to: parked, kind: "renamed" });
+            parkedSources.set(move.sourcePath, parked);
           }
           for (const move of moves) {
             const sourcePath = parkedSources.get(move.sourcePath) ?? move.sourcePath;

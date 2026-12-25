@@ -39,7 +39,13 @@ import {
 } from "@mdcz/shared/serverDtos";
 import type { FieldKey } from "@mdcz/shared/settingsRegistry";
 import { z } from "zod";
-import { type LlmApiClient, type LlmJsonSchema, toLlmTextRequest } from "../llm";
+import {
+  extractJsonObject,
+  type LlmApiClient,
+  type LlmJsonSchema,
+  type LlmRequestSettings,
+  toLlmTextRequest,
+} from "../llm";
 import { toErrorMessage } from "../shared";
 
 export type BriefPlannerLibrary = MediaLibrarySettings & { id: string };
@@ -244,7 +250,7 @@ const buildSettingsPrompt = (input: BriefPlanInput, draftChanges: readonly Brief
   ].join("\n");
 
 const parseJson = <T extends z.ZodType>(content: string | null, schema: T): z.infer<T> => {
-  const json = content?.match(/\{[\s\S]*\}/u)?.[0];
+  const json = extractJsonObject(content);
   if (!json) throw new BriefAnswerError(`The model did not answer with a plan: ${(content ?? "").slice(0, 200)}`);
   try {
     return schema.parse(JSON.parse(json));
@@ -511,7 +517,7 @@ const resolveSettings = (
 
 export const planBriefRequest = async (
   input: BriefPlanInput,
-  settings: LlmConnectionSettings,
+  settings: LlmRequestSettings,
   context: BriefPlannerContext,
   client: Pick<LlmApiClient, "generateText">,
   signal?: AbortSignal,

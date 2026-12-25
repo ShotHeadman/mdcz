@@ -63,7 +63,6 @@ describe("PpvDatabankCrawler", () => {
     expect(response.result.data.durationSeconds).toBe(3_080);
     expect(response.result.data.plot).toBe("保存済みの補足説明");
     expect(response.result.data.thumb_url).toBe("https://ppvdatabank.com/article/4663355/img/thumb.webp");
-    expect(response.result.data.poster_url).toBe("https://ppvdatabank.com/article/4663355/img/thumb.webp");
     expect(response.result.data.scene_images).toEqual([
       "https://ppvdatabank.com/article/4663355/img/pl1.webp",
       "https://ppvdatabank.com/article/4663355/img/pl2.webp",

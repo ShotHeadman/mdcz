@@ -21,8 +21,8 @@ export const cutPoster = async (
   crop: NormalizedCropRegion,
   targetPath: string,
 ): Promise<boolean> => {
-  const source = sharp(sourcePath, { animated: false }).rotate();
-  const { width = 0, height = 0 } = await source.metadata();
+  const source = sharp(sourcePath, { animated: false }).autoOrient();
+  const { width, height } = (await source.metadata()).autoOrient;
   if (!isPosterShaped(crop, width, height)) return false;
   await encodePoster(source.extract(normalizedCropToPixels(crop, width, height)), targetPath).toFile(targetPath);
   return true;

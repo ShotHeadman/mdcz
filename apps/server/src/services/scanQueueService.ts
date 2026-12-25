@@ -298,7 +298,7 @@ export class ScanQueueService {
 
   private publishTask(task: ScanTaskDto): void {
     this.taskEvents.lifecycle(task);
-    this.taskEvents.invalidate("scan");
+    this.taskEvents.invalidate("activity");
   }
 
   private enqueue(taskId: string): void {

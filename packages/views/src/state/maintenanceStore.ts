@@ -1,4 +1,8 @@
-import type { MaintenanceActiveSessionSnapshot, MaintenanceFieldSelectionSide } from "@mdcz/shared/maintenanceTasks";
+import type {
+  MaintenanceActiveSessionSnapshot,
+  MaintenanceFieldSelectionSide,
+  MaintenanceSessionDraft,
+} from "@mdcz/shared/maintenanceTasks";
 import type {
   LocalScanEntry,
   MaintenanceItemResult,
@@ -21,19 +25,21 @@ interface MaintenanceSnapshotView {
 interface MaintenanceState {
   snapshot: MaintenanceActiveSessionSnapshot | null;
   retiredSessionIds: string[];
+  /** Sides picked here, by preview. They win over any snapshot, which may have been read before the server saved them. */
+  draftEdits: MaintenanceSessionDraft["fieldSelections"];
   selectedIds: string[];
   activeId: string | null;
   presetId: MaintenancePresetId;
   filter: MaintenanceFilter;
-  currentPath: string;
   pending: boolean;
   error: string | null;
   setSnapshot(snapshot: MaintenanceActiveSessionSnapshot | null): void;
+  selectFieldSide(previewId: string, field: string, side: MaintenanceFieldSelectionSide): void;
+  discardDraftEdits(previewId: string): void;
   setPresetId(presetId: MaintenancePresetId): void;
   setActiveId(id: string | null): void;
   toggleSelectedIds(ids: string[]): void;
   setFilter(filter: MaintenanceFilter): void;
-  setCurrentPath(path: string): void;
   setPending(pending: boolean): void;
   setError(error: string | null): void;
   reset(): void;
@@ -41,6 +47,16 @@ interface MaintenanceState {
 
 const previewFileId = (preview: MaintenanceActiveSessionSnapshot["previews"][number]): string =>
   preview.entry ? `${preview.rootId}:${preview.relativePath}` : preview.relativePath;
+
+const withDraftEdits = (
+  snapshot: MaintenanceActiveSessionSnapshot,
+  edits: MaintenanceState["draftEdits"],
+): MaintenanceActiveSessionSnapshot => {
+  const fieldSelections = { ...snapshot.draft.fieldSelections };
+  for (const [previewId, selections] of Object.entries(edits))
+    fieldSelections[previewId] = { ...fieldSelections[previewId], ...selections };
+  return { ...snapshot, draft: { fieldSelections } };
+};
 
 const EMPTY_MAINTENANCE_SNAPSHOT_VIEW: MaintenanceSnapshotView = {
   entries: [],
@@ -81,6 +97,9 @@ const buildMaintenanceSnapshotView = (snapshot: MaintenanceActiveSessionSnapshot
           ...(preview.imageAlternatives ? { imageAlternatives: preview.imageAlternatives } : {}),
           ...(preview.poster ? { poster: preview.poster } : {}),
           ...(preview.landscape ? { landscape: preview.landscape } : {}),
+          ...(preview.translationError ? { translationError: preview.translationError } : {}),
+          affectedFiles: preview.affectedFiles,
+          additions: preview.additions,
         };
         return [item.fileId, item];
       }),
@@ -129,11 +148,11 @@ const selectMaintenanceSnapshotView = (state: MaintenanceState): MaintenanceSnap
 const initialState = () => ({
   snapshot: null as MaintenanceActiveSessionSnapshot | null,
   retiredSessionIds: [] as string[],
+  draftEdits: {} as MaintenanceState["draftEdits"],
   selectedIds: [] as string[],
   activeId: null as string | null,
   presetId: "import_local" as MaintenancePresetId,
   filter: "all" as MaintenanceFilter,
-  currentPath: "",
   pending: false,
   error: null as string | null,
 });
@@ -178,40 +197,47 @@ export const useMaintenanceStore = create<MaintenanceState>()((set) => ({
   setSnapshot: (snapshot) =>
     set((state) => {
       if (snapshot && state.retiredSessionIds.includes(snapshot.id)) return state;
-      const retiredSessionIds =
-        state.snapshot && state.snapshot.id !== snapshot?.id
-          ? [...state.retiredSessionIds, state.snapshot.id]
-          : state.retiredSessionIds;
-      const entries = snapshot?.previews.map(previewFileId) ?? [];
+      const sameSession = state.snapshot?.id === snapshot?.id;
+      const entries = new Set(snapshot?.previews.map(previewFileId));
       const previousEntries = new Set(state.snapshot?.previews.map(previewFileId));
-      const selectedIds =
-        state.snapshot?.id === snapshot?.id
-          ? [
-              ...state.selectedIds.filter((id) => entries.includes(id)),
-              ...entries.filter((id) => !previousEntries.has(id)),
-            ]
-          : entries;
+      const draftEdits = sameSession ? state.draftEdits : {};
       return {
-        snapshot,
-        retiredSessionIds,
+        snapshot: snapshot && withDraftEdits(snapshot, draftEdits),
+        draftEdits,
+        retiredSessionIds:
+          state.snapshot && !sameSession ? [...state.retiredSessionIds, state.snapshot.id] : state.retiredSessionIds,
         presetId: snapshot?.presetId ?? state.presetId,
-        selectedIds,
-        activeId: state.activeId && entries.includes(state.activeId) ? state.activeId : (entries[0] ?? null),
-        currentPath: snapshot?.previews[0]?.entry?.fileInfo.filePath ?? state.currentPath,
+        selectedIds: sameSession
+          ? [
+              ...state.selectedIds.filter((id) => entries.has(id)),
+              ...[...entries].filter((id) => !previousEntries.has(id)),
+            ]
+          : [...entries],
+        activeId: state.activeId && entries.has(state.activeId) ? state.activeId : ([...entries][0] ?? null),
         pending: false,
         error: null,
       };
     }),
+  selectFieldSide: (previewId, field, side) =>
+    set(({ snapshot, draftEdits }) => {
+      if (!snapshot) return {};
+      const next = { ...draftEdits, [previewId]: { ...draftEdits[previewId], [field]: side } };
+      return { draftEdits: next, snapshot: withDraftEdits(snapshot, next) };
+    }),
+  discardDraftEdits: (previewId) => set(({ draftEdits: { [previewId]: _, ...draftEdits } }) => ({ draftEdits })),
   setPresetId: (presetId) => set({ presetId }),
   setActiveId: (activeId) => set({ activeId }),
   toggleSelectedIds: (ids) =>
-    set((state) => ({
-      selectedIds: ids.every((id) => state.selectedIds.includes(id))
-        ? state.selectedIds.filter((id) => !ids.includes(id))
-        : [...new Set([...state.selectedIds, ...ids])],
-    })),
+    set((state) => {
+      const selected = new Set(state.selectedIds);
+      const deselect = ids.every((id) => selected.has(id));
+      for (const id of ids) {
+        if (deselect) selected.delete(id);
+        else selected.add(id);
+      }
+      return { selectedIds: [...selected] };
+    }),
   setFilter: (filter) => set({ filter }),
-  setCurrentPath: (currentPath) => set({ currentPath }),
   setPending: (pending) => set({ pending }),
   setError: (error) => set({ error, pending: false }),
   reset: () =>
@@ -228,6 +254,7 @@ export const changeMaintenancePreset = (presetId: MaintenancePresetId): void =>
     presetId,
     retiredSessionIds: state.snapshot ? [...state.retiredSessionIds, state.snapshot.id] : state.retiredSessionIds,
     snapshot: null,
+    draftEdits: {},
     selectedIds: [],
     activeId: null,
     error: null,

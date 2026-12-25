@@ -87,6 +87,7 @@ const mergeGroupedScrapeResult = (existing: ScrapeResult, incoming: ScrapeResult
   return {
     ...existing,
     status: mergeScrapeResultStatus(existing.status, incoming.status),
+    removed: existing.removed && incoming.removed,
     crawlerData: mergeCrawlerData(existing.crawlerData, incoming.crawlerData),
     videoMeta: incoming.videoMeta ?? existing.videoMeta,
     error: incoming.error ?? existing.error,
@@ -112,7 +113,7 @@ const getScrapeGroupStatus = (group: ScrapeResultGroup["items"]): RendererGroupS
   if (group.every((item) => item.status === "pending")) return "queued";
   if (group.some((item) => item.status === "pending")) return "processing";
   if (group.some((item) => item.status === "success")) return "success";
-  return "idle";
+  return "skipped";
 };
 
 const getScrapeGroupErrorText = (group: ScrapeResultGroup["items"]): string | undefined =>

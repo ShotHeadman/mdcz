@@ -1,6 +1,6 @@
 import type {
   LandscapeUpdate,
-  MaintenanceItemResult,
+  MaintenanceAddition,
   MaintenancePresetId,
   PathDiff,
   PosterRebuild,
@@ -30,8 +30,18 @@ export interface MaintenanceBatchBarPreviewGroup {
   ready: boolean;
   poster?: PosterRebuild;
   landscape: LandscapeUpdate | undefined;
+  additions: MaintenanceAddition[];
+  translationError?: string;
   subtitle: string;
   title: string;
+}
+
+/** What the latest applied batch did. */
+export interface MaintenanceBatchBarResults {
+  success: number;
+  failed: number;
+  skipped: number;
+  errors: Array<{ id: string; file: string; message: string }>;
 }
 
 export interface MaintenanceBatchBarViewProps {
@@ -58,7 +68,7 @@ export interface MaintenanceBatchBarViewProps {
   previewPending: boolean;
   progressValue: number | null;
   readyCount: number;
-  recentResults: MaintenanceItemResult[];
+  recentBatch: MaintenanceBatchBarResults | null;
   selectedCount: number;
   stopping: boolean;
   presetId: MaintenancePresetId;
@@ -87,7 +97,7 @@ export function MaintenanceBatchBarView({
   previewPending,
   progressValue,
   readyCount,
-  recentResults,
+  recentBatch,
   selectedCount,
   stopping,
   presetId,
@@ -197,23 +207,21 @@ export function MaintenanceBatchBarView({
         )}
       </div>
 
-      {!activeExecution && recentResults.length > 0 ? (
+      {!activeExecution && recentBatch ? (
         <div className="max-w-xl rounded-lg border bg-muted/20 px-3 py-2 text-xs">
           <div className="mb-1 font-medium">{t.maintenance.recentBatchResults}</div>
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
-            <span>{t.maintenance.successCount(recentResults.filter((item) => item.status === "success").length)}</span>
-            <span>{t.maintenance.failedCount(recentResults.filter((item) => item.status === "failed").length)}</span>
-            <span>{t.maintenance.skippedCount(recentResults.filter((item) => item.status === "skipped").length)}</span>
+            <span>{t.maintenance.successCount(recentBatch.success)}</span>
+            <span>{t.maintenance.failedCount(recentBatch.failed)}</span>
+            <span>{t.maintenance.skippedCount(recentBatch.skipped)}</span>
           </div>
-          {recentResults.some((item) => item.error) ? (
+          {recentBatch.errors.length > 0 ? (
             <div className="mt-2 max-h-24 space-y-1 overflow-y-auto">
-              {recentResults
-                .filter((item) => item.error)
-                .map((item) => (
-                  <div key={`${item.batchId ?? "batch"}:${item.fileId}`} className="wrap-anywhere text-destructive">
-                    {item.fileId}: {item.error}
-                  </div>
-                ))}
+              {recentBatch.errors.map(({ id, file, message }) => (
+                <div key={id} className="wrap-anywhere text-destructive">
+                  {file}: {message}
+                </div>
+              ))}
             </div>
           ) : null}
         </div>
@@ -266,16 +274,28 @@ export function MaintenanceBatchBarView({
                     ) : (
                       <>
                         <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
-                          <span>{t.maintenance.diffCount(group.diffCount)}</span>
+                          {group.diffCount > 0 && <span>{t.maintenance.fieldsWillChange(group.diffCount)}</span>}
+                          {group.additions.length > 0 && (
+                            <span>
+                              {t.maintenance.willAdd(group.additions.map((kind) => t.maintenance.additions[kind]))}
+                            </span>
+                          )}
                           {group.hasPathChange && <span>{t.maintenance.pathWillChange}</span>}
                           {group.poster === "redraw" && <span>{t.maintenance.posterWillRedraw}</span>}
                           {group.poster === "kept" && <span>{t.maintenance.posterKept}</span>}
                           {group.landscape === "draw" && <span>{t.maintenance.landscapeWillDraw}</span>}
                           {group.landscape === "remove" && <span>{t.maintenance.landscapeWillRemove}</span>}
-                          {!group.hasPathChange && !group.poster && !group.landscape && group.diffCount === 0 && (
-                            <span>{t.maintenance.noExtraChanges}</span>
-                          )}
+                          {!group.hasPathChange &&
+                            !group.poster &&
+                            !group.landscape &&
+                            group.additions.length === 0 &&
+                            group.diffCount === 0 && <span>{t.maintenance.noChanges}</span>}
                         </div>
+                        {group.translationError && (
+                          <div className="mt-2 wrap-anywhere text-xs text-amber-600 dark:text-amber-400">
+                            {t.maintenance.translationFailed(group.translationError)}
+                          </div>
+                        )}
                         {group.hasPathChange && (
                           <div className="mt-3 space-y-2">
                             {group.changedPathItems.map(({ fileId, fileName, pathDiff }) => (

@@ -1,3 +1,5 @@
+import { defaultConfiguration, type SiteUrlConfiguration } from "@mdcz/shared/config";
+import { validateManualScrapeUrl } from "@mdcz/shared/manualScrapeUrl";
 import type { MediaLibraryDto } from "@mdcz/shared/mediaLibrary";
 import {
   type AmbiguousCandidate,
@@ -56,12 +58,15 @@ export interface PendingViewProps {
   onSelect: (id: string) => void;
   detail?: PendingDetailResponse | null;
   detailLoading?: boolean;
+  detailErrorMessage?: string | null;
   libraries: MediaLibraryDto[];
-  onRetry: (input: PendingRetryInput) => Promise<void>;
-  onRetryMany: (input: PendingRetryManyInput) => Promise<void>;
-  onConfirmUncensored: (input: PendingConfirmUncensoredInput) => Promise<void>;
-  onIgnore: (ids: string[]) => Promise<void>;
-  onCopyAsIs: (ids: string[]) => Promise<void>;
+  siteUrls: SiteUrlConfiguration | undefined;
+  /** Each action resolves to whether it succeeded; the page reports the error. */
+  onRetry: (input: PendingRetryInput) => Promise<boolean>;
+  onRetryMany: (input: PendingRetryManyInput) => Promise<boolean>;
+  onConfirmUncensored: (input: PendingConfirmUncensoredInput) => Promise<boolean>;
+  onIgnore: (ids: string[]) => Promise<boolean>;
+  onCopyAsIs: (ids: string[]) => Promise<boolean>;
 }
 
 export function PendingView({
@@ -72,7 +77,9 @@ export function PendingView({
   onSelect,
   detail,
   detailLoading = false,
+  detailErrorMessage,
   libraries,
+  siteUrls,
   onRetry,
   onRetryMany,
   onConfirmUncensored,
@@ -115,12 +122,7 @@ export function PendingView({
             {items.length}
           </span>
         </div>
-        {errorMessage ? (
-          <div className="mb-3 flex items-center gap-2 rounded-quiet border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            {t.pending.loadFailed(errorMessage)}
-          </div>
-        ) : null}
+        {errorMessage ? <LoadError message={t.pending.loadFailed(errorMessage)} /> : null}
         <div className="mb-3 space-y-2.5 px-1">
           <Select value={kindFilter} onValueChange={(value) => setKindFilter(value as PendingKindDto | "all")}>
             <SelectTrigger aria-label={t.pending.kindFilter} className="h-8 w-full text-xs">
@@ -205,11 +207,13 @@ export function PendingView({
       </section>
       <section className="min-h-0 overflow-y-auto p-6 lg:p-8">
         {detailLoading && !detail ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : null}
+        {detailErrorMessage && !detail ? <LoadError message={t.pending.detailLoadFailed(detailErrorMessage)} /> : null}
         {detail ? (
           <PendingDetail
             key={detail.item.id}
             detail={detail}
             libraries={libraries}
+            siteUrls={siteUrls}
             onRetry={onRetry}
             onConfirmUncensored={onConfirmUncensored}
             onIgnore={onIgnore}
@@ -221,7 +225,19 @@ export function PendingView({
   );
 }
 
-/** Each action applies to the selected entries it fits: scraping again skips published movies, confirming takes only them. */
+function LoadError({ message }: { message: string }) {
+  return (
+    <div className="mb-3 flex items-center gap-2 rounded-quiet border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+      <AlertCircle className="h-4 w-4 shrink-0" />
+      {message}
+    </div>
+  );
+}
+
+/**
+ * Each action applies to the selected entries it fits: scraping again skips published movies and files a task already
+ * holds, confirming takes only published movies.
+ */
 function BatchActions({
   items,
   libraries,
@@ -242,14 +258,13 @@ function BatchActions({
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [libraryId, setLibraryId] = useState(OWN_LIBRARIES);
-  const scrapable = items.filter((item) => item.kind !== "uncensored").map((item) => item.id);
+  const scrapable = items.filter((item) => item.kind !== "uncensored" && !item.scraping).map((item) => item.id);
   const uncensored = items.filter((item) => item.kind === "uncensored").map((item) => item.id);
   const copyable = items.filter((item) => isCopyableStrm(item, libraries)).map((item) => item.id);
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: () => Promise<boolean>) => {
     setBusy(true);
     try {
-      await action();
-      onDone();
+      if (await action()) onDone();
     } finally {
       setBusy(false);
     }
@@ -351,6 +366,7 @@ function BatchActions({
 function PendingDetail({
   detail,
   libraries,
+  siteUrls = defaultConfiguration.network,
   onRetry,
   onConfirmUncensored,
   onIgnore,
@@ -358,6 +374,7 @@ function PendingDetail({
 }: {
   detail: PendingDetailResponse;
   libraries: MediaLibraryDto[];
+  siteUrls: SiteUrlConfiguration | undefined;
   onRetry: PendingViewProps["onRetry"];
   onConfirmUncensored: PendingViewProps["onConfirmUncensored"];
   onIgnore: PendingViewProps["onIgnore"];
@@ -368,7 +385,7 @@ function PendingDetail({
   const [busy, setBusy] = useState(false);
   const [libraryId, setLibraryId] = useState(item.libraryId ?? libraries[0]?.id ?? "");
   useEffect(() => setLibraryId(item.libraryId ?? libraries[0]?.id ?? ""), [item.libraryId, libraries]);
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: () => Promise<boolean>) => {
     setBusy(true);
     try {
       await action();
@@ -379,6 +396,7 @@ function PendingDetail({
   const retry = (input: Omit<PendingRetryInput, "id" | "libraryId">) =>
     run(() => onRetry({ id: item.id, ...(libraryId ? { libraryId } : {}), ...input }));
   const scrapable = item.kind !== "uncensored";
+  const retryDisabled = busy || !libraryId || item.scraping;
   const canCopyAsIs = isCopyableStrm(item, libraries);
   const showIgnoreToken = item.kind === "no_number" || item.kind === "not_found";
 
@@ -433,7 +451,9 @@ function PendingDetail({
             </Button>
           </div>
         </div>
-        <p className="text-sm text-muted-foreground">{t.pending.kindDescriptions[item.kind]}</p>
+        <p className="text-sm text-muted-foreground">
+          {item.scraping ? t.pending.scraping : t.pending.kindDescriptions[item.kind]}
+        </p>
         {item.detail && item.kind !== "ambiguous" ? (
           <p className="rounded-quiet border border-border/50 bg-surface-low/80 px-3 py-2 font-mono text-xs break-words text-foreground/85">
             {item.detail}
@@ -458,8 +478,8 @@ function PendingDetail({
         <Block title={t.pending.candidatesTitle}>
           <CandidateGroups
             candidates={item.candidates}
-            disabled={busy || !libraryId}
-            onChoose={(index) => void retry({ candidate: index })}
+            disabled={retryDisabled}
+            onChoose={(manualUrl) => void retry({ manualUrl })}
           />
         </Block>
       ) : null}
@@ -487,7 +507,7 @@ function PendingDetail({
                       <Button
                         variant="outline"
                         className="w-full justify-center"
-                        disabled={busy || !libraryId}
+                        disabled={retryDisabled}
                         onClick={() => void retry({})}
                       >
                         <RotateCcw className="h-4 w-4" />
@@ -497,22 +517,36 @@ function PendingDetail({
                   )}
                 </LabeledRow>
               ) : (
-                <Button variant="outline" disabled={busy || !libraryId} onClick={() => void retry({})}>
+                <Button variant="outline" disabled={retryDisabled} onClick={() => void retry({})}>
                   <RotateCcw className="h-4 w-4" />
                   {item.kind === "new_file" ? t.pending.scrape : t.pending.retry}
                 </Button>
               )}
             </div>
             <div className="py-4">
-              <NumberRetry item={item} disabled={busy || !libraryId} onRetry={(input) => void retry(input)} />
+              <NumberRetry item={item} disabled={retryDisabled} onRetry={(input) => void retry(input)} />
             </div>
             <div className={cn("py-4", !showIgnoreToken && "pb-0")}>
-              <UrlRetry disabled={busy || !libraryId} onRetry={(manualUrl) => void retry({ manualUrl })} />
+              <TextRetry
+                label={t.pending.manualUrl}
+                placeholder={t.pending.manualUrlPlaceholder}
+                submitLabel={t.pending.scrapeUrl}
+                disabled={retryDisabled}
+                findError={(url) => {
+                  const validation = validateManualScrapeUrl(url, siteUrls);
+                  return validation.valid ? undefined : t.domain.manualScrapeUrlInvalid[validation.reason];
+                }}
+                onRetry={(manualUrl) => void retry({ manualUrl })}
+              />
             </div>
             {showIgnoreToken ? (
               <div className="pt-4">
-                <IgnoreTokenRetry
-                  disabled={busy || !libraryId}
+                <TextRetry
+                  label={t.pending.ignoreToken}
+                  placeholder={t.pending.ignoreTokenPlaceholder}
+                  submitLabel={t.pending.saveIgnoreToken}
+                  mono
+                  disabled={retryDisabled}
                   onRetry={(token) => void retry({ rule: { kind: "ignoreToken", token } })}
                 />
               </div>
@@ -581,7 +615,7 @@ function CandidateGroups({
 }: {
   candidates: AmbiguousCandidate[];
   disabled: boolean;
-  onChoose: (index: number) => void;
+  onChoose: (detailUrl: string) => void;
 }) {
   const t = useT();
   const sites = [...new Set(candidates.map((candidate) => candidate.site))];
@@ -591,7 +625,7 @@ function CandidateGroups({
         <div key={site} className="space-y-2">
           <div className="text-xs font-semibold text-muted-foreground uppercase">{site}</div>
           <div className="grid gap-3 sm:grid-cols-2">
-            {candidates.map((candidate, index) =>
+            {candidates.map((candidate) =>
               candidate.site === site ? (
                 <div
                   key={candidate.detailUrl}
@@ -622,7 +656,12 @@ function CandidateGroups({
                         {candidate.detailUrl}
                       </a>
                     </div>
-                    <Button size="sm" className="self-start" disabled={disabled} onClick={() => onChoose(index)}>
+                    <Button
+                      size="sm"
+                      className="self-start"
+                      disabled={disabled}
+                      onClick={() => onChoose(candidate.detailUrl)}
+                    >
                       {t.pending.choose}
                     </Button>
                   </div>
@@ -651,7 +690,16 @@ function NumberRetry({
   const [remember, setRemember] = useState(false);
   const [match, setMatch] = useState(item.fileName.replace(/\.[^.]+$/u, ""));
   return (
-    <div className="space-y-2.5">
+    <form
+      className="space-y-2.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onRetry({
+          number: number.trim(),
+          ...(remember ? { rule: { kind: "numberMapping", match: match.trim() } } : {}),
+        });
+      }}
+    >
       <LabeledRow label={t.pending.number}>
         {(inputId) => (
           <div className={ACTION_ROW_CLASS}>
@@ -663,15 +711,10 @@ function NumberRetry({
               onChange={(event) => setNumber(event.target.value)}
             />
             <Button
+              type="submit"
               variant="outline"
               className="w-full justify-center"
               disabled={disabled || !number.trim() || (remember && !match.trim())}
-              onClick={() =>
-                onRetry({
-                  number: number.trim(),
-                  ...(remember ? { rule: { kind: "numberMapping", match: match.trim() } } : {}),
-                })
-              }
             >
               {t.pending.retryWithNumber}
             </Button>
@@ -696,63 +739,67 @@ function NumberRetry({
         />
         <span>{t.pending.rememberMappingHint}</span>
       </div>
-    </div>
+    </form>
   );
 }
 
-function UrlRetry({ disabled, onRetry }: { disabled: boolean; onRetry: (url: string) => void }) {
-  const t = useT();
-  const [url, setUrl] = useState("");
+function TextRetry({
+  label,
+  placeholder,
+  submitLabel,
+  mono = false,
+  disabled,
+  findError,
+  onRetry,
+}: {
+  label: string;
+  placeholder: string;
+  submitLabel: string;
+  mono?: boolean;
+  disabled: boolean;
+  findError?: (value: string) => string | undefined;
+  onRetry: (value: string) => void;
+}) {
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string>();
   return (
-    <LabeledRow label={t.pending.manualUrl}>
-      {(id) => (
-        <div className={ACTION_ROW_CLASS}>
-          <Input
-            id={id}
-            className="w-full"
-            placeholder={t.pending.manualUrlPlaceholder}
-            value={url}
-            onChange={(event) => setUrl(event.target.value)}
-          />
-          <Button
-            variant="outline"
-            className="w-full justify-center"
-            disabled={disabled || !url.trim()}
-            onClick={() => onRetry(url.trim())}
-          >
-            {t.pending.scrapeUrl}
-          </Button>
-        </div>
-      )}
-    </LabeledRow>
-  );
-}
-
-function IgnoreTokenRetry({ disabled, onRetry }: { disabled: boolean; onRetry: (token: string) => void }) {
-  const t = useT();
-  const [token, setToken] = useState("");
-  return (
-    <LabeledRow label={t.pending.ignoreToken}>
-      {(id) => (
-        <div className={ACTION_ROW_CLASS}>
-          <Input
-            id={id}
-            className="w-full font-mono"
-            placeholder={t.pending.ignoreTokenPlaceholder}
-            value={token}
-            onChange={(event) => setToken(event.target.value)}
-          />
-          <Button
-            variant="outline"
-            className="w-full justify-center"
-            disabled={disabled || !token.trim()}
-            onClick={() => onRetry(token.trim())}
-          >
-            {t.pending.saveIgnoreToken}
-          </Button>
-        </div>
-      )}
-    </LabeledRow>
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        const problem = findError?.(value.trim());
+        setError(problem);
+        if (!problem) onRetry(value.trim());
+      }}
+    >
+      <LabeledRow label={label}>
+        {(id) => (
+          <>
+            <div className={ACTION_ROW_CLASS}>
+              <Input
+                id={id}
+                className={cn("w-full", mono && "font-mono")}
+                placeholder={placeholder}
+                aria-invalid={Boolean(error)}
+                value={value}
+                onChange={(event) => {
+                  setValue(event.target.value);
+                  setError(undefined);
+                }}
+              />
+              <Button
+                type="submit"
+                variant="outline"
+                className="w-full justify-center"
+                disabled={disabled || !value.trim()}
+              >
+                {submitLabel}
+              </Button>
+            </div>
+            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          </>
+        )}
+      </LabeledRow>
+    </form>
   );
 }
 

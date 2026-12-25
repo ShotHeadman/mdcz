@@ -27,7 +27,7 @@ import {
 } from "@mdcz/views/state/scrapeStore";
 import { useUIStore } from "@mdcz/views/state/uiStore";
 import { useWorkbenchTaskStore } from "@mdcz/views/state/workbenchTaskStore";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -49,7 +49,6 @@ export const Route = createFileRoute("/workbench")({
 function WorkbenchPage() {
   const t = useT();
   const search = Route.useSearch();
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const ports = useMemo<SharedWorkbenchPorts>(() => createWebWorkbenchPorts(), []);
   const setupPort = useMemo(() => createWebSetupPort(), []);
@@ -78,6 +77,7 @@ function WorkbenchPage() {
 
   // A run that frees the workbench by applying everything leaves no screen behind, so this is its only confirmation.
   const maintenanceSessionId = useMaintenanceStore(selectMaintenanceSessionId);
+  const maintenanceSuccessCount = useMaintenanceStore((state) => state.snapshot?.successCount ?? 0);
   const shownMaintenanceSessionId = useRef("");
   useEffect(() => {
     if (sessionSnapshot.maintenanceHasWork) {
@@ -85,9 +85,13 @@ function WorkbenchPage() {
       return;
     }
     if (maintenanceSessionId && shownMaintenanceSessionId.current === maintenanceSessionId)
-      toast.success(t.maintenance.taskCompleted, { id: "maintenance" });
+      toast.success(t.maintenance.taskCompleted(maintenanceSuccessCount), {
+        id: "maintenance",
+        duration: 10_000,
+        action: { label: t.maintenance.viewLibrary, onClick: () => void navigate({ to: "/library" }) },
+      });
     shownMaintenanceSessionId.current = "";
-  }, [maintenanceSessionId, sessionSnapshot.maintenanceHasWork, t]);
+  }, [maintenanceSessionId, maintenanceSuccessCount, navigate, sessionSnapshot.maintenanceHasWork, t]);
 
   useEffect(() => {
     if (sessionSnapshot.workbenchMode !== workbenchMode) {
@@ -104,8 +108,7 @@ function WorkbenchPage() {
       if (workbenchMode === "maintenance") {
         changeMaintenancePreset(presetId);
         useMaintenanceStore.getState().setPending(true);
-        await api.maintenance.start({ source, libraryId, presetId });
-        useMaintenanceStore.getState().setSnapshot(await api.maintenance.getActiveSession());
+        await ports.maintenance.start({ source, libraryId, presetId });
       } else {
         if (!libraryId) throw new Error(t.workbench.noLibraries);
         activateNewScrapeTask();
@@ -143,15 +146,10 @@ function WorkbenchPage() {
     presetId: MaintenancePresetId,
     libraryId?: string,
   ) => {
-    await startMaintenanceFlow({
+    await startMaintenanceFlow(ports.maintenance, {
       refs: candidates.map((candidate) => candidate.ref),
       presetId,
       libraryId,
-      port: ports.maintenance,
-      setWorkbenchMode,
-      onRefreshConfig: async () => {
-        await queryClient.invalidateQueries({ queryKey: queryKeys.config.all });
-      },
     });
   };
 

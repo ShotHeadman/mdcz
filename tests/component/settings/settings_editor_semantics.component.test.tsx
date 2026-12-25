@@ -371,7 +371,7 @@ test("translation verification sends edited credentials for third-party engines"
     for (const [, label, value] of entries) {
       await screen.getByLabelText(label, { exact: true }).fill(value);
     }
-    expect(screen.container.querySelector('[data-field-name="translate.llmPrompt"]')).toBeNull();
+    expect(screen.container.querySelector('[data-field-name="translate.llmInstructions"]')).toBeNull();
     await screen.getByRole("button", { name: "验证元数据翻译" }).click();
     expect(testTranslation).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -8,7 +8,12 @@ import {
   type ScrapeResultGroupActionContext,
 } from "@mdcz/shared/viewModels/scrapeResultGrouping";
 import { ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, copyText } from "@mdcz/ui";
-import { selectScrapeResults, selectScrapeStatus, useScrapeStore } from "@mdcz/views/state/scrapeStore";
+import {
+  selectIsScraping,
+  selectScrapeResults,
+  selectScrapeStatus,
+  useScrapeStore,
+} from "@mdcz/views/state/scrapeStore";
 import { useUIStore } from "@mdcz/views/state/uiStore";
 import { Copy, FileText, Link2 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -24,9 +29,12 @@ function getFileNameFromPath(filePath: string) {
   return slash >= 0 ? filePath.slice(slash + 1) : filePath;
 }
 
-/** A published movie is scraped again from its library files: after a move, the run's recorded source is gone. */
+/**
+ * A published movie is scraped again from its library files: after a move, the run's recorded source is gone.
+ * Only a finished run can be retried, so while it still works on other movies this one goes into a run of its own.
+ */
 export const rescrapeResult = (port: ScrapeActionPort, context: ScrapeResultGroupActionContext): Promise<void> =>
-  context.selectedItem.status === "success"
+  context.selectedItem.status === "success" || selectIsScraping(useScrapeStore.getState())
     ? port.rescrape(context.targets)
     : port.retryFailed([context.selectedItem.fileId]);
 
@@ -51,6 +59,7 @@ function buildMenuContent(
   const canOpenFolder = typeof port.openFolder === "function";
   const metadataRef = result.nfo;
   const canPlay = typeof port.play === "function";
+  const unfinished = group.status === "queued" || group.status === "processing";
 
   const handleCopyNumber = async () => {
     try {
@@ -138,16 +147,20 @@ function buildMenuContent(
         </ContextMenuItem>
       )}
       <ContextMenuSeparator />
-      <ContextMenuItem onClick={handleRetryScrape}>{t.scrape.rescrape}</ContextMenuItem>
-      <ContextMenuItem onClick={handleManualUrlRescrape}>
+      <ContextMenuItem disabled={unfinished} onClick={handleRetryScrape}>
+        {t.scrape.rescrape}
+      </ContextMenuItem>
+      <ContextMenuItem disabled={unfinished} onClick={handleManualUrlRescrape}>
         {t.scrape.rescrapeByUrl}
         <ContextMenuShortcut>
           <Link2 className="h-3.5 w-3.5" />
         </ContextMenuShortcut>
       </ContextMenuItem>
-      <ContextMenuItem onClick={handleRescrapeByNumber}>{t.scrape.rescrapeByNumber}</ContextMenuItem>
+      <ContextMenuItem disabled={unfinished} onClick={handleRescrapeByNumber}>
+        {t.scrape.rescrapeByNumber}
+      </ContextMenuItem>
       <ContextMenuSeparator />
-      {port.removeRecord && (
+      {port.removeRecord && group.status === "success" && !group.display.removed && (
         <ContextMenuItem onClick={handleRemove} className="text-destructive focus:text-destructive">
           {t.scrape.removeFromLibrary}
         </ContextMenuItem>
@@ -167,7 +180,7 @@ function buildMenuContent(
           {t.scrape.openMetadataFolder}
         </ContextMenuItem>
       )}
-      <ContextMenuItem onClick={handleOpenNfo}>
+      <ContextMenuItem disabled={unfinished} onClick={handleOpenNfo}>
         {t.scrape.editNfo}
         <ContextMenuShortcut>
           <FileText className="h-3.5 w-3.5" />
@@ -202,9 +215,11 @@ export function ResultTreeAdapter({
       resultGroups.map((group) => ({
         id: group.id,
         active: group.items.some((item) => item.fileId === selectedResultId),
-        notice: group.display.existingVersions
-          ? t.workbench.existingVersions(group.display.existingVersions)
-          : undefined,
+        notice: group.display.removed
+          ? t.workbench.removedFromLibrary
+          : group.display.existingVersions
+            ? t.workbench.existingVersions(group.display.existingVersions)
+            : undefined,
         title:
           group.display.crawlerData?.number ??
           (group.display.fileName.replace(/\.[^.]+$/u, "") || t.scrape.unrecognizedNumber),

@@ -1,10 +1,11 @@
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger, cn, ScrollArea } from "@mdcz/ui";
-import { CheckCircle2, Clock, LoaderCircle, PauseCircle, XCircle } from "lucide-react";
-import type { ReactNode } from "react";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger, cn } from "@mdcz/ui";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { CheckCircle2, CircleMinus, Clock, LoaderCircle, PauseCircle, XCircle } from "lucide-react";
+import { type ReactNode, useRef } from "react";
 import { useT } from "../i18n";
 
 export type MediaBrowserFilter = "all" | "success" | "failed";
-export type MediaBrowserItemStatus = "success" | "failed" | "processing" | "queued" | "paused" | "idle";
+export type MediaBrowserItemStatus = "success" | "failed" | "processing" | "queued" | "paused" | "skipped" | "idle";
 
 export interface MediaBrowserItem {
   id: string;
@@ -55,6 +56,10 @@ function StatusIcon({ status }: { status?: MediaBrowserItemStatus }) {
     return <Clock aria-label={t.media.browser.queued} className="h-4 w-4 shrink-0 text-muted-foreground/60" />;
   }
 
+  if (status === "skipped") {
+    return <CircleMinus aria-label={t.media.browser.skipped} className="h-4 w-4 shrink-0 text-muted-foreground/60" />;
+  }
+
   if (status === "paused") {
     return <PauseCircle aria-label={t.media.browser.paused} className="h-4 w-4 shrink-0 text-muted-foreground" />;
   }
@@ -64,7 +69,12 @@ function StatusIcon({ status }: { status?: MediaBrowserItemStatus }) {
 
 function MediaBrowserListItem({ item }: { item: MediaBrowserItem }) {
   return (
-    <ContextMenu>
+    // The menu's actions work on the selected movie, so opening it selects the row first.
+    <ContextMenu
+      onOpenChange={(open) => {
+        if (open) item.onClick();
+      }}
+    >
       <ContextMenuTrigger asChild>
         <div
           className={cn(
@@ -93,7 +103,16 @@ function MediaBrowserListItem({ item }: { item: MediaBrowserItem }) {
               {item.subtitle ? (
                 <div className="mt-1 truncate text-[13px] text-muted-foreground">{item.subtitle}</div>
               ) : null}
-              {item.errorText ? <div className="mt-1.5 truncate text-xs text-destructive">{item.errorText}</div> : null}
+              {item.errorText ? (
+                <div
+                  className={cn(
+                    "mt-1.5 truncate text-xs",
+                    item.status === "skipped" ? "text-muted-foreground" : "text-destructive",
+                  )}
+                >
+                  {item.errorText}
+                </div>
+              ) : null}
             </div>
             <StatusIcon status={item.status} />
           </button>
@@ -116,6 +135,7 @@ export function MediaBrowserList({
   stats = [],
 }: MediaBrowserListProps) {
   const t = useT();
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const filterOptions: Array<{ id: MediaBrowserFilter; label: string }> = [
     { id: "all", label: t.media.browser.filters.all },
     { id: "success", label: t.media.browser.filters.success },
@@ -128,6 +148,16 @@ export function MediaBrowserList({
     }
 
     return item.status === filter;
+  });
+
+  const rowVirtualizer = useVirtualizer({
+    count: visibleItems.length,
+    estimateSize: () => 80,
+    gap: 8,
+    getItemKey: (index) => visibleItems[index]?.id ?? index,
+    getScrollElement: () => scrollRef.current,
+    overscan: 8,
+    initialRect: { width: 320, height: 600 },
   });
 
   return (
@@ -185,17 +215,31 @@ export function MediaBrowserList({
       </div>
 
       <div className="flex-1 min-h-0 overflow-hidden">
-        <ScrollArea className="h-full">
-          <div className="space-y-2 px-4 pb-28">
-            {visibleItems.length === 0 ? (
-              <div className="flex min-h-40 flex-col items-center justify-center px-4 text-center">
-                {emptyContent || <span className="text-xs text-muted-foreground opacity-70">{emptyMessage}</span>}
-              </div>
-            ) : (
-              visibleItems.map((item) => <MediaBrowserListItem key={item.id} item={item} />)
-            )}
-          </div>
-        </ScrollArea>
+        <div ref={scrollRef} className="h-full overflow-y-auto px-4 pb-28" style={{ overflowAnchor: "none" }}>
+          {visibleItems.length === 0 ? (
+            <div className="flex min-h-40 flex-col items-center justify-center px-4 text-center">
+              {emptyContent || <span className="text-xs text-muted-foreground opacity-70">{emptyMessage}</span>}
+            </div>
+          ) : (
+            <div className="relative w-full" style={{ height: rowVirtualizer.getTotalSize() }}>
+              {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                const item = visibleItems[virtualRow.index];
+                if (!item) return null;
+                return (
+                  <div
+                    key={virtualRow.key}
+                    ref={rowVirtualizer.measureElement}
+                    data-index={virtualRow.index}
+                    className="absolute left-0 top-0 w-full"
+                    style={{ transform: `translateY(${virtualRow.start}px)` }}
+                  >
+                    <MediaBrowserListItem item={item} />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

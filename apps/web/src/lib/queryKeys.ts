@@ -55,7 +55,7 @@ export const queryKeys = {
     about: ["system", "about"] as const,
   },
   scrape: {
-    all: ["scrape"] as const,
+    results: ["scrape", "result"] as const,
     result: (resultId: string) => ["scrape", "result", resultId] as const,
     history: (taskId?: string) =>
       taskId ? (["scrape", "history", taskId] as const) : (["scrape", "history"] as const),

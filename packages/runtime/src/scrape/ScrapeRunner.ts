@@ -2,6 +2,7 @@ import { dirname, join } from "node:path";
 import { filesystemPathKey, type MediaRoot, resolveRootRelativePath } from "@mdcz/media-store";
 import type {
   DownloaderRepository,
+  LibraryEntryRecord,
   LibraryRepository,
   MediaLibraryRecord,
   MediaLibraryRepository,
@@ -15,14 +16,16 @@ import { type DirectoryTaskScope, type DiscoveryProgress, directoryTaskScopeSche
 import { NotFoundError, toErrorMessage } from "@mdcz/shared/error";
 import { resolveManualScrapeRoute } from "@mdcz/shared/manualScrapeUrl";
 import type { PublicationTarget } from "@mdcz/shared/mediaLibrary";
-import type { RootFileRef } from "@mdcz/shared/mediaRef";
+import type { AssetRef, RootFileRef } from "@mdcz/shared/mediaRef";
 import type {
   ScrapeHistoryResponse,
   ScrapeHistoryRunDto,
+  ScrapeLiveItemDto,
   ScrapeLiveRunsResponse,
   ScrapeResultDetailResponse,
   ScrapeResultDto,
   ScrapeRunSnapshotDto,
+  ScrapeSnapshotInput,
   ScrapeStartInput,
   ScrapeTaskControlInput,
 } from "@mdcz/shared/serverDtos";
@@ -45,12 +48,7 @@ import {
   type ScrapeHostPort,
   type ScrapeWorkflowReporter,
 } from "../tasks/session/ScrapeCoordinator";
-import type {
-  ScrapeRunExecution,
-  ScrapeRunItem,
-  ScrapeRunLogEntry,
-  ScrapeRunSnapshot,
-} from "../tasks/session/ScrapeRunSession";
+import type { ScrapeRunExecution, ScrapeRunItem, ScrapeRunSnapshot } from "../tasks/session/ScrapeRunSession";
 import { toScrapeRunSnapshotDto } from "../tasks/session/scrapeRunSnapshotDto";
 import type { ActorImageService } from "./ActorImageService";
 import type { RuntimeActorSourceProvider } from "./actorOutput";
@@ -64,8 +62,8 @@ import { FileScraper, type FileScraperDependencies, type PreparedMovieGroup } fr
 import { admitScrapeGroups, type MovieGroup, type MovieMember } from "./movieGroups";
 import { NfoGenerator } from "./nfo";
 import { versionKey } from "./organize/versionSuffixes";
-import { checkScrapeTargets } from "./preflightScrapeTask";
 import { TranslateService } from "./TranslateService";
+import { ScrapeTargetClaims } from "./targetClaims";
 import type { TranslationMappingStore } from "./translate/types";
 import { expandScrapeRetryItems } from "./utils/number";
 import { createVideoProbe } from "./utils/video";
@@ -174,8 +172,9 @@ export interface ScrapeRunnerDependencies {
   postProcessAssets?: FileScraperDependencies["postProcessAssets"];
   prepareScrapeItem?: PrepareScrapeItem;
   onCommitted?: (runId: string, result: ScrapeResult) => void;
-  onInvalidate?: (runs: Array<{ run: ScrapeRunRecord; snapshot: ScrapeRunSnapshotDto }>) => void;
-  onTerminal?: (run: ScrapeRunRecord, snapshot: ScrapeRunSnapshotDto) => Promise<void> | void;
+  onStarted?: (task: ScrapeRunSnapshotDto["task"]) => void;
+  onInvalidate?: () => void;
+  onTerminal?: (run: ScrapeRunRecord, task: ScrapeRunSnapshotDto["task"]) => Promise<void> | void;
   onError?: (runId: string, error: unknown) => Promise<void> | void;
   aggregationService?: Pick<AggregationService, "aggregate">;
 }
@@ -192,7 +191,32 @@ const didPromiseTimeout = async (promise: Promise<unknown>, timeoutMs: number): 
   }
 };
 
+const toPublishedState = (entry: LibraryEntryRecord, fileId: string) => {
+  const file = entry.files.find((candidate) => candidate.id === fileId) ?? entry.files[0];
+  const nfo = entry.assets.find((asset) => asset.kind === "nfo");
+  return {
+    crawlerData: entry.crawlerDataJson ? (JSON.parse(entry.crawlerDataJson) as CrawlerData) : null,
+    nfoRootId: nfo?.rootId ?? null,
+    nfoRelativePath: nfo?.relativePath ?? null,
+    outputRootId: file.rootId,
+    outputRelativePath: file.rootRelativePath,
+    assets: entry.assets.map(
+      (asset): AssetRef =>
+        asset.rootId && asset.relativePath
+          ? { type: "local", kind: asset.kind, file: { rootId: asset.rootId, relativePath: asset.relativePath } }
+          : { type: "remote", kind: asset.kind, url: asset.uri },
+    ),
+  };
+};
+
+/** A run as it stands apart from the library. */
+type RunSnapshotDto = Omit<ScrapeRunSnapshotDto, "libraryRevision">;
+
+/** A run can be retried or shown while it is held here; older ones need a new scan, as after a restart. */
+const MAX_FINISHED_RUNS = 20;
+
 export class ScrapeRunner {
+  private readonly startedRunIds = new Set<string>();
   private readonly runContexts = new Map<string, ScrapeRunContext>();
   private readonly rootDisplayNames = new Map<string, string>();
   private readonly logger: RuntimeLogger;
@@ -202,8 +226,13 @@ export class ScrapeRunner {
   private readonly probeVideo: ReturnType<typeof createVideoProbe>;
   private coordinatorInstance: RunnerCoordinator | null = null;
   private closed = false;
-  private readonly terminalSnapshots = new Map<string, ScrapeRunSnapshotDto>();
-  private lastTerminalSnapshot: ScrapeRunSnapshotDto | null = null;
+  private readonly terminalSnapshots = new Map<string, RunSnapshotDto>();
+  private lastTerminalSnapshot: RunSnapshotDto | null = null;
+  /** What published files look like in the library, by file id, as read at a library revision. */
+  private readonly libraryStates = new Map<
+    string,
+    { entryId: string; item: Partial<ScrapeLiveItemDto>; readAt: number }
+  >();
   private readonly host: ScrapeHostPort<
     ScrapeRunnerStartContext,
     ScrapeRunManifest,
@@ -241,18 +270,19 @@ export class ScrapeRunner {
       discover: (run, signal, onProgress) => this.discoverRun(run, signal, onProgress),
       createExecution: (run, reporter, signal) => this.createExecution(run, reporter, signal),
       onInvalidate: (runs) => {
-        const dtoList = runs.map(({ run, snapshot, startedAt }) => ({
-          run,
-          snapshot: this.toSnapshotDto(run, snapshot, startedAt),
-        }));
-        this.deps.onInvalidate?.(dtoList);
+        for (const { run, snapshot, startedAt } of runs) {
+          if (snapshot.status !== "running" || this.startedRunIds.has(run.id)) continue;
+          this.startedRunIds.add(run.id);
+          this.deps.onStarted?.(this.toSnapshotDto(run, snapshot, startedAt).task);
+        }
+        this.deps.onInvalidate?.();
       },
       onTerminal: async (run, snapshot) => {
         const dto = this.toSnapshotDto(run, snapshot, run.startedAt);
-        this.terminalSnapshots.set(run.id, dto);
-        this.lastTerminalSnapshot = dto;
+        this.rememberFinishedRun(dto);
         this.runContexts.delete(run.id);
-        await this.deps.onTerminal?.(run, dto);
+        this.startedRunIds.delete(run.id);
+        await this.deps.onTerminal?.(run, dto.task);
       },
       onError: async (runId, error) => {
         this.logger.error(`Scrape execution failed for ${runId}: ${toErrorMessage(error)}`);
@@ -324,25 +354,95 @@ export class ScrapeRunner {
     await (this.deps.imageHostCooldownStore as { flush?: () => Promise<void> }).flush?.();
   }
 
-  async getSnapshot(taskId?: string): Promise<ScrapeRunSnapshotDto | null> {
+  async getSnapshot(taskId?: string, known?: ScrapeSnapshotInput["known"]): Promise<ScrapeRunSnapshotDto | null> {
     const live = this.liveRun(taskId);
-    if (live) return this.toSnapshotDto(live.run, live.snapshot, live.startedAt);
+    if (live) return await this.withLibraryState(this.toSnapshotDto(live.run, live.snapshot, live.startedAt), known);
     const cached = taskId ? this.terminalSnapshots.get(taskId) : this.lastTerminalSnapshot;
-    if (cached) return cached;
+    if (cached) return await this.withLibraryState(cached, known);
     const manifest = taskId
       ? await this.deps.persistence.scrapeRuns.get(taskId)
       : await this.deps.persistence.scrapeRuns.getLatestFinalized();
     if (!manifest || (!taskId && !manifest.directoryScopeJson)) return null;
     const snapshot = await this.buildSnapshotFromManifest(manifest);
-    this.terminalSnapshots.set(manifest.id, snapshot);
-    this.lastTerminalSnapshot = snapshot;
-    return snapshot;
+    this.rememberFinishedRun(snapshot);
+    return await this.withLibraryState(snapshot);
   }
 
-  async liveRuns(): Promise<ScrapeLiveRunsResponse> {
+  private rememberFinishedRun(snapshot: RunSnapshotDto): void {
+    this.terminalSnapshots.set(snapshot.task.id, snapshot);
+    this.lastTerminalSnapshot = snapshot;
+    if (this.terminalSnapshots.size <= MAX_FINISHED_RUNS) return;
+    const [[oldestId, oldest]] = this.terminalSnapshots;
+    this.terminalSnapshots.delete(oldestId);
+    for (const { resultId } of oldest.items) this.libraryStates.delete(resultId ?? "");
+  }
+
+  /** The files live runs still have to finish, as `rootId\0relativePath`. */
+  unfinishedFiles(): ReadonlySet<string> {
+    return new Set(
+      (this.coordinatorInstance?.liveRuns() ?? []).flatMap(({ run, snapshot }) => {
+        const finished = new Set(
+          snapshot.items
+            .filter((item) => item.status !== "pending" && item.status !== "processing")
+            .map((item) => item.id),
+        );
+        return run.items.filter((item) => !finished.has(item.id)).map((item) => `${item.rootId}\0${item.relativePath}`);
+      }),
+    );
+  }
+
+  async liveRuns(held?: ScrapeSnapshotInput): Promise<ScrapeLiveRunsResponse> {
     const runs = this.coordinatorInstance?.liveRuns() ?? [];
     return {
-      runs: runs.map(({ run, snapshot, startedAt }) => this.toSnapshotDto(run, snapshot, startedAt)),
+      runs: await Promise.all(
+        runs.map(({ run, snapshot, startedAt }) =>
+          this.withLibraryState(
+            this.toSnapshotDto(run, snapshot, startedAt),
+            run.id === held?.taskId ? held.known : undefined,
+          ),
+        ),
+      ),
+    };
+  }
+
+  /** A published movie lives on in the library, where later edits and moves land; the run keeps only what it wrote. */
+  private async withLibraryState(
+    snapshot: RunSnapshotDto,
+    known?: ScrapeSnapshotInput["known"],
+  ): Promise<ScrapeRunSnapshotDto> {
+    const { library } = this.deps.persistence;
+    const libraryRevision = library.revision;
+    // Failed items carry a result id too, but only published ones name a library file.
+    const publishedId = (item: ScrapeLiveItemDto) => (item.status === "success" ? item.resultId : null);
+    const unread = snapshot.items
+      .map(publishedId)
+      .filter((fileId) => fileId !== null)
+      .filter((fileId) => {
+        const state = this.libraryStates.get(fileId);
+        return !state || library.entryRevision(state.entryId) > state.readAt;
+      });
+    if (unread.length > 0) {
+      const entries = await library.getEntriesByFileIds(unread);
+      for (const fileId of unread) {
+        const entry = entries.get(fileId);
+        this.libraryStates.set(fileId, {
+          entryId: entry?.id ?? this.libraryStates.get(fileId)?.entryId ?? "",
+          item: entry ? toPublishedState(entry, fileId) : { removed: true },
+          readAt: libraryRevision,
+        });
+      }
+    }
+    return {
+      ...snapshot,
+      libraryRevision,
+      items: snapshot.items.flatMap((item) => {
+        const state = this.libraryStates.get(publishedId(item) ?? "");
+        const held =
+          known &&
+          item.revision <= known.revision &&
+          (!state || library.entryRevision(state.entryId) <= known.libraryRevision);
+        return held ? [] : [{ ...item, ...state?.item }];
+      }),
     };
   }
 
@@ -405,8 +505,7 @@ export class ScrapeRunner {
       .find((candidate) => candidate.item);
     const snapshotItem = snapshot?.item;
 
-    // A published movie lives on in the library, where later edits and moves land; the run snapshot keeps only what
-    // the scrape wrote, so it describes only items that never reached the library.
+    // The run snapshot describes only items that never reached the library.
     const libraryId = snapshotItem ? (snapshotItem.status === "success" ? snapshotItem.resultId : null) : id;
     const entry = libraryId
       ? ((await this.deps.persistence.library.getEntryByFileId(libraryId).catch(() => null)) ??
@@ -414,8 +513,6 @@ export class ScrapeRunner {
       : null;
     if (entry) {
       const file = entry.files.find((f) => f.id === libraryId) ?? entry.files[0];
-      const nfoAsset = entry.assets.find((a) => a.kind === "nfo");
-      const crawlerData = entry.crawlerDataJson ? (JSON.parse(entry.crawlerDataJson) as CrawlerData) : null;
       const root = await this.deps.persistence.mediaRoots.get(file.rootId).catch(() => null);
       return {
         result: {
@@ -423,20 +520,11 @@ export class ScrapeRunner {
           taskId: snapshot?.run.task.id ?? "",
           rootId: file.rootId,
           rootDisplayName: root?.displayName ?? file.rootId,
-          outputRootId: file.rootId,
           relativePath: file.rootRelativePath,
           fileName: file.fileName,
           status: "success",
           error: null,
-          crawlerData,
-          nfoRootId: nfoAsset?.rootId ?? null,
-          nfoRelativePath: nfoAsset?.relativePath ?? null,
-          outputRelativePath: file.rootRelativePath,
-          assets: entry.assets.map((asset) =>
-            asset.rootId && asset.relativePath
-              ? { type: "local", kind: asset.kind, file: { rootId: asset.rootId, relativePath: asset.relativePath } }
-              : { type: "remote", kind: asset.kind, url: asset.uri },
-          ),
+          ...toPublishedState(entry, file.id),
           manualUrl: snapshotItem?.manualUrl ?? null,
           persistenceState: "terminal",
           createdAt: entry.createdAt.toISOString(),
@@ -473,16 +561,6 @@ export class ScrapeRunner {
     }
 
     throw new NotFoundError(`Scrape result not found: ${id}`);
-  }
-
-  recordLog(
-    runId: string,
-    log: Omit<ScrapeRunLogEntry, "timestamp" | "itemId" | "relativePath"> & {
-      timestamp?: Date;
-      itemId?: string | null;
-    },
-  ): void {
-    this.coordinatorInstance?.recordLog(runId, log);
   }
 
   /** Synchronous so the gate check and the queue's registration of the run happen in one step. */
@@ -765,7 +843,10 @@ export class ScrapeRunner {
     await checkRoots([...new Set([...manifest.items.map((item) => item.rootId), ...outputRootIds])]);
 
     const { configuration, target, unpin } = context;
-    const policy = createScrapeExecutionPolicy(configuration, { logger: this.logger });
+    const policy = createScrapeExecutionPolicy(configuration, (message) => {
+      this.logger.info(message);
+      reporter.stage({ stage: "rest" });
+    });
 
     const roots = new Map<string, MediaRoot>();
     for (const item of manifest.items) {
@@ -901,6 +982,11 @@ export class ScrapeRunner {
       }),
     }));
 
+    const claims = new ScrapeTargetClaims(
+      inventory,
+      new Map(movieGroups.flatMap((group) => group.members.map((member) => [member.entryIdentity, group.movieId]))),
+    );
+
     return {
       concurrency: manifest.executionMode === "single" ? 1 : policy.concurrency,
       movieGroups,
@@ -945,20 +1031,16 @@ export class ScrapeRunner {
         );
         return result.status === "prepared" ? result : { status: result.status, result };
       },
-      checkTargets: async (preparedGroups) => {
-        await checkScrapeTargets(
-          preparedGroups.map(({ prepared }) => ({
-            members: prepared.members.map((member) => ({
-              itemId: member.itemId,
-              sourcePath: member.fileInfo.filePath,
-              targetPath: member.outputPlan.link?.path ?? member.outputPlan.targetVideoPath,
-              link: member.outputPlan.link?.kind,
-              artifactPaths: prepared.artifactPaths,
-            })),
+      claimTargets: async ({ group, prepared }) =>
+        await claims.claim(
+          group.movieId,
+          prepared.members.map(({ fileInfo, outputPlan }) => ({
+            sourcePath: fileInfo.filePath,
+            targetPath: outputPlan.link?.path ?? outputPlan.targetVideoPath,
+            link: outputPlan.link?.kind,
           })),
-          inventory,
-        );
-      },
+          prepared.artifactPaths,
+        ),
       executePreparedGroup: async ({ group, prepared }, signal) => {
         const executed = await fileScraper.executePreparedFiles(prepared, signal);
         return {
@@ -1134,7 +1216,7 @@ export class ScrapeRunner {
     manifest: ScrapeRunManifest,
     snapshot: ScrapeRunSnapshot,
     startedAt: Date | null,
-  ): ScrapeRunSnapshotDto {
+  ): RunSnapshotDto {
     return toScrapeRunSnapshotDto({
       manifest,
       snapshot,
@@ -1144,7 +1226,7 @@ export class ScrapeRunner {
     });
   }
 
-  private async buildSnapshotFromManifest(manifest: ScrapeRunRecord): Promise<ScrapeRunSnapshotDto> {
+  private async buildSnapshotFromManifest(manifest: ScrapeRunRecord): Promise<RunSnapshotDto> {
     const root = await this.deps.persistence.mediaRoots.get(manifest.rootId);
     this.rootDisplayNames.set(root.id, root.displayName);
     const completedItems = manifest.successCount + manifest.failedCount + manifest.skippedCount;
@@ -1184,7 +1266,6 @@ export class ScrapeRunner {
       },
       items: [],
       latestStage: null,
-      logs: [],
     };
   }
 

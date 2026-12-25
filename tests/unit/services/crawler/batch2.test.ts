@@ -37,20 +37,25 @@ describe("Maker and FC2 identity", () => {
   it("validates the Prestige product after matching the search result", async () => {
     const searchUrl = "https://www.prestige-av.com/api/search";
     const detailUrl = "https://www.prestige-av.com/api/product/uuid-1";
-    for (const actual of ["ABW-130", "ABW-131", undefined]) {
+    for (const [number, actual, mgsLink] of [
+      ["ABW-130", "ABW-130", undefined],
+      ["TEM-093", "TEM-093", "https://www.mgstage.com/product/product_detail/099TEM-093/"],
+      ["ABW-130", "ABW-131", undefined],
+      ["ABW-130", undefined, undefined],
+    ] as const) {
       const network = new FixtureNetworkClient(
         new Map<string, unknown>([
-          [searchUrl, { hits: { hits: [{ _source: { deliveryItemId: "ABW-130", productUuid: "uuid-1" } }] } }],
-          [detailUrl, { title: "Prestige Title", sku: [{ deliveryItemId: actual }], actress: [{ name: "Actor" }] }],
+          [searchUrl, { hits: { hits: [{ _source: { deliveryItemId: number, productUuid: "uuid-1" } }] } }],
+          [
+            detailUrl,
+            { title: "Prestige Title", mgsLink, sku: [{ deliveryItemId: actual }], actress: [{ name: "Actor" }] },
+          ],
         ]),
       );
-      const response = await new PrestigeCrawler(withGateway(network)).crawl({
-        number: "ABW-130",
-        site: Website.PRESTIGE,
-      });
+      const response = await new PrestigeCrawler(withGateway(network)).crawl({ number, site: Website.PRESTIGE });
       expect(response.result).toMatchObject(
-        actual === "ABW-130"
-          ? { success: true, data: { number: actual, actors: ["Actor"] } }
+        actual === number
+          ? { success: true, data: { number, actors: ["Actor"] } }
           : { success: false, reason: "not_found" },
       );
       expect(network.requests).toHaveLength(2);

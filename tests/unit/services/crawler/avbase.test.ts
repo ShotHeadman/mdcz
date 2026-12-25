@@ -99,7 +99,9 @@ describe("AvbaseCrawler", () => {
               <div class="m-4">
                 <div class="flex flex-wrap gap-2">
                   <a class="chip" href="/talents/%E5%8D%83%E5%92%B2%E3%81%A1%E3%81%AA">
+                    <div class="avatar"><span></span></div>
                     <span>千咲ちな</span>
+                    <span>ナース役</span>
                   </a>
                 </div>
               </div>

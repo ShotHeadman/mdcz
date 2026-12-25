@@ -20,3 +20,19 @@ export const throwIfAborted = (signal?: AbortSignal): void => {
     throw createAbortError();
   }
 };
+
+/** Stops waiting once the signal aborts; the work goes on for the others that share it. */
+export const waitUntilAborted = async <T>(work: Promise<T>, signal?: AbortSignal): Promise<T> => {
+  if (!signal) return await work;
+  let onAbort = (): void => undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(createAbortError());
+    if (signal.aborted) onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([work, aborted]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+};

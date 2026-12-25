@@ -1,21 +1,14 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import type { Configuration } from "@mdcz/shared/config";
 import { missingLlmSetting, normalizeLlmBaseUrl } from "@mdcz/shared/llm";
 import { z } from "zod";
-import { type LlmApiClient, type LlmJsonSchema, toLlmTextRequest } from "../../../llm";
+import { extractJsonObject, type LlmApiClient, type LlmJsonSchema, toLlmTextRequest } from "../../../llm";
 import type { RuntimeNetworkClient } from "../../../network";
-import { parseRetryAfterMs, readRetryAfterHeader, toErrorMessage } from "../../../shared";
+import { toErrorMessage } from "../../../shared";
 import { getScrapeConcurrency } from "../../executionPolicy";
-import { isAbortError, throwIfAborted } from "../../utils/abort";
-import { getTargetLanguageLabel } from "../shared";
+import { throwIfAborted } from "../../utils/abort";
+import { getTargetLanguageLabel, llmInstructionLines } from "../shared";
 import type { LanguageTarget } from "../types";
 
-interface TranslationLogger {
-  warn(message: string): void;
-}
-
-const OPENAI_RETRY_STATUS_CODE = 429;
-const RETRY_AFTER_CAP_MS = 15_000;
 const TRANSLATION_ONLY_INSTRUCTION = "只输出最终译文，不要输出思考过程、解释、提示词或原文。";
 const JSON_TRANSLATION_INSTRUCTION = '只输出 JSON 对象，格式为 {"translation":"最终译文"}，不要添加其他字段。';
 
@@ -39,20 +32,6 @@ export const LLM_METADATA_TRANSLATION_SCHEMA: LlmJsonSchema = {
 const fileNumberSchema = z.strictObject({ number: z.string().trim().min(1).nullable() });
 const LLM_FILE_NUMBER_SCHEMA: LlmJsonSchema = { name: "file_number", schema: z.toJSONSchema(fileNumberSchema) };
 
-const buildTranslationPrompt = (prompt: string): string => `${prompt.trim()}
-
-${TRANSLATION_ONLY_INSTRUCTION}`;
-
-export const buildLlmTranslatePrompt = (
-  promptTemplate: string,
-  text: string,
-  target: LanguageTarget,
-  structured = false,
-): string => {
-  const prompt = promptTemplate.replaceAll("{lang}", getTargetLanguageLabel(target)).replaceAll("{content}", text);
-  return `${prompt.trim()}\n\n${structured ? JSON_TRANSLATION_INSTRUCTION : TRANSLATION_ONLY_INSTRUCTION}`;
-};
-
 export const cleanTranslationOutput = (
   output: string | null,
   prompt: string,
@@ -67,23 +46,12 @@ export const cleanTranslationOutput = (
   let translated = cleaned;
   if (structured) {
     try {
-      translated = textTranslationSchema.parse(JSON.parse(cleaned)).translation;
+      translated = textTranslationSchema.parse(JSON.parse(extractJsonObject(cleaned))).translation;
     } catch {
       return null;
     }
   }
-  const normalizedPrompt = prompt.trim();
-  const normalizedSource = source.trim();
-  if (
-    !translated ||
-    translated === normalizedPrompt ||
-    translated === normalizedSource ||
-    translated === buildTranslationPrompt(prompt)
-  ) {
-    return null;
-  }
-
-  return translated;
+  return translated && translated !== prompt.trim() && translated !== source.trim() ? translated : null;
 };
 
 export type LlmMetadataTranslationInput = z.infer<typeof metadataTranslationSchema>;
@@ -91,7 +59,6 @@ export type LlmMetadataTranslationResult = z.infer<typeof metadataTranslationSch
 
 export class OpenAiTranslator {
   constructor(
-    private readonly logger: TranslationLogger,
     private readonly llmApiClient: LlmApiClient,
     private readonly networkClient?: RuntimeNetworkClient,
   ) {}
@@ -109,14 +76,20 @@ export class OpenAiTranslator {
     throwIfAborted(signal);
 
     const structured = config.llm.outputFormat !== "none";
-    const contractedPrompt = buildLlmTranslatePrompt(config.translate.llmPrompt, text, target, structured);
+    const prompt = [
+      `自动识别原文语言，将原文翻译为${getTargetLanguageLabel(target)}。`,
+      ...llmInstructionLines(config.translate),
+      structured ? JSON_TRANSLATION_INSTRUCTION : TRANSLATION_ONLY_INSTRUCTION,
+      "原文：",
+      text,
+    ].join("\n");
     const content = await this.requestText(
       config,
-      contractedPrompt,
+      prompt,
       signal,
       structured ? LLM_TEXT_TRANSLATION_SCHEMA : undefined,
     );
-    const translation = cleanTranslationOutput(content, config.translate.llmPrompt, text, structured);
+    const translation = cleanTranslationOutput(content, prompt, text, structured);
     if (!translation) throw new Error("LLM translation returned invalid output");
     return translation;
   }
@@ -138,6 +111,7 @@ export class OpenAiTranslator {
 
     const prompt = [
       `将输入 JSON 中的影片元数据翻译为${getTargetLanguageLabel(target)}。`,
+      ...llmInstructionLines(config.translate),
       '只返回一个 JSON 对象，字段固定为 "title"、"plot" 和 "genres"。',
       "title 和 plot 为 null 时保持 null，否则只返回最终译文。",
       `genres 必须返回 ${input.genres.length} 项，顺序与输入完全一致，每项只包含一个简短标签。`,
@@ -147,7 +121,7 @@ export class OpenAiTranslator {
     ].join("\n");
     const content = await this.requestText(config, prompt, signal, LLM_METADATA_TRANSLATION_SCHEMA);
     try {
-      const parsed = metadataTranslationSchema.parse(JSON.parse(content ?? ""));
+      const parsed = metadataTranslationSchema.parse(JSON.parse(extractJsonObject(content)));
       if (
         (input.title === null) !== (parsed.title === null) ||
         (input.plot === null) !== (parsed.plot === null) ||
@@ -187,9 +161,7 @@ export class OpenAiTranslator {
     ].join("\n");
     const content = await this.requestText(config, prompt, signal, LLM_FILE_NUMBER_SCHEMA);
     try {
-      // Without a JSON output mode, models may wrap the object in a code fence.
-      const json = content?.match(/\{[\s\S]*\}/u)?.[0] ?? "";
-      return fileNumberSchema.parse(JSON.parse(json)).number;
+      return fileNumberSchema.parse(JSON.parse(extractJsonObject(content))).number;
     } catch (error) {
       throw new Error(`AI number reading returned invalid output: ${toErrorMessage(error)}`, { cause: error });
     }
@@ -206,42 +178,7 @@ export class OpenAiTranslator {
       config.llm.maxRequestsPerSecond,
       getScrapeConcurrency(config),
     );
-    const maxRetryCount = config.llm.maxRetries;
-    let attempt = 0;
-
-    while (true) {
-      try {
-        throwIfAborted(signal);
-        return await this.llmApiClient.generateText(toLlmTextRequest(config.llm, prompt, outputSchema), signal);
-      } catch (error) {
-        if (isAbortError(error) || attempt >= maxRetryCount) {
-          throw error;
-        }
-
-        const delayMs = this.getRetryDelayMs(error, attempt);
-        if (delayMs === null) {
-          throw error;
-        }
-
-        attempt += 1;
-        this.logger.warn(`LLM request retrying after HTTP 429 (${attempt}/${maxRetryCount}) in ${delayMs}ms`);
-        await sleep(delayMs, undefined, signal ? { signal } : undefined);
-      }
-    }
-  }
-
-  private getRetryDelayMs(error: unknown, attempt: number): number | null {
-    if (!error || typeof error !== "object" || (error as { status?: unknown }).status !== OPENAI_RETRY_STATUS_CODE) {
-      return null;
-    }
-
-    const headers =
-      (error as { headers?: unknown }).headers ?? (error as { response?: { headers?: unknown } }).response?.headers;
-    const parsed = parseRetryAfterMs(readRetryAfterHeader(headers));
-    if (parsed !== null) {
-      return Math.min(parsed, RETRY_AFTER_CAP_MS);
-    }
-
-    return Math.min(1000 * 2 ** attempt, RETRY_AFTER_CAP_MS);
+    throwIfAborted(signal);
+    return await this.llmApiClient.generateText(toLlmTextRequest(config.llm, prompt, outputSchema), signal);
   }
 }

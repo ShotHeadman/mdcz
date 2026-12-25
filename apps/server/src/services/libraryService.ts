@@ -20,6 +20,7 @@ import { toErrorMessage } from "@mdcz/shared/error";
 import { libraryAvailability } from "@mdcz/shared/libraryAvailability";
 import type { LibraryEdit } from "@mdcz/shared/libraryEdit";
 import { decodeLibraryPageCursor, encodeLibraryPageCursor } from "@mdcz/shared/libraryPagination";
+import type { RootFileRef } from "@mdcz/shared/mediaRef";
 import type {
   LibraryAvailabilityInput,
   LibraryAvailabilityResponse,
@@ -96,6 +97,13 @@ export class LibraryService {
     return (await this.persistence.getState()).repositories.library
       .crawlerFieldValueCounts(filter, field)
       .map((value) => value.name);
+  }
+
+  async refsMatching({ health, ...input }: LibraryIgnoreHealthInput): Promise<RootFileRef[]> {
+    const filter = await toLibraryEntryFilter(input, this.libraries, await this.getConfiguration());
+    return (await this.persistence.getState()).repositories.library
+      .refsMatching({ ...filter, health })
+      .map(({ rootId, relativePath }) => ({ rootId, relativePath }));
   }
 
   async ignoreHealth(input: LibraryIgnoreHealthInput): Promise<{ success: true }> {
@@ -310,6 +318,7 @@ export class LibraryService {
           thumbnailRootId: record?.thumbnailRootId ?? null,
           relativePath: record?.rootRelativePath ?? "",
           completedAt: new Date(entry.completedAt).toISOString(),
+          lastRefreshedAt: record?.lastRefreshedAt?.toISOString() ?? null,
           available: record && root ? await this.availabilityChecker.check(root, record.rootRelativePath) : null,
         };
       }),

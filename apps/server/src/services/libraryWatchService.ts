@@ -34,7 +34,7 @@ interface WatchDependencies {
   libraries: Pick<MediaLibraryService, "list" | "get" | "findBySourcePath">;
   mediaRoots: MediaRootService;
   scrape: Pick<ScrapeService, "start" | "liveRuns">;
-  maintenance: Pick<MaintenanceService, "getActiveSession">;
+  maintenance: Pick<MaintenanceService, "getStatus">;
   persistence: Pick<ServerPersistenceService, "getState">;
   logger: ReturnType<RuntimeLogService["getLogger"]>;
   onPending?: (count: number) => void;
@@ -83,6 +83,7 @@ class LibraryWatcher {
   private known?: Set<string>;
   private readonly unstable = new Map<string, { signature: string; since: number }>();
   private readonly dirtyScopes = new Set<string>();
+  private changedSince?: number;
   private timer?: ReturnType<typeof setTimeout>;
   private fsWatcher?: FSWatcher;
   private controller?: AbortController;
@@ -99,7 +100,7 @@ class LibraryWatcher {
     if (this.library.discovery === "events") {
       try {
         this.fsWatcher = watch(this.library.sourcePath, { recursive: true, persistent: false }, () =>
-          this.wake(this.library.sourcePath, EVENT_DEBOUNCE_MS),
+          this.changed(this.library.sourcePath),
         );
         this.fsWatcher.on("error", (error) => {
           this.deps.logger.warn(`Change events stopped for ${this.library.sourcePath}; polling continues: ${error}`);
@@ -121,8 +122,15 @@ class LibraryWatcher {
     await this.inFlight;
   }
 
+  /** Scans `scope` once its changes settle. A folder that is written to constantly is still scanned regularly. */
+  changed(scope: string): void {
+    const now = Date.now();
+    this.changedSince ??= now;
+    this.wake(scope, Math.max(0, Math.min(EVENT_DEBOUNCE_MS, this.changedSince + STABILITY_DELAY_MS - now)));
+  }
+
   /** Scans `scope` (the source directory or a subtree of it) after `delayMs`, merging with any scan already due. */
-  wake(scope: string, delayMs: number): void {
+  private wake(scope: string, delayMs: number): void {
     if (this.closed) return;
     this.dirtyScopes.add(scope);
     if (this.inFlight) return;
@@ -160,9 +168,11 @@ class LibraryWatcher {
       })
       .finally(() => {
         this.inFlight = undefined;
+        this.changedSince = undefined;
         if (this.closed) return;
-        if (this.dirtyScopes.size) {
-          this.wake([...this.dirtyScopes][0] ?? this.library.sourcePath, EVENT_DEBOUNCE_MS);
+        const [dirtyScope] = this.dirtyScopes;
+        if (dirtyScope) {
+          this.changed(dirtyScope);
           return;
         }
         if (!this.unstable.size) {
@@ -244,7 +254,7 @@ class LibraryWatcher {
         else if (now - seen.since >= STABILITY_DELAY_MS) stable.push({ key, ref });
       }
       if (!stable.length) return;
-      const maintenance = await this.deps.maintenance.getActiveSession();
+      const maintenance = this.deps.maintenance.getStatus();
       if (maintenance && ACTIVE_MAINTENANCE_STATUSES.includes(maintenance.status)) return;
       signal.throwIfAborted();
       // Files already in the library, and the sources of hardlinked or copied ones, are not new.
@@ -316,7 +326,7 @@ export class LibraryWatchService {
 
   /** Brings watchers in line with the stored libraries; call after any library changes. Watches nothing until started. */
   async refresh(): Promise<void> {
-    this.refreshing = this.refreshing.then(async () => {
+    const refreshed = this.refreshing.then(async () => {
       if (!this.started || this.closed) return;
       const libraries = (await this.deps.libraries.list()).filter((library) => library.automation !== "off");
       const wanted = new Map(libraries.map((library) => [library.id, library]));
@@ -333,7 +343,9 @@ export class LibraryWatchService {
         watcher.start();
       }
     });
-    await this.refreshing;
+    // A failed refresh is its caller's to report; the next one starts afresh.
+    this.refreshing = refreshed.catch(() => undefined);
+    await refreshed;
   }
 
   /**
@@ -366,9 +378,8 @@ export class LibraryWatchService {
           change.isDir && !(change.action !== "create" && virtualPath === change.sourceFile)
             ? local
             : path.dirname(local);
-        route.watcher.wake(
+        route.watcher.changed(
           isPathInside(route.watcher.library.sourcePath, scope) ? scope : route.watcher.library.sourcePath,
-          EVENT_DEBOUNCE_MS,
         );
       }
     }

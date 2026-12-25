@@ -90,9 +90,6 @@ describe("Fc2HubCrawler", () => {
     expect(response.result.data.thumb_url).toBe(
       "https://storage91000.contents.fc2.com/file/379/37822399/1709274241.74.jpg",
     );
-    expect(response.result.data.poster_url).toBe(
-      "https://storage91000.contents.fc2.com/file/379/37822399/1709274241.74.jpg",
-    );
     expect(response.result.data.scene_images).toEqual([
       "https://storage91000.contents.fc2.com/file/379/37822399/1709274245.14.jpg",
       "https://storage91000.contents.fc2.com/file/379/37822399/1709274246.71.jpg",

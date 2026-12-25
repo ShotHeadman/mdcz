@@ -4,6 +4,7 @@ import { assertFoldersHoldNoOtherMovie } from "@mdcz/runtime/publication";
 import { type AggregationResult, PosterWatermarkService } from "@mdcz/runtime/scrape";
 import { ScrapeFailureError } from "@mdcz/runtime/scrape/scrapeFailure";
 import { Website } from "@mdcz/shared/enums";
+import type { ScrapeRunSnapshotDto } from "@mdcz/shared/serverDtos";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildServer } from "./app";
@@ -313,7 +314,7 @@ describe("buildServer scrape integration", () => {
       return;
     }
     expect(terminal.task).toMatchObject({ status: "failed", failedCount: 2, skippedCount: 0, successCount: 2 });
-    const conflict = `Target directory already contains a movie with the same name\nPending: ${join(root, "XYZ-222.mp4")}\nTarget path: ${join(root, "JAV_output/fixed/XYZ-222/XYZ-222.mp4")}`;
+    const conflict = `Target directory already contains a movie with the same name.\nSource: ${join(root, "XYZ-222.mp4")}\nDestination: ${join(root, "JAV_output/fixed/XYZ-222/XYZ-222.mp4")}`;
     expect(terminal.task.error).toBe(conflict);
     expect(terminal.items.find((item) => item.relativePath === "XYZ-222.mp4")?.error).toBe(conflict);
     expect(aggregate).toHaveBeenCalledTimes(4);
@@ -412,6 +413,7 @@ describe("buildServer scrape integration", () => {
     expect((await scrape([published[0].ref])).items[0].existingVersions).toBeUndefined();
     await scrape([published[1].ref]);
     const other = await scrape(["XYZ-999.mp4"], "failed");
+    expect(other.items[0]?.removed).toBeUndefined();
 
     for (const item of first.items.filter((item) => item.relativePath.startsWith("DEF-456")))
       expect(item.error).toContain(
@@ -444,7 +446,6 @@ describe("buildServer scrape integration", () => {
       url: "/trpc/maintenance.start",
       headers: { authorization: `Bearer ${token}` },
       payload: {
-        rootId,
         presetId: "remerge",
         libraryId,
         refs: published.map((version) => ({ rootId, relativePath: version.ref })),
@@ -764,11 +765,9 @@ describe("buildServer scrape integration", () => {
       number: "ABC-123",
       available: true,
     });
-    expect(taskEvents).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ kind: "invalidate", resources: expect.arrayContaining(["scrape-history"]) }),
-      ]),
-    );
+    await expect
+      .poll(() => taskEvents)
+      .toContainEqual(expect.objectContaining({ kind: "invalidate", resources: ["library"] }));
     unsubscribeTaskEvents();
 
     await fastify.close();
@@ -1059,6 +1058,10 @@ describe("buildServer scrape integration", () => {
     const entry = await state.repositories.library.getEntry(rootId, outputRelativePath);
     expect(entry.assets.map((asset) => asset.kind)).toEqual(expect.arrayContaining(["nfo", "subtitle", "poster"]));
     await expect(readFile(join(mediaRoot, "ABC-123.en.forced.srt"), "utf8")).resolves.toBe("subtitle");
+    const readChanges = async ({ task, libraryRevision }: ScrapeRunSnapshotDto) =>
+      await services.scrape.snapshot({ taskId, known: { revision: task.revision, libraryRevision } });
+    const beforeEdit = await services.scrape.snapshot({ taskId });
+    expect((await readChanges(beforeEdit)).items).toEqual([]);
     const edit = await fastify.inject({
       method: "POST",
       url: "/trpc/scrape.nfoWrite",
@@ -1076,6 +1079,11 @@ describe("buildServer scrape integration", () => {
       title: "Edited independent output",
       crawlerDataJson: expect.stringContaining("Edited independent output"),
     });
+    const afterEdit = await readChanges(beforeEdit);
+    expect(afterEdit.items).toMatchObject([
+      { status: "success", nfoRelativePath, crawlerData: { title: "Edited independent output" } },
+    ]);
+    expect((await readChanges(afterEdit)).items).toEqual([]);
     const video = { rootId, relativePath: outputRelativePath };
     const crop = await fastify.inject({
       method: "GET",
@@ -1150,6 +1158,7 @@ describe("buildServer scrape integration", () => {
     });
     expect(removal.statusCode).toBe(200);
     await expect(state.repositories.library.getEntryById(entry.id)).rejects.toThrow("not found");
+    expect((await services.scrape.snapshot({ taskId })).items).toMatchObject([{ status: "success", removed: true }]);
     for (const file of retained) expect(await readFile(file.path)).toEqual(file.bytes);
     await expect(stat(join(metadataRoot, directory, "ABC-123_output.strm"))).rejects.toMatchObject({ code: "ENOENT" });
     expect(await readFile(join(mediaRoot, "poster.jpg"), "utf8")).toBe("source poster");
@@ -1325,8 +1334,18 @@ describe("buildServer scrape integration", () => {
   it("scrapes selected pending entries again in one task per library and ignores a selection at once", async () => {
     const roots = [await createTempRoot("pending-batch-a"), await createTempRoot("pending-batch-b")];
     const imageServer = await startTestImageServer();
+    const aggregation = createTestAggregation(`${imageServer.url}/image.png`);
+    let startLookup = () => {};
+    const lookup = new Promise<void>((resolve) => {
+      startLookup = resolve;
+    });
     const { fastify, services } = await createTestServer({
-      scrapeAggregation: createTestAggregation(`${imageServer.url}/image.png`),
+      scrapeAggregation: {
+        async aggregate(...args) {
+          await lookup;
+          return await aggregation.aggregate(...args);
+        },
+      },
     });
     const token = await loginAsAdmin(fastify);
     const headers = { authorization: `Bearer ${token}` };
@@ -1355,7 +1374,7 @@ describe("buildServer scrape integration", () => {
       relativePath: "ABC-204.mp4",
       libraryId: first.libraryId,
     });
-    const pendingItems = async (): Promise<Array<{ id: string; kind: string; fileName: string }>> =>
+    const pendingItems = async (): Promise<Array<{ id: string; kind: string; fileName: string; scraping: boolean }>> =>
       (await fastify.inject({ method: "GET", url: "/trpc/pending.list", headers })).json().result.data.items;
     const mutate = async (procedure: string, payload: Record<string, unknown>) =>
       await fastify.inject({ method: "POST", url: `/trpc/pending.${procedure}`, headers, payload });
@@ -1370,6 +1389,9 @@ describe("buildServer scrape integration", () => {
     expect(retried.statusCode, retried.body).toBe(200);
     const { taskIds } = retried.json().result.data as { taskIds: string[] };
     expect(taskIds).toHaveLength(2);
+    const scraping = (await pendingItems()).filter((item) => item.scraping).map((item) => item.id);
+    expect(scraping.sort()).toEqual(scrapable.sort());
+    startLookup();
     for (const taskId of taskIds) await waitForScrapeRunStatus(fastify, token, taskId, "completed");
     const scraped = await Promise.all(taskIds.map(async (taskId) => await services.scrape.snapshot({ taskId })));
     expect(scraped.map((snapshot) => snapshot.items.length).sort()).toEqual([1, 2]);
@@ -1686,10 +1708,12 @@ describe("buildServer scrape integration", () => {
     await expect
       .poll(
         async () => {
+          // As the page asks: a query sent as POST, with nothing held yet.
           const response = await fastify.inject({
-            method: "GET",
+            method: "POST",
             url: "/trpc/scrape.liveRuns",
             headers: { authorization: `Bearer ${token}` },
+            payload: {},
           });
           return response.json().result.data.runs[0];
         },

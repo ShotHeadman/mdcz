@@ -31,6 +31,7 @@ import type {
 import type { ServerConfigService } from "./configService";
 import type { MediaRootService } from "./mediaRootService";
 import type { ServerPersistenceService } from "./persistenceService";
+import type { PublicationFollowUp } from "./publicationFollowUp";
 
 const readExistingNfo = async (
   root: MediaRoot,
@@ -58,6 +59,7 @@ export class ServerNfoAdapter {
     private readonly config: ServerConfigService,
     private readonly nfoGenerator: NfoGenerator,
     private readonly persistence: ServerPersistenceService,
+    private readonly followUp: PublicationFollowUp,
   ) {}
 
   private async nfoNaming(root: MediaRoot, input: Pick<NfoReadInput, "relativePath" | "videoRelativePath">) {
@@ -106,6 +108,7 @@ export class ServerNfoAdapter {
         library: state.repositories.library,
       },
     });
+    void this.followUp.published({ directories: publication.directories, configuration });
     return {
       rootId: input.rootId,
       relativePath: input.relativePath,
@@ -138,6 +141,7 @@ export class ServerPosterCropAdapter {
     private readonly posterCropService: PosterCropService,
     private readonly persistence: ServerPersistenceService,
     private readonly nfoGenerator: NfoGenerator,
+    private readonly followUp: PublicationFollowUp,
   ) {}
 
   /** Null when the video is not in the library. */
@@ -183,6 +187,10 @@ export class ServerPosterCropAdapter {
       nfoGenerator: this.nfoGenerator,
       publication: { library: context.library, movieId: context.movieId, roots: await this.mediaRoots.listRoots() },
       logger: runtimeLoggerService.getLogger("PosterCrop"),
+    });
+    void this.followUp.published({
+      directories: [dirname(session.targetPath)],
+      configuration: context.configuration,
     });
     return { ...toCropSessionResponse(context.root, session), revision: String(Date.now()) };
   }

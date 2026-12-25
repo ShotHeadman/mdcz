@@ -72,6 +72,7 @@ export const workbench: Messages["workbench"] = {
   previewStale: "设置已变更，请刷新文件列表后再开始。",
   alreadyInLibrary: "已在库中",
   existingVersions: (count) => `同番号已有 ${count} 个版本`,
+  removedFromLibrary: "已从媒体库移除",
   selectedOfTotalFiles: (selected: number, total: number) => `已选 ${selected} / ${total} 个文件`,
   searchFilesAriaLabel: "搜索文件",
   searchFilesPlaceholder: "搜索文件...",

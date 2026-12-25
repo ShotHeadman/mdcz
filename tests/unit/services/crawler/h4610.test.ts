@@ -66,7 +66,6 @@ describe("H4610Crawler", () => {
       release_date: "2024-03-16",
       durationSeconds: 4050,
       thumb_url: "https://www.h4610.com/moviepages/ori696/images/movie.jpg",
-      poster_url: "https://www.h4610.com/moviepages/ori696/images/movie.jpg",
       trailer_url: "https://smovie.h4610.com/moviepages/ori696/sample.mp4",
     });
     expect(response.result.data.scene_images).toEqual(["https://www.h4610.com/moviepages/ori696/images/g_s001.jpg"]);

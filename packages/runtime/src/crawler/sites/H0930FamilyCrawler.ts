@@ -72,19 +72,6 @@ const readReleasedDate = (record: JsonLdRecord | null): string | undefined => {
   );
 };
 
-const decodeFamilyHtml = (bytes: Uint8Array): string => {
-  const utf8 = new TextDecoder("utf-8").decode(bytes);
-  if (!/charset\s*=\s*euc-jp/iu.test(utf8)) {
-    return utf8;
-  }
-
-  try {
-    return new TextDecoder("euc-jp").decode(bytes);
-  } catch {
-    return utf8;
-  }
-};
-
 const extractMetaContent = ($: CheerioAPI, selector: string): string | undefined =>
   normalizeText($(selector).first().attr("content")) || undefined;
 
@@ -120,8 +107,7 @@ export abstract class BaseH0930FamilyCrawler extends BaseCrawler {
   }
 
   protected override async fetch(url: string, context: H0930FamilyContext): Promise<string> {
-    const bytes = await this.gateway.fetchContent(url, this.createFetchOptions(context));
-    return decodeFamilyHtml(bytes);
+    return await this.gateway.fetchEucJpHtml(url, this.createFetchOptions(context));
   }
 
   protected async parseSearchPage(
@@ -189,7 +175,7 @@ export abstract class BaseH0930FamilyCrawler extends BaseCrawler {
       rating: undefined,
       durationSeconds: parseIsoDurationToSeconds(readFirstString(jsonLd?.duration, video?.duration)),
       thumb_url: this.isPublicUrl(coverUrl) ? coverUrl : undefined,
-      poster_url: this.isPublicUrl(coverUrl) ? coverUrl : undefined,
+      poster_url: undefined,
       fanart_url: undefined,
       scene_images: this.extractSceneImages($, detailUrl, context.movieId),
       trailer_url: this.isPublicUrl(trailerUrl) ? trailerUrl : undefined,

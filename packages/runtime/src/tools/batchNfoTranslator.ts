@@ -12,7 +12,7 @@ import type {
 import type { LocalScanEntry } from "@mdcz/shared/types";
 import { z } from "zod";
 import { type MovieLibrary, resolveRegisteredNfoPaths, writePublishedMovie } from "../library/registeredMedia";
-import { type LlmApiClient, toLlmTextRequest } from "../llm";
+import { extractJsonObject, type LlmApiClient, toLlmTextRequest } from "../llm";
 import type { LocalScanService } from "../maintenance/LocalScanService";
 import { acquireOutputDirectories } from "../publication/outputMutex";
 import { toRootFileRef } from "../publication/outputRefs";
@@ -22,6 +22,7 @@ import {
   ensureTargetChinese,
   getTargetLanguageLabel,
   type LanguageTarget,
+  llmInstructionLines,
   normalizeNewlines,
   toTarget,
 } from "../scrape";
@@ -61,6 +62,8 @@ export interface BatchNfoTranslatorDependencies {
     roots: readonly { id: string; hostPath: string }[];
     outputs?: PublicationOutputPort;
     library?: MovieLibrary;
+    /** Told which files were written. */
+    onPublished?(paths: readonly string[]): void;
   };
   localScanService?: BatchTranslateLocalScanService;
   llmApiClient?: Pick<LlmApiClient, "generateText">;
@@ -170,11 +173,10 @@ const toScanItem = (
   };
 };
 
-const buildBatchPrompt = (texts: string[], target: LanguageTarget): string => {
-  const targetLabel = getTargetLanguageLabel(target);
-
-  return [
-    `将输入 JSON 数组中的每一项翻译为${targetLabel}。`,
+const buildBatchPrompt = (texts: string[], target: LanguageTarget, config: Configuration): string =>
+  [
+    `将输入 JSON 数组中的每一项翻译为${getTargetLanguageLabel(target)}。`,
+    ...llmInstructionLines(config.translate),
     "规则：",
     `1. 只返回 JSON 对象 {"translations":["译文"]}，translations 数组长度必须为 ${texts.length}。`,
     "2. 返回数组的顺序必须与输入数组完全一致。",
@@ -183,7 +185,6 @@ const buildBatchPrompt = (texts: string[], target: LanguageTarget): string => {
     "输入 JSON：",
     JSON.stringify(texts),
   ].join("\n");
-};
 
 const assertLlmConfiguration = (config: Configuration): void => {
   const missing = missingLlmSetting(config.llm);
@@ -198,14 +199,14 @@ const translateChunk = async (
   config: Configuration,
 ): Promise<string[]> => {
   const content = await llmApiClient.generateText(
-    toLlmTextRequest(config.llm, buildBatchPrompt(texts, target), {
+    toLlmTextRequest(config.llm, buildBatchPrompt(texts, target, config), {
       name: "batch_translation",
       schema: z.toJSONSchema(batchTranslationSchema),
     }),
   );
 
   if (!content) throw new Error("LLM returned an empty response");
-  const { translations } = batchTranslationSchema.parse(JSON.parse(content));
+  const { translations } = batchTranslationSchema.parse(JSON.parse(extractJsonObject(content)));
   if (translations.length !== texts.length)
     throw new Error("LLM returned a batch translation count that does not match input");
   return translations;
@@ -417,6 +418,8 @@ export const applyBatchNfoTranslations = async (
           commit: async () => {
             if (!registered) return;
             if (!publication.library) throw new Error("Registered NFO write requires library updates");
+            const { crawlerDataJson } = await publication.library.getEntryById(registered.movieId);
+            const { title_zh, plot_zh } = nextCrawlerData;
             await writePublishedMovie(
               publication.library,
               registered.movieId,
@@ -430,9 +433,11 @@ export const applyBatchNfoTranslations = async (
                   published: true,
                 };
               }),
+              { ...(crawlerDataJson ? JSON.parse(crawlerDataJson) : nextCrawlerData), title_zh, plot_zh },
             );
           },
         });
+        publication.onPublished?.(targetPaths);
       } finally {
         release();
       }

@@ -2,6 +2,9 @@ import { normalizeDmmNumberVariants } from "../../shared";
 
 const DMM_IMAGE_HOST = "pics.dmm.co.jp";
 const DMM_AWS_IMAGE_HOST = "awsimgsrc.dmm.co.jp";
+/** Most images of a run come from these two, so one download at a time would hold every movie up on a slow line. */
+export const DMM_IMAGE_HOSTS: readonly string[] = [DMM_IMAGE_HOST, DMM_AWS_IMAGE_HOST];
+export const DMM_IMAGE_CONCURRENCY = 4;
 const DMM_PRIMARY_IMAGE_SUFFIX_PATTERN = /p[sl]\.jpg$/iu;
 
 /** The awsimgsrc URLs that may hold a full-resolution copy of a DMM cover or poster; empty for non-DMM URLs. */

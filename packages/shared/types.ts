@@ -142,6 +142,8 @@ export interface PosterCut {
 
 export interface ScrapeResult {
   existingVersions?: number;
+  /** The published file has since been removed from the library. */
+  removed?: boolean;
   size?: number;
   resultId?: string;
   artworkRevision?: string;
@@ -298,7 +300,7 @@ interface BaseFieldDiff {
   oldValue: unknown;
   newValue: unknown;
   changed: boolean;
-  /** The old value is an edit made after MDCz published the NFO, so it is kept unless the user picks the new one. */
+  /** Someone changed the field's NFO element after MDCz published it, so its old side is the default choice. */
   userEdited?: boolean;
 }
 
@@ -332,24 +334,35 @@ export interface PathDiff {
 
 export type MaintenancePreviewStatus = "pending" | "processing" | "ready" | "blocked";
 
-export interface MaintenancePreviewItem {
+export interface MaintenancePreviewItem extends Partial<MaintenanceFileOutcome> {
   fileId: FileId;
   previewId?: string;
   status: MaintenancePreviewStatus;
   error?: string;
+  /** Why the new title, plot or genres are not translated; the movie can still be applied. */
+  translationError?: string;
   fieldDiffs?: FieldDiff[];
   unchangedFieldDiffs?: FieldDiff[];
-  pathDiff?: PathDiff;
   proposedCrawlerData?: CrawlerData;
   imageAlternatives?: MaintenanceImageAlternatives;
+}
+
+/** What applying a movie's current field selections does to its files. */
+export interface MaintenanceFileOutcome {
+  pathDiff: PathDiff | null;
+  affectedFiles: Array<{ fileId: string; currentPath: string; targetPath: string }>;
   /**
    * Set when the poster's badges no longer match the movie or the badge settings: `redraw` when applying rebuilds it,
    * `kept` when MDCz can't tell the poster is its own and leaves it as it is.
    */
-  poster?: PosterRebuild;
+  poster: PosterRebuild | undefined;
   /** Set when applying draws the landscape image with badges, or removes the one MDCz made. */
-  landscape?: LandscapeUpdate;
+  landscape: LandscapeUpdate | undefined;
+  /** Files the movie lacks and applying creates, which no field difference shows. */
+  additions: MaintenanceAddition[];
 }
+
+export type MaintenanceAddition = "nfo" | "poster" | "fanart";
 
 export type PosterRebuild = "redraw" | "kept";
 export type LandscapeUpdate = "draw" | "remove";

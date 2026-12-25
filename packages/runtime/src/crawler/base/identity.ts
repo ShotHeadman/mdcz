@@ -20,7 +20,7 @@ const normalizeMovieNumber = (number: string): string => {
   const getchuId = extractDlGetchuItemId(trimmed);
   if (getchuId) return `GETCHU${BigInt(getchuId)}`;
   const normalized = trimmed.replace(/^FC2[\s_-]*(?:PPV[\s_-]*)?/u, "FC2-").replace(/^FANTIA[\s_-]*(?=\d)/u, "");
-  const code = normalized.match(/^([A-Z]+)[\s_-]*0*(\d+)$/u);
+  const code = normalized.match(/^(\d*[A-Z]+)[\s_-]*0*(\d+)$/u);
   return code ? `${code[1]}${BigInt(code[2])}` : normalized.replace(/[\s_-]+/gu, "");
 };
 

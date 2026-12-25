@@ -169,6 +169,8 @@ const createScraper = (
     moveToFailedFolder?: ReturnType<typeof vi.fn>;
     signalService?: RuntimeScrapeSignalService;
     plan?: ReturnType<typeof vi.fn>;
+    probeVideoMetadata?: Parameters<typeof createFileScraper>[0]["probeVideoMetadata"];
+    postProcessAssets?: Parameters<typeof createFileScraper>[0]["postProcessAssets"];
   } = {},
 ) => {
   const downloadAll =
@@ -191,7 +193,7 @@ const createScraper = (
     showFailedInfo: vi.fn(),
   };
   const signalService = overrides.signalService ?? defaultSignalService;
-  const translateCrawlerData = vi.fn(async (data: CrawlerData) => ({ data, error: null }));
+  const translateCrawlerData = vi.fn(async (data: CrawlerData) => ({ data, error: null, failed: [] }));
   const scraper = createFileScraper({
     aggregationService: {
       aggregate,
@@ -212,6 +214,8 @@ const createScraper = (
     } as unknown as FileOrganizer,
     getConfiguration: async () => config,
     signalService,
+    probeVideoMetadata: overrides.probeVideoMetadata,
+    postProcessAssets: overrides.postProcessAssets,
   });
 
   return {
@@ -365,7 +369,12 @@ describe("FileScraper movie groups", () => {
       }),
     );
     const context = await createPublicationContext(root, names);
-    const { scraper } = createScraper(aggregate, { plan });
+    const postProcessAssets = vi.fn(async ({ assets }) => assets);
+    const { scraper } = createScraper(aggregate, {
+      plan,
+      probeVideoMetadata: async () => ({ durationSeconds: 600 }),
+      postProcessAssets,
+    });
     const inputs = paths.map((filePath, index) => ({
       fileInfo: parseFileInfo(filePath),
       progress: { fileIndex: index + 1, totalFiles: paths.length },
@@ -380,6 +389,9 @@ describe("FileScraper movie groups", () => {
     const group = await scraper.executePreparedFiles(preparation.prepared);
     onTestFinished(async () => await group.release?.());
     if (!group.output) throw new Error("Expected movie publication plan");
+    expect(postProcessAssets).toHaveBeenCalledWith(
+      expect.objectContaining({ videoMeta: { durationSeconds: 600 * names.length } }),
+    );
     const featureMoves = group.output.moves.filter((move) => move.source.relativePath.endsWith("花絮.mp4"));
     expect(featureMoves).toHaveLength(1);
     try {

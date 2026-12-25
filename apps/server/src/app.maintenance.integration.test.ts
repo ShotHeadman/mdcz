@@ -20,6 +20,7 @@ import {
   resolvePosterEditorCropRegion,
   resolveThumbToPosterCropRegion,
 } from "@mdcz/shared/posterCrop";
+import type { LibraryHealthIssue } from "@mdcz/shared/serverDtos";
 import type { CrawlerData, MaintenancePresetId, PosterCut, PosterRebuild } from "@mdcz/shared/types";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,18 +61,15 @@ const startMaintenancePreview = async (
   token: string,
   { rootId, libraryId }: { rootId: string; libraryId: string },
   presetId: MaintenancePresetId,
-  relativePaths: string[],
+  movies: string[] | LibraryHealthIssue,
 ) => {
   const startResponse = await fastify.inject({
     method: "POST",
     url: "/trpc/maintenance.start",
     headers: { authorization: `Bearer ${token}` },
-    payload: {
-      rootId,
-      presetId,
-      libraryId,
-      refs: relativePaths.map((relativePath) => ({ rootId, relativePath })),
-    },
+    payload: Array.isArray(movies)
+      ? { presetId, libraryId, refs: movies.map((relativePath) => ({ rootId, relativePath })) }
+      : { presetId, libraryFilter: { libraryId, health: movies } },
   });
   expect(startResponse.statusCode, startResponse.body).toBe(200);
   const sessionId = startResponse.json().result.data.sessionId as string;
@@ -134,7 +132,7 @@ const createMaintenanceRuntime = (
       showLogText: () => undefined,
     },
     translateService: {
-      translateCrawlerData: async (data: CrawlerData) => ({ data, error: null }),
+      translateCrawlerData: async (data: CrawlerData) => ({ data, error: null, failed: [] }),
     } as never,
   });
 
@@ -247,14 +245,13 @@ describe("buildServer maintenance integration", () => {
       method: "POST",
       url: "/trpc/maintenance.start",
       headers: { authorization: `Bearer ${token}` },
-      payload: { rootId, presetId: "local_organize", libraryId, refs: [] },
+      payload: { presetId: "local_organize", libraryId, refs: [] },
     });
     const startResponse = await fastify.inject({
       method: "POST",
       url: "/trpc/maintenance.start",
       headers: { authorization: `Bearer ${token}` },
       payload: {
-        rootId,
         presetId: "local_organize",
         libraryId,
         refs: ["ABC-201.mp4", "ABC-203.mp4"].map((relativePath) => ({ rootId, relativePath })),
@@ -327,7 +324,9 @@ describe("buildServer maintenance integration", () => {
     // Large enough that the scrape's rule keeps a site poster instead of cropping the cover.
     const sitePoster = await noise(400, 600);
     const amazonImage = await noise(600, 800);
+    let imageRequests = 0;
     const images = await startLocalHttpServer((request, response) => {
+      imageRequests += 1;
       const body = {
         "/site.jpg": sitePoster,
         "/amazon.jpg": amazonImage,
@@ -362,6 +361,7 @@ describe("buildServer maintenance integration", () => {
       cut?: PosterCut;
       preview: PosterRebuild;
       plain?: Buffer;
+      swapped?: Buffer;
     }> = [
       {
         name: "a cover cut",
@@ -403,6 +403,14 @@ describe("buildServer maintenance integration", () => {
         record: "own",
         cut: { ...amazonCut, source: `${images.url}/gone.jpg` },
         preview: "redraw",
+      },
+      {
+        name: "a file changed during the review",
+        sources: fromSite,
+        poster: blank,
+        record: "own",
+        preview: "redraw",
+        swapped: listThumb,
       },
     ];
     const numbered = rows.map((row, index) => ({ ...row, number: `ABC-${601 + index}` }));
@@ -465,6 +473,24 @@ describe("buildServer maintenance integration", () => {
 
     const first = await preview();
     expect(first.posters).toEqual(numbered.map((row) => row.preview));
+
+    // Picking fields repeats no image request, and applying still looks at the files themselves.
+    for (const { number, swapped } of numbered) if (swapped) await writeFile(join(root, number, "poster.jpg"), swapped);
+    const requestsForPreview = imageRequests;
+    expect(requestsForPreview).toBeGreaterThan(0);
+    for (const { id } of first.session.previews) {
+      const picked = await fastify.inject({
+        method: "POST",
+        url: "/trpc/maintenance.updateDraft",
+        headers: { authorization: `Bearer ${token}` },
+        payload: { sessionId: first.sessionId, previewId: id, fieldSelections: { website: "old" } },
+      });
+      expect(picked.statusCode, picked.body).toBe(200);
+    }
+    expect(imageRequests).toBe(requestsForPreview);
+    const reviewed = await readMaintenanceSession(fastify, token);
+    expect(reviewed?.previews.map((item) => item.poster)).toEqual(first.session.previews.map((item) => item.poster));
+
     const applied = await fastify.inject({
       method: "POST",
       url: "/trpc/maintenance.execute",
@@ -480,7 +506,7 @@ describe("buildServer maintenance integration", () => {
       const record = parseNfoSnapshot(await readFile(join(root, row.number, `${row.number}.nfo`), "utf8")).localState
         ?.posterRecord;
       if (!row.plain) {
-        expect(poster, row.name).toEqual(row.poster);
+        expect(poster, row.name).toEqual(row.swapped ?? row.poster);
         expect(record?.stamp, row.name).toBe(row.record ? "" : undefined);
         continue;
       }
@@ -498,7 +524,7 @@ describe("buildServer maintenance integration", () => {
 
     // A rebuild writes a record, so it happens once; a poster MDCz can't vouch for stays kept.
     const second = await preview();
-    expect(second.posters).toEqual(numbered.map((row) => (row.plain ? undefined : row.preview)));
+    expect(second.posters).toEqual(numbered.map((row) => (row.plain ? undefined : row.swapped ? "kept" : row.preview)));
 
     // Online refresh of a DMM cover-cut movie (like #180 / MIDV-668) must keep poster unchanged and write 379x538.
     const dmmDetailUrl = "https://www.dmm.co.jp/digital/videoa/-/detail/=/cid=abc00601/";
@@ -697,7 +723,6 @@ describe("buildServer maintenance integration", () => {
       url: "/trpc/maintenance.start",
       headers: { authorization: `Bearer ${token}` },
       payload: {
-        rootId,
         presetId: "local_organize",
         libraryId,
         refs: ["ABC-211.mp4", "ABC-212.mp4"].map((relativePath) => ({ rootId, relativePath })),
@@ -768,7 +793,6 @@ describe("buildServer maintenance integration", () => {
       url: "/trpc/maintenance.start",
       headers: { authorization: `Bearer ${token}` },
       payload: {
-        rootId,
         presetId: "import_local",
         refs: parts.map((part) => ({ rootId, relativePath: `${part}.mp4` })),
       },
@@ -792,7 +816,7 @@ describe("buildServer maintenance integration", () => {
     });
     const applied = await waitForMaintenanceSession(fastify, token, sessionId, "apply", "completed");
     expect(applied.currentBatch?.items[0]).toMatchObject({ status: "success" });
-    const fileId = session.previews[0]?.movieGroup?.files[0]?.fileId;
+    const fileId = session.previews[0]?.entry.fileId;
     if (!fileId) throw new Error("Import preview has no movie file");
     const { repositories } = await services.persistence.getState();
     const entry = await repositories.library.getEntryByFileId(fileId);
@@ -850,7 +874,7 @@ describe("buildServer maintenance integration", () => {
         {
           number: "ABC-125",
           title: "Local Title ABC-125",
-          studio: "S",
+          studio: "マドンナ",
           actors: [],
           genres: [],
           scene_images: [],
@@ -917,6 +941,7 @@ describe("buildServer maintenance integration", () => {
       relativePath,
       status: "ready",
       proposedCrawlerData: { number: "ABC-125", title: "Local Title ABC-125" },
+      affectedFiles: [{ targetPath: join(outputPath, "Madonna", "ABC-125", "ABC-125_new.mp4") }],
     });
     expect(applyResponse.statusCode).toBe(200);
     expect(applyResponse.json().result.data).toEqual({ sessionId });
@@ -925,7 +950,7 @@ describe("buildServer maintenance integration", () => {
       number: "ABC-125",
       title: "Local Title ABC-125",
     });
-    const targetDir = join(outputPath, "S", "ABC-125");
+    const targetDir = join(outputPath, "Madonna", "ABC-125");
     const organizedVideo = join(targetDir, "ABC-125_new.mp4");
     const organizedNfo = join(targetDir, "ABC-125_new.nfo");
     await expect(access(organizedVideo)).resolves.toBeUndefined();
@@ -1117,32 +1142,34 @@ describe("buildServer maintenance integration", () => {
     await writeFile(join(root, "extrafanart", "fanart1.jpg"), "scene");
     const imageServer = await startTestImageServer();
     const imageUrl = `${imageServer.url}/image.png`;
-    await writeFile(
-      join(root, "ABC-401.nfo"),
-      new NfoGenerator().buildXml(
-        {
-          number: "ABC-401",
-          title: "Local Title ABC-401",
-          actors: [],
-          genres: [],
-          scene_images: [],
-          website: Website.JAVDB,
-          poster_source_url: imageUrl,
+    const localMovie: CrawlerData = {
+      number: "ABC-401",
+      title: "Local Title ABC-401",
+      actors: [],
+      genres: [],
+      scene_images: [],
+      website: Website.JAVDB,
+      poster_source_url: imageUrl,
+    };
+    const nfoBefore = new NfoGenerator().buildXml(
+      { ...localMovie, plot: "Previous plot" },
+      {
+        assets: {
+          poster: join(root, "poster.jpg"),
+          sceneImages: [join(root, "extrafanart", "fanart1.jpg")],
+          downloaded: [],
         },
-        {
-          assets: {
-            poster: join(root, "poster.jpg"),
-            sceneImages: [join(root, "extrafanart", "fanart1.jpg")],
-            downloaded: [],
-          },
-        },
-      ),
+      },
     );
+    await writeFile(join(root, "ABC-401.nfo"), nfoBefore.replace(/<(plot|outline)>Previous plot<\/\1>/gu, ""));
     const network = new NetworkClient();
     const download = vi.spyOn(network, "download");
     const manager = new DownloadManager(network, { imageHostCooldownStore: new MemoryImageHostCooldownStore() });
     const aggregation = createTestAggregation(imageUrl, { titlePrefix: "Remote Title" }) as AggregationService;
+    const serverNetwork = new NetworkClient();
+    const notify = vi.spyOn(serverNetwork, "postText").mockResolvedValue("");
     const { fastify, services } = await createTestServer({
+      networkClient: serverNetwork,
       createMaintenanceRuntime: (config, findNamingPolicy) =>
         createMaintenanceRuntime(config, findNamingPolicy, aggregation, manager.downloadAll.bind(manager)),
     });
@@ -1151,6 +1178,7 @@ describe("buildServer maintenance integration", () => {
     const library = await createTestLibrary(fastify, token, root, { placement: "inPlace", nfoNaming: "both" });
     await services.config.update({
       translate: { enableTranslation: false },
+      jellyfin: { url: "http://jellyfin.test", apiKey: "test-key" },
       download: {
         downloadThumb: false,
         downloadFanart: false,
@@ -1159,10 +1187,15 @@ describe("buildServer maintenance integration", () => {
         downloadTrailer: false,
       },
     });
+    const onLibraryChange = vi.fn();
+    const unsubscribe = services.taskEvents.subscribe((event) => {
+      if (event.kind === "invalidate" && event.resources.includes("library")) onLibraryChange();
+    });
     const state = await services.persistence.getState();
     await state.repositories.library.upsertEntry({
       movie: {
         id: "shared-folder-movie",
+        crawlerDataJson: JSON.stringify(localMovie),
         assets: [
           ["nfo", "ABC-401.nfo"],
           ["poster", "poster.jpg"],
@@ -1178,7 +1211,21 @@ describe("buildServer maintenance integration", () => {
       files: [{ rootId: library.rootId, rootRelativePath: "ABC-401.mp4", assets: [], fileId: "shared-folder-file" }],
     });
 
-    const { sessionId } = await startMaintenancePreview(fastify, token, library, "refresh_metadata", ["ABC-401.mp4"]);
+    const summary = () => services.library.summary({ libraryId: library.libraryId });
+    await expect(summary()).resolves.toMatchObject({ missing: { missingSynopsis: 1 } });
+    await expect.poll(() => onLibraryChange.mock.calls.length).toBe(1);
+    const { session, sessionId } = await startMaintenancePreview(
+      fastify,
+      token,
+      library,
+      "refresh_metadata",
+      "missingSynopsis",
+    );
+    expect(session.previews[0].fieldDiffs).toContainEqual(
+      expect.objectContaining({ field: "plot", newValue: "Runtime plot" }),
+    );
+    expect(onLibraryChange).toHaveBeenCalledTimes(1);
+    expect(notify).not.toHaveBeenCalled();
     await fastify.inject({
       method: "POST",
       url: "/trpc/maintenance.execute",
@@ -1194,10 +1241,26 @@ describe("buildServer maintenance integration", () => {
     await expect(readFile(join(root, "extrafanart", "fanart1.jpg"), "utf8")).resolves.toBe("scene");
     const nfo = await readFile(join(root, "ABC-401.nfo"), "utf8");
     expect(nfo).toContain("Remote Title ABC-401");
+    expect(nfo).toContain("<plot>Runtime plot</plot>");
     expect(nfo).toContain("ABC-401-poster.jpg");
     expect(nfo).not.toContain("extrafanart");
     expect(download).not.toHaveBeenCalled();
     const movie = await state.repositories.library.getEntryById("shared-folder-movie");
+    if (!movie.crawlerDataJson) throw new Error("Missing record metadata");
+    expect(JSON.parse(movie.crawlerDataJson)).toMatchObject({ plot: "Runtime plot" });
+    await expect(summary()).resolves.toMatchObject({
+      total: 1,
+      missing: { missingSynopsis: 0 },
+      issues: { missingSynopsis: 0 },
+    });
+    // Changes within a few seconds reach the clients as one.
+    await expect.poll(() => onLibraryChange.mock.calls.length, { timeout: 5_000 }).toBe(2);
+    unsubscribe();
+    expect(notify).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("/Library/Media/Updated"),
+      JSON.stringify({ Updates: [{ Path: root, UpdateType: "Created" }] }),
+      expect.anything(),
+    );
     expect(movie.assets.filter((asset) => asset.relativePath).map((asset) => [asset.kind, asset.relativePath])).toEqual(
       expect.arrayContaining([
         ["poster", "ABC-401-poster.jpg"],
@@ -1239,6 +1302,7 @@ describe("buildServer maintenance integration", () => {
     const aggregation = createTestAggregation(`${imageServer.url}/image.png`, {
       titlePrefix: "Remote Title",
       titleZhPrefix: "远程标题",
+      trailerUrl: `${imageServer.url}/trailer.mp4`,
     }) as AggregationService;
     const network = new NetworkClient();
     const download = vi.spyOn(network, "download");
@@ -1263,7 +1327,7 @@ describe("buildServer maintenance integration", () => {
         downloadFanart: false,
         downloadPoster: true,
         downloadSceneImages: false,
-        downloadTrailer: false,
+        downloadTrailer: true,
       },
     });
     const state = await services.persistence.getState();
@@ -1301,19 +1365,27 @@ describe("buildServer maintenance integration", () => {
     ]);
     expect(session.previews[0].pathDiff).toBeFalsy();
     expect(session.previews[0].fieldDiffs).toEqual(
-      expect.arrayContaining([expect.objectContaining({ field: "title", oldValue: "Local Title ABC-400" })]),
+      expect.arrayContaining([
+        expect.objectContaining({ field: "title", oldValue: "Local Title ABC-400" }),
+        expect.objectContaining({ field: "trailer_url", newValue: `${imageServer.url}/trailer.mp4` }),
+      ]),
     );
+    // Keeping the empty side turns down the trailer the movie lacks.
+    const selection = { previewId: session.previews[0].id, fieldSelections: { trailer_url: "old" } };
     const applied = await fastify.inject({
       method: "POST",
       url: "/trpc/maintenance.execute",
       headers: { authorization: `Bearer ${token}` },
-      payload: { sessionId },
+      payload: { sessionId, previewIds: [selection.previewId], selections: [selection] },
     });
     expect(applied.statusCode).toBe(200);
-    await waitForMaintenanceSession(fastify, token, sessionId, "apply", "completed");
+    const { currentBatch } = await waitForMaintenanceSession(fastify, token, sessionId, "apply", "completed");
+    expect(currentBatch?.items[0]).toMatchObject({ status: "success", error: null });
     await expect(readFile(posterPath)).resolves.toEqual(posterBytes);
     await expect(readFile(join(root, `${baseName}.mp4`), "utf8")).resolves.toBe("video");
-    expect(await readFile(join(metadataRoot, `${baseName}.nfo`), "utf8")).toContain("Remote Title ABC-400");
+    const nfo = await readFile(join(metadataRoot, `${baseName}.nfo`), "utf8");
+    expect(nfo).toContain("Remote Title ABC-400");
+    expect(nfo).not.toContain("trailer.mp4");
     expect(download).not.toHaveBeenCalled();
   });
 });

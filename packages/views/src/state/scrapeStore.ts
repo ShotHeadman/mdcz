@@ -35,6 +35,12 @@ export const useScrapeStore = create<ScrapeState>()((set) => ({
   setSnapshot: (snapshot) => {
     if (!snapshot) return;
     set((state) => {
+      const ancestorIndex = state.ancestors.findIndex((run) => run.task.id === snapshot.task.id);
+      if (ancestorIndex >= 0) {
+        return snapshot.task.revision < state.ancestors[ancestorIndex].task.revision
+          ? state
+          : { ancestors: state.ancestors.with(ancestorIndex, snapshot) };
+      }
       if (state.retiredTaskIds.includes(snapshot.task.id)) return state;
       const previous = state.snapshot;
       if (!previous || previous.task.id !== snapshot.task.id) {
@@ -90,6 +96,7 @@ const liveItemToScrapeResult = (item: ScrapeLiveItemDto, runId: string): ScrapeR
   artworkRevision: runId,
   fileId: item.id,
   existingVersions: item.existingVersions,
+  removed: item.removed,
   rootId: item.rootId,
   relativePath: item.relativePath,
   fileName: item.fileName,
@@ -106,25 +113,26 @@ const liveItemToScrapeResult = (item: ScrapeLiveItemDto, runId: string): ScrapeR
 });
 
 const EMPTY_SCRAPE_RESULTS: ScrapeResult[] = [];
-// A retry run only holds the retried items, so the batch view overlays it on the earlier runs of its chain.
-const scrapeResultsBySnapshot = new WeakMap<ScrapeRunSnapshotDto, ScrapeResult[]>();
+let lastResults: Pick<ScrapeState, "snapshot" | "ancestors"> & { results: ScrapeResult[] } = {
+  snapshot: null,
+  ancestors: [],
+  results: EMPTY_SCRAPE_RESULTS,
+};
 
 export const selectScrapeSnapshot = (state: ScrapeState): ScrapeRunSnapshotDto | null => state.snapshot;
 export const selectScrapeTaskId = (state: ScrapeState): string => state.snapshot?.task.id ?? "";
 
-export const selectScrapeResults = (state: ScrapeState): ScrapeResult[] => {
-  const snapshot = selectScrapeSnapshot(state);
+/** A retry run only holds the retried items, so the batch view overlays it on the earlier runs of its chain. */
+export const selectScrapeResults = ({ snapshot, ancestors }: ScrapeState): ScrapeResult[] => {
   if (!snapshot) return EMPTY_SCRAPE_RESULTS;
-
-  const cached = scrapeResultsBySnapshot.get(snapshot);
-  if (cached) return cached;
+  if (lastResults.snapshot === snapshot && lastResults.ancestors === ancestors) return lastResults.results;
 
   const items = new Map<string, { item: ScrapeLiveItemDto; runId: string }>();
-  for (const run of [...state.ancestors, snapshot]) {
+  for (const run of [...ancestors, snapshot]) {
     for (const item of run.items) items.set(`${item.rootId}\0${item.relativePath}`, { item, runId: run.task.id });
   }
   const results = [...items.values()].map(({ item, runId }) => liveItemToScrapeResult(item, runId));
-  scrapeResultsBySnapshot.set(snapshot, results);
+  lastResults = { snapshot, ancestors, results };
   return results;
 };
 

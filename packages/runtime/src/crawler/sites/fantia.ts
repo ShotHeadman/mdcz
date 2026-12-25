@@ -118,19 +118,10 @@ const resolveImageUrl = (value: string | undefined, detailUrl: string): string |
   }
 };
 
-const normalizeNumber = (value: string | undefined | null): string => {
-  // Media extensions are handled by the scanner; Fantia filenames may omit the FANTIA prefix.
-  // Any inferred numeric ID must still pass the detail page's content_type/content_id validation.
+/** Fantia files may omit the FANTIA prefix; the detail page still has to confirm an ID read without it. */
+const readFantiaId = (value: string): string | undefined => {
   const normalized = normalizeCode(value);
-  const fantiaMatch = normalized.match(/FANTIA(\d{5,7})/);
-  if (fantiaMatch) {
-    return fantiaMatch[1];
-  }
-  const codeMatch = normalized.match(/([A-Z]{3,6})(\d{2,5})/);
-  if (codeMatch) {
-    return codeMatch[1] + codeMatch[2];
-  }
-  return normalized;
+  return normalized.match(/FANTIA(\d{5,7})/u)?.[1] ?? normalized.match(/^\d+$/u)?.[0];
 };
 
 const getCsrfToken = ($: CheerioAPI): string => {
@@ -202,6 +193,11 @@ export class FantiaCrawler extends BaseCrawler {
     return Website.FANTIA;
   }
 
+  protected override async fetch(url: string, context: Context): Promise<string> {
+    const found = context.payload as { url: string; html: string } | undefined;
+    return found?.url === url ? found.html : await super.fetch(url, context);
+  }
+
   private async tryDirectUrl(urlpath: string, context: Context): Promise<string | null> {
     const url = `${FANTIA_BASE_URL}${urlpath}`;
     try {
@@ -211,6 +207,7 @@ export class FantiaCrawler extends BaseCrawler {
         throw new SiteError("login_wall", FANTIA_AGE_VERIFICATION_MESSAGE);
       }
       if (isExpectedDetailPage($, urlpath)) {
+        context.payload = { url, html };
         return url;
       }
     } catch (error) {
@@ -281,7 +278,7 @@ export class FantiaCrawler extends BaseCrawler {
   }
 
   protected async generateSearchUrl(context: Context): Promise<string | null> {
-    const number = normalizeNumber(context.number);
+    const number = readFantiaId(context.number);
     if (!number) {
       return null;
     }

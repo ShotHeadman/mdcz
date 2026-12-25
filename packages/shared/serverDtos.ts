@@ -396,7 +396,7 @@ export type ScrapeResultDto = z.infer<typeof scrapeResultSchema>;
 export const scrapeRunStageSchema = z.enum([
   "discovering",
   "prepare",
-  "check-output",
+  "rest",
   "execute",
   "search",
   "download",
@@ -408,6 +408,8 @@ export type ScrapeRunStage = z.infer<typeof scrapeRunStageSchema>;
 export const scrapeLiveItemSchema = z.object({
   id: z.string(),
   existingVersions: z.number().int().positive().optional(),
+  /** The published file has since been removed from the library. */
+  removed: z.boolean().optional(),
   resultId: z.string().nullable(),
   rootId: z.string(),
   relativePath: z.string(),
@@ -421,6 +423,8 @@ export const scrapeLiveItemSchema = z.object({
   outputRelativePath: z.string().nullable(),
   assets: z.array(assetRefSchema),
   manualUrl: z.string().nullable(),
+  /** The run's revision at which the item last changed. */
+  revision: z.number().int().nonnegative(),
 });
 
 export type ScrapeLiveItemDto = z.infer<typeof scrapeLiveItemSchema>;
@@ -493,24 +497,6 @@ export const fileActionResponseSchema = z.object({
 
 export type FileActionResponse = z.infer<typeof fileActionResponseSchema>;
 
-/** Presets that move files organize them into `libraryId`'s output with its templates. */
-export const maintenanceStartInputSchema = z.union([
-  z.object({ rerunSessionId: z.string().min(1) }),
-  z.object({
-    source: directorySourceSchema,
-    libraryId: z.string().trim().min(1).optional(),
-    presetId: maintenancePresetIdSchema,
-  }),
-  z.object({
-    rootId: z.string().trim().min(1),
-    presetId: maintenancePresetIdSchema,
-    refs: z.array(scrapeFileRefSchema).min(1),
-    libraryId: z.string().trim().min(1).optional(),
-  }),
-]);
-
-export type MaintenanceStartInput = z.infer<typeof maintenanceStartInputSchema>;
-
 export const maintenanceSessionInputSchema = z.object({
   sessionId: z.string().trim().min(1),
 });
@@ -519,7 +505,7 @@ export type MaintenanceSessionInput = z.infer<typeof maintenanceSessionInputSche
 
 export const maintenanceUpdateDraftInputSchema = maintenanceSessionInputSchema.extend({
   previewId: z.string().min(1),
-  fieldSelections: z.record(z.string(), z.enum(["old", "new"])).optional(),
+  fieldSelections: z.record(z.string(), z.enum(["old", "new"])),
 });
 export type MaintenanceUpdateDraftInput = z.infer<typeof maintenanceUpdateDraftInputSchema>;
 
@@ -591,10 +577,26 @@ export const scrapeRunSnapshotSchema = z.object({
       relativePath: z.string().nullable(),
     })
     .nullable(),
-  logs: z.array(logEntrySchema),
+  /** The library state the published items show. */
+  libraryRevision: z.number().int().nonnegative(),
 });
 
 export type ScrapeRunSnapshotDto = z.infer<typeof scrapeRunSnapshotSchema>;
+
+export const scrapeSnapshotInputSchema = z.object({
+  taskId: z.string().trim().min(1),
+  /** What the page holds of the run; only the items that changed since are answered. */
+  known: z
+    .object({ revision: z.number().int().nonnegative(), libraryRevision: z.number().int().nonnegative() })
+    .optional(),
+});
+
+export type ScrapeSnapshotInput = z.infer<typeof scrapeSnapshotInputSchema>;
+
+/** An object even when the page holds no run: a query sent as POST can't carry a missing input. */
+export const scrapeLiveRunsInputSchema = z.object({ held: scrapeSnapshotInputSchema.optional() });
+
+export type ScrapeLiveRunsInput = z.infer<typeof scrapeLiveRunsInputSchema>;
 
 export const scrapeLiveRunsResponseSchema = z.object({
   runs: z.array(scrapeRunSnapshotSchema),
@@ -653,7 +655,7 @@ export const taskNotificationSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("invalidate"),
     resources: z.array(
-      z.enum(["ready", "scan", "scrape-live", "scrape-history", "maintenance", "pending", "library", "stage-names"]),
+      z.enum(["ready", "activity", "scrape-live", "maintenance", "pending", "library", "stage-names"]),
     ),
   }),
   z.object({ kind: z.literal("log"), log: logEntrySchema }),
@@ -813,6 +815,25 @@ export const libraryIgnoreHealthInputSchema = libraryRestoreIgnoredInputSchema.e
 });
 export type LibraryIgnoreHealthInput = z.infer<typeof libraryIgnoreHealthInputSchema>;
 
+/** Presets that move files organize them into the library's output with its templates. */
+export const maintenanceStartInputSchema = z.union([
+  z.object({ rerunSessionId: z.string().min(1) }),
+  z.object({
+    source: directorySourceSchema,
+    libraryId: z.string().trim().min(1).optional(),
+    presetId: maintenancePresetIdSchema,
+  }),
+  z.object({
+    refs: z.array(scrapeFileRefSchema).min(1),
+    libraryId: z.string().trim().min(1).optional(),
+    presetId: maintenancePresetIdSchema,
+  }),
+  /** Every movie the library lists with this issue. */
+  z.object({ libraryFilter: libraryIgnoreHealthInputSchema, presetId: maintenancePresetIdSchema }),
+]);
+
+export type MaintenanceStartInput = z.infer<typeof maintenanceStartInputSchema>;
+
 export const libraryDetailInputSchema = z.object({
   id: z.string().trim().min(1),
 });
@@ -889,6 +910,7 @@ export const overviewRecentAcquisitionSchema = z.object({
   thumbnailRootId: z.string().nullable().optional(),
   relativePath: z.string(),
   completedAt: z.string(),
+  lastRefreshedAt: z.string().nullable(),
   available: z.boolean().nullable(),
 });
 
@@ -1215,7 +1237,7 @@ export const translateTestInputSchema = z.object({
   baiduAppId: z.string().optional(),
   baiduSecretKey: z.string().optional(),
   baiduApiKey: z.string().optional(),
-  llmPrompt: z.string().optional(),
+  llmInstructions: z.string().optional(),
   /** The AI model connection as edited, in place of the saved one. */
   llm: llmConnectionSchema.optional(),
 });

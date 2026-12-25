@@ -37,6 +37,8 @@ export const pendingItemSchema = z.object({
   number: z.string().nullable(),
   detail: z.string().nullable(),
   candidates: z.array(ambiguousCandidateSchema),
+  /** A live scrape task still has to finish this file. */
+  scraping: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -72,8 +74,6 @@ export const pendingRetryInputSchema = z.object({
   libraryId: z.string().trim().min(1).optional(),
   number: z.string().trim().min(1).optional(),
   manualUrl: z.string().trim().min(1).optional(),
-  /** An ambiguous entry's chosen work, by index into its candidates. */
-  candidate: z.number().int().nonnegative().optional(),
   rule: pendingRuleSchema.optional(),
 });
 export type PendingRetryInput = z.infer<typeof pendingRetryInputSchema>;

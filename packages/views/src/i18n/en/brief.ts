@@ -208,8 +208,8 @@ export const brief = {
       addField: "Add a field",
       findField: "Find a setting…",
       noField: "No setting matches",
-      tryPrompt: "Trial",
-      runTrial: "Translate a sample with this prompt",
+      trial: "Trial",
+      runTrial: "Translate a sample with these instructions",
     },
     confirm: {
       scrape: (count: number, library: string) => `Scrape ${files(count)} into ${library}`,

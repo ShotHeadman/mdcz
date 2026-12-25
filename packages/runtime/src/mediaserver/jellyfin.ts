@@ -1,4 +1,4 @@
-import type { Configuration } from "@mdcz/shared/config";
+import { type Configuration, isJellyfinUserId } from "@mdcz/shared/config";
 import type { MediaServerConnectionCheckResult, PersonSyncResult } from "@mdcz/shared/toolTypes";
 import type { RuntimeNetworkClient } from "../network";
 import {
@@ -38,9 +38,7 @@ export type JellyfinPerson = MediaServerPerson;
 
 export class JellyfinServiceError extends MediaServerServiceError {}
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
-
-export const isJellyfinUuid = (value: string): boolean => UUID_PATTERN.test(value.trim());
+export const isJellyfinUuid = (value: string): boolean => isJellyfinUserId(value);
 
 export const toJellyfinServiceError = (
   error: unknown,

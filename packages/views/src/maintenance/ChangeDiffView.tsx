@@ -125,11 +125,10 @@ const trailersLast = (diffs: FieldDiff[]): FieldDiff[] => [
   ...diffs.filter((diff) => diff.field === "trailer_url"),
 ];
 
-const optionCardClassName = (selected: boolean, disabled: boolean) =>
+const optionCardClassName = (selected: boolean) =>
   cn(
     "min-h-32 rounded-quiet bg-surface-floating p-4 text-left transition-all",
     selected ? "ring-2 ring-primary/20" : "hover:bg-surface-raised/60",
-    disabled && "cursor-not-allowed opacity-50 hover:border-transparent",
   );
 
 function EmptyValue({ text, className }: { text: string; className?: string }) {
@@ -149,19 +148,31 @@ function DiffOption({
   title,
   text,
   selected,
-  disabled,
+  empty,
   onClick,
 }: {
   title: string;
   text: string;
   selected: boolean;
-  disabled: boolean;
+  empty: boolean;
   onClick: () => void;
 }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className={optionCardClassName(selected, disabled)}>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className={cn(optionCardClassName(selected), empty && "border border-dashed border-muted-foreground/25")}
+    >
       <div className="mb-2 text-xs font-medium text-muted-foreground">{title}</div>
-      <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">{text}</div>
+      <div
+        className={cn(
+          "whitespace-pre-wrap break-words text-sm leading-relaxed",
+          empty ? "text-muted-foreground" : "text-foreground",
+        )}
+      >
+        {text}
+      </div>
     </button>
   );
 }
@@ -170,26 +181,24 @@ function DiffOption({
 function OptionCard({
   title,
   selected,
-  disabled,
   onClick,
   children,
 }: {
   title: string;
   selected: boolean;
-  disabled: boolean;
-  onClick?: () => void;
+  onClick: () => void;
   children: ReactNode;
 }) {
-  const titleClassName = "mb-2 block w-full text-left text-xs font-medium text-muted-foreground";
   return (
-    <div className={optionCardClassName(selected, disabled)}>
-      {onClick && !disabled ? (
-        <button type="button" onClick={onClick} className={cn(titleClassName, "outline-none")}>
-          {title}
-        </button>
-      ) : (
-        <div className={titleClassName}>{title}</div>
-      )}
+    <div className={optionCardClassName(selected)}>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-pressed={selected}
+        className="mb-2 block w-full text-left text-xs font-medium text-muted-foreground outline-none"
+      >
+        {title}
+      </button>
       {children}
     </div>
   );
@@ -267,8 +276,6 @@ export function ChangeDiffView({
     const selectedSide = fieldSelections?.[diff.field] ?? getDefaultMaintenanceFieldSelection(diff);
     const hasValue = { old: hasMaintenanceDiffSideValue(diff, "old"), new: hasMaintenanceDiffSideValue(diff, "new") };
     const choose = (side: MaintenanceFieldSelectionSide) => () => onFieldSelectionChange?.(fileId, diff.field, side);
-    const chooseMedia = (side: MaintenanceFieldSelectionSide) =>
-      hasValue.old && hasValue.new ? choose(side) : undefined;
 
     return (
       <div className="grid gap-3 md:grid-cols-2">
@@ -293,7 +300,7 @@ export function ChangeDiffView({
                     value: resolveImageSourceValue(sideCrawlerData[side], diff, side, image.src),
                   },
                 ]}
-                onClick={chooseMedia(side)}
+                onClick={choose(side)}
                 baseDir={baseDir}
                 resolveImageCandidates={resolveDiffImageCandidates}
               />
@@ -307,8 +314,7 @@ export function ChangeDiffView({
                 key={side}
                 title={images.length > 0 ? `${sideLabels[side]} (${images.length})` : sideLabels[side]}
                 selected={selected}
-                disabled={!hasValue[side]}
-                onClick={chooseMedia(side)}
+                onClick={choose(side)}
               >
                 {images.length > 0 ? (
                   <SceneImageGallery
@@ -339,13 +345,7 @@ export function ChangeDiffView({
                     preview?.proposedCrawlerData?.trailer_url,
                   ]);
             return (
-              <OptionCard
-                key={side}
-                title={sideLabels[side]}
-                selected={selected}
-                disabled={!hasValue[side] && candidates.length === 0}
-                onClick={chooseMedia(side)}
-              >
+              <OptionCard key={side} title={sideLabels[side]} selected={selected} onClick={choose(side)}>
                 <TrailerPreview
                   candidates={candidates}
                   emptyText={side === "old" ? t.maintenance.noTrailer : t.maintenance.newTrailerEmpty}
@@ -362,7 +362,7 @@ export function ChangeDiffView({
               title={side === "old" && diff.userEdited ? t.maintenance.oldEdited : sideLabels[side]}
               text={formatValue(diff.field, side === "old" ? diff.oldValue : diff.newValue)}
               selected={selected}
-              disabled={!hasValue[side]}
+              empty={!hasValue[side]}
               onClick={choose(side)}
             />
           );
@@ -453,21 +453,29 @@ export function ChangeDiffView({
     );
   };
 
-  const imageNotice =
-    preview?.poster || preview?.landscape ? (
+  const notices = [
+    preview?.additions?.length && t.maintenance.willAdd(preview.additions.map((kind) => t.maintenance.additions[kind])),
+    preview?.poster &&
+      (preview.poster === "redraw" ? t.maintenance.posterRedrawNotice : t.maintenance.posterKeptNotice),
+    preview?.landscape &&
+      (preview.landscape === "draw" ? t.maintenance.landscapeDrawNotice : t.maintenance.landscapeRemoveNotice),
+  ].filter((notice) => typeof notice === "string" && notice);
+  const translationError = preview?.translationError;
+  const noticeSection =
+    notices.length || translationError ? (
       <section className="space-y-2 rounded-quiet-lg bg-surface-low/75 p-4 text-sm text-foreground md:p-5">
-        {preview.poster && (
-          <p>{preview.poster === "redraw" ? t.maintenance.posterRedrawNotice : t.maintenance.posterKeptNotice}</p>
-        )}
-        {preview.landscape && (
-          <p>
-            {preview.landscape === "draw" ? t.maintenance.landscapeDrawNotice : t.maintenance.landscapeRemoveNotice}
+        {translationError && (
+          <p className="wrap-anywhere text-amber-600 dark:text-amber-400">
+            {t.maintenance.translationFailed(translationError)}
           </p>
         )}
+        {notices.map((notice) => (
+          <p key={notice}>{notice}</p>
+        ))}
       </section>
     ) : null;
 
-  if (diffs.length === 0 && unchangedDiffs.length === 0 && !imageNotice) {
+  if (diffs.length === 0 && unchangedDiffs.length === 0 && !noticeSection) {
     const isProcessing = preview?.status === "processing";
     const isPending = preview?.status === "pending";
     return (
@@ -496,7 +504,7 @@ export function ChangeDiffView({
 
   return (
     <div className="space-y-6">
-      {imageNotice}
+      {noticeSection}
       {sortedDiffs.length > 0 && (
         <div className="space-y-4">{sortedDiffs.map((diff) => renderDiffCard(diff, "changed"))}</div>
       )}

@@ -3,7 +3,7 @@ import { isAbsoluteLocalPath } from "@mdcz/shared/localPath";
 import type { MaintenanceApplySelection } from "@mdcz/shared/maintenanceTasks";
 import { SUPPORTED_MEDIA_EXTENSIONS } from "@mdcz/shared/mediaExtensions";
 import { isRemoteAssetUrl, LOCAL_FILE_SCHEME, parseLocalFileUrl } from "@mdcz/shared/mediaRef";
-import type { CrawlerData, MaintenancePresetId } from "@mdcz/shared/types";
+import type { CrawlerData } from "@mdcz/shared/types";
 import type {
   DetailActionPort,
   FileActions,
@@ -14,11 +14,7 @@ import type {
 } from "@mdcz/views/adapters";
 import { DETAIL_IMAGE_VARIANTS, type DetailViewItem, type ImageCandidateVariant } from "@mdcz/views/detail";
 import { getT } from "@mdcz/views/i18n";
-import {
-  applyMaintenanceSessionSnapshot,
-  selectMaintenanceSessionId,
-  useMaintenanceStore,
-} from "@mdcz/views/state/maintenanceStore";
+import { selectMaintenanceSessionId, useMaintenanceStore } from "@mdcz/views/state/maintenanceStore";
 import {
   runScrapeRequest,
   selectScrapeSnapshot,
@@ -27,6 +23,7 @@ import {
 } from "@mdcz/views/state/scrapeStore";
 import { api, getLibraryAssetSrc, markLibraryAssetChanged } from "../client";
 import { browseDirectory, desktop } from "../desktop";
+import { refreshMaintenanceSession } from "../hooks/useWebTaskSync";
 import { showScrapeRun } from "../taskHydration";
 
 const fileActions: Partial<FileActions> = desktop
@@ -280,25 +277,18 @@ export const createWebMaintenanceActionPort = (): MaintenanceActionPort => {
     openNfo: (path) => {
       window.dispatchEvent(new CustomEvent("app:open-nfo", { detail: { path } }));
     },
-    rerunDirectory: async (rerunSessionId) => {
-      await api.maintenance.start({ rerunSessionId });
-      applyMaintenanceSessionSnapshot(await api.maintenance.getActiveSession());
-    },
-    getActiveSession: async () => await api.maintenance.getActiveSession(),
-    updateDraft: async (previewId, draft) => {
-      await api.maintenance.updateDraft({ sessionId: requireSessionId(), previewId, ...draft });
+    refresh: refreshMaintenanceSession,
+    updateDraft: async (previewId, fieldSelections) => {
+      await api.maintenance.updateDraft({ sessionId: requireSessionId(), previewId, fieldSelections });
     },
     discardSession: async () => {
       const sessionId = selectMaintenanceSessionId(useMaintenanceStore.getState()) || undefined;
       await api.maintenance.discardSession(sessionId ? { sessionId } : undefined);
       useMaintenanceStore.getState().reset();
     },
-    preview: async (refs, presetId: MaintenancePresetId, libraryId) => {
-      const rootId = refs[0]?.rootId ?? "";
-      if (!rootId) throw new Error(getT().web.selectFileToMaintain);
-      const { sessionId } = await api.maintenance.start({ rootId, presetId, refs, libraryId });
-      applyMaintenanceSessionSnapshot(await api.maintenance.getActiveSession());
-      return { sessionId };
+    start: async (input) => {
+      await api.maintenance.start(input);
+      await refreshMaintenanceSession();
     },
     execute: async (selections: MaintenanceApplySelection[]) => {
       const sessionId = requireSessionId();

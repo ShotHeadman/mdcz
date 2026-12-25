@@ -1,7 +1,5 @@
-import { findSiteError } from "@mdcz/runtime/network";
 import { normalizeDmmNumberVariants, toErrorMessage } from "@mdcz/runtime/shared";
 import { Website } from "@mdcz/shared/enums";
-import { UNAVAILABLE_FAILURE_REASONS } from "@mdcz/shared/siteResults";
 import type { CrawlerData } from "@mdcz/shared/types";
 import { type CheerioAPI, load } from "cheerio";
 
@@ -14,7 +12,7 @@ import { BaseDmmCrawler, dmmPageTitle } from "./BaseDmmCrawler";
 import { toDmmMovieNumber } from "./contentId";
 import { addDistinctWork, ambiguousWorksError, type DmmWork, dmmDetailUrlWorkKey, isSameMaker } from "./distinctWorks";
 import { isDmmVideoLikeUrl } from "./dmmVideo";
-import { classifyDmmDetailFailure } from "./failureClassifier";
+import { classifyDmmDetailFailure, isNetworkWideFailure } from "./failureClassifier";
 import { DmmCategory, parseCategory, parseDigitalDetail, parseMonoLikeDetail } from "./parsers";
 
 interface DmmContext extends Context {
@@ -201,12 +199,6 @@ const collectDetailCandidates = (context: DmmContext, $: CheerioAPI, searchUrl: 
     .map((item) => item.candidate);
 };
 
-// A network-wide block or rate limit answers every remaining candidate the same way, so it must reach the provider.
-const isNetworkWideFailure = (error: unknown): boolean => {
-  const reason = findSiteError(error)?.reason;
-  return reason !== undefined && (UNAVAILABLE_FAILURE_REASONS.has(reason) || reason === "rate_limited");
-};
-
 export class DmmCrawler extends BaseDmmCrawler {
   site(): Website {
     return Website.DMM;
@@ -328,27 +320,15 @@ export class DmmCrawler extends BaseDmmCrawler {
     if (!baseData?.title) {
       return null;
     }
-    const title = baseData.title;
-
-    const thumbUrl = baseData.thumb_url;
 
     return {
-      title,
+      ...baseData,
+      title: baseData.title,
       number: toDmmMovieNumber(baseData.number ?? "", context.number),
       actors: baseData.actors ?? [],
       genres: baseData.genres ?? [],
-      studio: baseData.studio,
-      director: baseData.director,
       publisher: baseData.publisher ?? baseData.studio,
-      series: baseData.series,
-      plot: baseData.plot,
-      release_date: baseData.release_date,
-      rating: baseData.rating,
-      thumb_url: thumbUrl,
-      poster_url: undefined,
-      fanart_url: baseData.fanart_url,
       scene_images: baseData.scene_images ?? [],
-      trailer_url: baseData.trailer_url,
       website: Website.DMM,
     };
   }
