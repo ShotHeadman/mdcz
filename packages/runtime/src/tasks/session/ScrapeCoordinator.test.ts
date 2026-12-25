@@ -61,7 +61,7 @@ const createHost = (
   createExecution: async (entry) => ({
     concurrency,
     prepareGroup: async () => ({ status: "prepared", prepared: undefined }),
-    checkTargets: vi.fn(async () => undefined),
+    claimTargets: async () => undefined,
     movieGroups: entry.items.map((item) => ({
       movieId: item.id,
       members: [{ ...item, sourcePath: `/media/${item.relativePath}` }],
@@ -130,7 +130,6 @@ describe("ScrapeCoordinator", () => {
       discovery: { directories: 3, candidates: 1 },
     });
     expect(createExecution).not.toHaveBeenCalled();
-    coordinator.recordLog(run.id, { level: "info", message: "discovery log" });
     const discoveryRevision = coordinator.liveRuns()[0].snapshot.revision;
     await expect(coordinator.pause(run.id)).rejects.toThrow("Pausing is not supported during scanning");
     if (outcome === "stopped") {
@@ -169,7 +168,6 @@ describe("ScrapeCoordinator", () => {
       expect(host.onTerminal).toHaveBeenCalledWith(
         run,
         expect.objectContaining({
-          logs: expect.arrayContaining([expect.objectContaining({ message: "discovery log" })]),
           discovery: expect.objectContaining({ directories: 3, candidates: 1 }),
         }),
       );
@@ -288,7 +286,7 @@ describe("ScrapeCoordinator", () => {
 
   it.each([
     "prepare",
-    "preflight",
+    "claim",
     "publication",
   ] as const)("isolates item failures and continues past publication conflicts (%s)", async (stage) => {
     const run: Run = {
@@ -309,8 +307,8 @@ describe("ScrapeCoordinator", () => {
         stage === "prepare" && members[0]?.id === "one"
           ? { status: "failed", result: resultFor(members[0], "failed") }
           : { status: "prepared", prepared: undefined },
-      checkTargets: async () => {
-        if (stage === "preflight") throw new PublicationConflictError("/one", "/two");
+      claimTargets: async ({ group }) => {
+        if (stage === "claim" && group.members[0].id === "one") throw new PublicationConflictError("/one", "/two");
       },
       commitItems: async (items) =>
         items.map(({ item, result }) => {
@@ -322,17 +320,12 @@ describe("ScrapeCoordinator", () => {
     const coordinator = new ScrapeCoordinator(store, host);
     await coordinator.start("start");
     await coordinator.waitForIdle();
-    expect(executeItem).toHaveBeenCalledTimes(stage === "preflight" ? 0 : stage === "publication" ? 2 : 1);
+    expect(executeItem).toHaveBeenCalledTimes(stage === "publication" ? 2 : 1);
     expect(host.onTerminal).toHaveBeenCalledWith(
       run,
       expect.objectContaining({
         status: "failed",
-        items:
-          stage === "prepare"
-            ? [expect.objectContaining({ status: "failed" }), expect.objectContaining({ status: "success" })]
-            : stage === "preflight"
-              ? [expect.objectContaining({ status: "failed" }), expect.objectContaining({ status: "failed" })]
-              : [expect.objectContaining({ status: "failed" }), expect.objectContaining({ status: "success" })],
+        items: [expect.objectContaining({ status: "failed" }), expect.objectContaining({ status: "success" })],
       }),
     );
     expect(store.finalize).toHaveBeenCalledOnce();

@@ -16,6 +16,7 @@ export function PendingPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const listQ = useQuery({ queryKey: queryKeys.pending.all, queryFn: () => api.pending.list() });
   const librariesQ = useQuery({ queryKey: queryKeys.libraries.all, queryFn: () => api.libraries.list() });
+  const configQ = useQuery({ queryKey: queryKeys.config.current, queryFn: () => api.config.read() });
   const items = listQ.data?.items ?? [];
   const activeId = selectedId && items.some((item) => item.id === selectedId) ? selectedId : (items[0]?.id ?? null);
   const detailQ = useQuery({
@@ -24,12 +25,14 @@ export function PendingPage() {
     enabled: Boolean(activeId),
   });
   const refresh = async () => await refreshPendingQueries(queryClient);
-  const act = async (action: () => Promise<unknown>) => {
+  const act = async (action: () => Promise<unknown>): Promise<boolean> => {
     try {
       await action();
       await refresh();
+      return true;
     } catch (error) {
       toast.error(toErrorMessage(error), { id: "pending" });
+      return false;
     }
   };
 
@@ -42,7 +45,9 @@ export function PendingPage() {
       onSelect={setSelectedId}
       detail={activeId ? detailQ.data : null}
       detailLoading={detailQ.isLoading}
+      detailErrorMessage={detailQ.error ? toErrorMessage(detailQ.error) : null}
       libraries={librariesQ.data?.libraries ?? []}
+      siteUrls={configQ.data?.network}
       onRetry={async (input) =>
         await act(async () => {
           await api.pending.retry(input);

@@ -440,7 +440,11 @@ const fields: Record<FieldKey, FieldText> = {
     label: "Service type",
     description: "Select Google or DeepSeek explicitly for custom endpoints.",
   },
-  "translate.llmPrompt": { label: "LLM translation prompt", aliases: ["prompt"] },
+  "translate.llmInstructions": {
+    label: "LLM translation instructions",
+    description: "Added to the built-in prompt, for example: keep personal names untranslated.",
+    aliases: ["prompt"],
+  },
   "llm.temperature": {
     label: "Temperature",
     description:

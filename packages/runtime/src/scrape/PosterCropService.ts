@@ -82,7 +82,7 @@ export class PosterCropService {
       const size =
         "url" in candidate.image
           ? await this.downloadManager.probeImageSize(candidate.image.url)
-          : await sharp(candidate.image.path, { animated: false }).metadata();
+          : (await sharp(candidate.image.path, { animated: false }).metadata()).autoOrient;
       if (size?.width && size.height) return { ...candidate, width: size.width, height: size.height };
     }
     return undefined;

@@ -117,16 +117,21 @@ export function useWorkbenchSetup(
   const draftDirty =
     Boolean(draftDir.trim()) !== Boolean(scanDir.trim()) ||
     normalizeComparableHostPath(draftDir) !== normalizeComparableHostPath(scanDir);
+  // Clicking a button takes the focus from the directory being typed, which commits it before the click arrives; a
+  // button that waited for the commit would lose that click.
+  const directoryMissing = !config || configLoading || !draftDir.trim();
   const primaryDisabled =
     startPending ||
-    !scanReady ||
-    draftDirty ||
+    directoryMissing ||
     (previewMode &&
-      (committedPlanKey !== scanPlan.scanKey || scanStatus !== "success" || selectedCandidates.length === 0)) ||
+      (draftDirty ||
+        committedPlanKey !== scanPlan.scanKey ||
+        scanStatus !== "success" ||
+        selectedCandidates.length === 0)) ||
     (needsLibrary && !library);
 
   const runScan = useCallback(async () => {
-    if (!scanReady) return;
+    if (!scanReady || draftDirty) return;
     const requestId = ++scanRequestRef.current;
     await stopPreview();
     if (requestId !== scanRequestRef.current) return;
@@ -167,6 +172,7 @@ export function useWorkbenchSetup(
   }, [
     applyScanResult,
     beginScan,
+    draftDirty,
     failScan,
     mode,
     previewLibraryId,
@@ -205,7 +211,7 @@ export function useWorkbenchSetup(
   };
 
   const start = useCallback(async () => {
-    if (primaryDisabled || startingRef.current) {
+    if (primaryDisabled || draftDirty || startingRef.current) {
       return;
     }
 
@@ -236,6 +242,7 @@ export function useWorkbenchSetup(
     }
   }, [
     primaryDisabled,
+    draftDirty,
     previewMode,
     scanDir,
     recursive,
@@ -294,7 +301,7 @@ export function useWorkbenchSetup(
     // Scanning stays explicit, so a list made for another mode, directory or option asks to be refreshed.
     previewStale:
       previewMode && scanStatus !== "scanning" && scanStatus !== "error" && committedPlanKey !== scanPlan.scanKey,
-    refreshDisabled: !scanReady || draftDirty,
+    refreshDisabled: directoryMissing,
     startPending,
     runScan,
     exitPreview,

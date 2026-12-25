@@ -498,8 +498,8 @@ function SettingsPreview({
     async () => (badgeInput.success ? await port.previewPosterBadges(badgeInput.data) : null),
     changesBadges && badgeInput.success ? JSON.stringify(badgeInput.data) : null,
   );
-  const prompt = values.get("translate.llmPrompt");
-  const [trial, setTrial] = useState<{ prompt: unknown; text: string } | null>(null);
+  const instructions = values.get("translate.llmInstructions");
+  const [trial, setTrial] = useState<{ instructions: unknown; text: string } | null>(null);
   const [trying, setTrying] = useState(false);
 
   return (
@@ -513,8 +513,8 @@ function SettingsPreview({
           )}
         </CardRow>
       ) : null}
-      {typeof prompt === "string" ? (
-        <CardRow label={t.brief.card.settings.tryPrompt}>
+      {typeof instructions === "string" ? (
+        <CardRow label={t.brief.card.settings.trial}>
           {(id) => (
             <div className="space-y-1.5 text-sm leading-5 sm:pt-2.5">
               <button
@@ -524,13 +524,15 @@ function SettingsPreview({
                 className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-60"
                 onClick={async () => {
                   setTrying(true);
-                  const result = await port.testTranslation({ llmPrompt: prompt }).catch((error: unknown) => ({
-                    status: "failed" as const,
-                    error: String(error),
-                    sample: undefined,
-                  }));
+                  const result = await port
+                    .testTranslation({ llmInstructions: instructions })
+                    .catch((error: unknown) => ({
+                      status: "failed" as const,
+                      error: String(error),
+                      sample: undefined,
+                    }));
                   setTrial({
-                    prompt,
+                    instructions,
                     text:
                       result.status === "ok"
                         ? t.settings.translationTest.ok(result.sample ?? "")
@@ -543,7 +545,7 @@ function SettingsPreview({
               >
                 {trying ? t.brief.card.loading : t.brief.card.settings.runTrial}
               </button>
-              {trial && trial.prompt === prompt ? <p>{trial.text}</p> : null}
+              {trial && trial.instructions === instructions ? <p>{trial.text}</p> : null}
             </div>
           )}
         </CardRow>

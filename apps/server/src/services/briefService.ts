@@ -25,7 +25,7 @@ export class BriefService {
     if (!configuration.llm.brief) throw new Error("Brief is turned off");
     return await planBriefRequest(
       input,
-      resolveBriefLlmSettings(configuration.llm),
+      { ...resolveBriefLlmSettings(configuration.llm), maxRetries: configuration.llm.maxRetries },
       {
         libraries: await this.libraries.list(),
         mediaServers: MEDIA_SERVERS.filter(

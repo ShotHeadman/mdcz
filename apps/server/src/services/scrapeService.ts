@@ -35,9 +35,9 @@ import type {
   ScrapeRerunDirectoryInput,
   ScrapeResultDetailResponse,
   ScrapeRunSnapshotDto,
+  ScrapeSnapshotInput,
   ScrapeStartInput,
   ScrapeTaskControlInput,
-  TaskEventDto,
 } from "@mdcz/shared/serverDtos";
 import type { TaskEventBus } from "../taskEvents";
 import type { ServerConfigService } from "./configService";
@@ -80,7 +80,6 @@ export class ScrapeService {
   private runnerInstance: ScrapeRunner | null = null;
   private runnerInitPromise: Promise<ScrapeRunner> | null = null;
   private scrapeInvalidationTimer: ReturnType<typeof setTimeout> | null = null;
-  private readonly announcedRunIds = new Set<string>();
   private closed = false;
 
   constructor(
@@ -131,10 +130,7 @@ export class ScrapeService {
           downloaders: state.repositories.downloaders,
         },
         onPublished: (published) => void this.followUp.published(published),
-        onPending: (count) => {
-          this.onPending?.(count);
-          this.taskEvents.invalidate("pending");
-        },
+        onPending: (count) => this.onPending?.(count),
         recordSiteResults: (number, results) => state.repositories.siteResults.record(number, results),
         getConfiguration: async () => await this.config.get(),
         networkClient: this.networkClient,
@@ -167,34 +163,27 @@ export class ScrapeService {
               : result.error
                 ? `${result.relativePath}: ${result.error}`
                 : result.relativePath,
-            result.fileId,
           );
+          this.taskEvents.invalidateSoon("pending");
         },
-        onInvalidate: (runs) => {
-          for (const {
-            snapshot: { task },
-          } of runs) {
-            if (task.status !== "running" || this.announcedRunIds.has(task.id)) continue;
-            this.announcedRunIds.add(task.id);
-            this.taskEvents.lifecycle({
-              id: task.id,
-              kind: "scrape",
-              rootId: task.rootId,
-              rootDisplayName: task.rootDisplayName,
-              status: task.status,
-              startedAt: task.startedAt,
-              completedAt: task.completedAt,
-              error: task.error,
-            });
-            this.taskEvents.invalidate("activity");
-          }
-          this.scheduleScrapeInvalidation();
+        onStarted: (task) => {
+          this.taskEvents.lifecycle({
+            id: task.id,
+            kind: "scrape",
+            rootId: task.rootId,
+            rootDisplayName: task.rootDisplayName,
+            status: task.status,
+            startedAt: task.startedAt,
+            completedAt: task.completedAt,
+            error: task.error,
+          });
+          this.taskEvents.invalidate("activity", "pending");
         },
-        onTerminal: async (run, snapshot) => {
-          this.announcedRunIds.delete(run.id);
+        onInvalidate: () => this.scheduleScrapeInvalidation(),
+        onTerminal: async (run, task) => {
           this.followUp.finished(run.id);
           const summary = (await this.persistence.getState()).repositories.scrapeRuns.summary(run);
-          const terminalStatus = summary?.disposition ?? snapshot.task.status;
+          const terminalStatus = summary?.disposition ?? task.status;
           this.addEvent(
             run.id,
             terminalStatus,
@@ -206,11 +195,11 @@ export class ScrapeService {
             id: run.id,
             kind: "scrape",
             rootId: run.rootId,
-            rootDisplayName: snapshot.task.rootDisplayName,
+            rootDisplayName: task.rootDisplayName,
             status: terminalStatus,
-            startedAt: snapshot.task.startedAt,
-            completedAt: snapshot.task.completedAt,
-            error: snapshot.task.error,
+            startedAt: task.startedAt,
+            completedAt: task.completedAt,
+            error: task.error,
             counts: {
               success: summary?.successCount ?? 0,
               failed: summary?.failedCount ?? 0,
@@ -237,16 +226,20 @@ export class ScrapeService {
     return result.snapshot;
   }
 
-  async liveRuns(): Promise<ScrapeLiveRunsResponse> {
-    return await (await this.runner()).liveRuns();
+  unfinishedFiles(): ReadonlySet<string> {
+    return this.runnerInstance?.unfinishedFiles() ?? new Set();
+  }
+
+  async liveRuns(input?: ScrapeSnapshotInput): Promise<ScrapeLiveRunsResponse> {
+    return await (await this.runner()).liveRuns(input);
   }
 
   async history(input?: ScrapeTaskControlInput): Promise<ScrapeHistoryResponse> {
     return await (await this.runner()).history(input);
   }
 
-  async snapshot(input: ScrapeTaskControlInput): Promise<ScrapeRunSnapshotDto> {
-    const snapshot = await (await this.runner()).getSnapshot(input.taskId);
+  async snapshot(input: ScrapeSnapshotInput): Promise<ScrapeRunSnapshotDto> {
+    const snapshot = await (await this.runner()).getSnapshot(input.taskId, input.known);
     if (!snapshot) throw new NotFoundError(`Scrape run not found: ${input.taskId}`);
     return snapshot;
   }
@@ -330,25 +323,10 @@ export class ScrapeService {
     await this.runnerInstance?.shutdown();
   }
 
-  private addEvent(runId: string, type: string, message: string, itemId?: string): TaskEventDto {
-    const createdAt = new Date();
-    const event: TaskEventDto = {
-      id: randomUUID(),
-      taskId: runId,
-      type,
-      message,
-      createdAt: createdAt.toISOString(),
-    };
-    if (this.runnerInstance) {
-      this.runnerInstance.recordLog(runId, {
-        level: type.includes("failed") ? "error" : "info",
-        message,
-        itemId: itemId ?? null,
-        timestamp: createdAt,
-      });
-    }
-    this.taskEvents.log(decorateTaskLog(event));
-    return event;
+  private addEvent(runId: string, type: string, message: string): void {
+    this.taskEvents.log(
+      decorateTaskLog({ id: randomUUID(), taskId: runId, type, message, createdAt: new Date().toISOString() }),
+    );
   }
 
   private scheduleScrapeInvalidation(): void {

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { type DiscoveryProgress, directoryTaskScopeSchema } from "@mdcz/shared/directoryTasks";
-import type { LogEntryDto, ScrapeLiveItemDto, ScrapeRunSnapshotDto } from "@mdcz/shared/serverDtos";
+import type { ScrapeLiveItemDto, ScrapeRunSnapshotDto } from "@mdcz/shared/serverDtos";
 import type { ScrapeRunItemSnapshot, ScrapeRunSnapshot } from "./ScrapeRunSession";
 
 export interface ScrapeSnapshotManifest {
@@ -18,9 +18,7 @@ export interface ScrapeSnapshotManifest {
 const isTerminalStatus = (status: ScrapeRunSnapshot["status"]): boolean =>
   status === "completed" || status === "failed" || status === "stopped" || status === "interrupted";
 
-const liveItemToDto = (manifest: ScrapeSnapshotManifest, item: ScrapeRunItemSnapshot): ScrapeLiveItemDto => {
-  const manifestItem = manifest.items.find((candidate) => candidate.id === item.id);
-  if (!manifestItem) throw new Error(`Scrape item not found in manifest: ${item.id}`);
+const liveItemToDto = (item: ScrapeRunItemSnapshot, manualUrl: string | null): ScrapeLiveItemDto => {
   const result = item.result;
   return {
     id: item.id,
@@ -37,20 +35,8 @@ const liveItemToDto = (manifest: ScrapeSnapshotManifest, item: ScrapeRunItemSnap
     outputRootId: result?.output?.rootId ?? null,
     outputRelativePath: result?.output?.relativePath ?? null,
     assets: result?.assets ?? [],
-    manualUrl: manifestItem.manualUrl ?? null,
-  };
-};
-
-const liveLogToDto = (runId: string, log: ScrapeRunSnapshot["logs"][number], index: number): LogEntryDto => {
-  const createdAt = log.timestamp.toISOString();
-  return {
-    id: `${runId}:live-log:${index}`,
-    taskId: runId,
-    type: "live-log",
-    message: log.message,
-    createdAt,
-    source: "runtime",
-    level: log.level === "error" ? "ERR" : log.level === "warn" ? "WARN" : "INFO",
+    manualUrl,
+    revision: item.revision,
   };
 };
 
@@ -60,10 +46,11 @@ export const toScrapeRunSnapshotDto = (input: {
   startedAt: Date | null;
   rootDisplayName: string;
   completedAt?: Date | null;
-}): ScrapeRunSnapshotDto => {
+}): Omit<ScrapeRunSnapshotDto, "libraryRevision"> => {
   const terminal = isTerminalStatus(input.snapshot.status);
   const completedAt = terminal ? (input.completedAt ?? new Date()) : null;
   const updatedAt = completedAt ?? new Date();
+  const manualUrls = new Map(input.manifest.items.map((item) => [item.id, item.manualUrl ?? null]));
   return {
     task: {
       id: input.snapshot.runId,
@@ -98,13 +85,12 @@ export const toScrapeRunSnapshotDto = (input: {
       input.manifest.directoryScopeJson && !input.manifest.manifestFixedAt
         ? { ...input.snapshot.progress, percent: null, totalItems: null }
         : { ...input.snapshot.progress },
-    items: input.snapshot.items.map((item) => liveItemToDto(input.manifest, item)),
+    items: input.snapshot.items.map((item) => liveItemToDto(item, manualUrls.get(item.id) ?? null)),
     latestStage: input.snapshot.latestStage
       ? {
           stage: input.snapshot.latestStage.stage,
           relativePath: input.snapshot.latestStage.relativePath,
         }
       : null,
-    logs: input.snapshot.logs.map((log, index) => liveLogToDto(input.snapshot.runId, log, index)),
   };
 };

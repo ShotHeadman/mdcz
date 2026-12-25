@@ -4,6 +4,7 @@ import type { CrawlerData } from "@mdcz/shared/types";
 import type { CheerioAPI } from "cheerio";
 
 import { extractAttr, extractList, extractText, parseDate } from "../../base/parser";
+import { parseMinutesToSeconds } from "../helpers";
 import { readFirstJsonLdRecord, readJsonLdRating } from "../jsonLd";
 
 export enum DmmCategory {
@@ -177,10 +178,7 @@ export const parseMonoLikeDetail = ($: CheerioAPI): Partial<CrawlerData> | null 
     ].map((url) => normalizeDmmSceneImageUrl(url)),
   );
 
-  const plot =
-    extractText($, ".wrapper-detailContents ~ div p.mg-b20") ??
-    extractText($, ".clear p") ??
-    extractText($, "meta[name='description']");
+  const plot = extractText($, ".wrapper-detailContents ~ div p.mg-b20") ?? extractText($, ".clear p");
 
   return {
     title,
@@ -193,6 +191,7 @@ export const parseMonoLikeDetail = ($: CheerioAPI): Partial<CrawlerData> | null 
     series,
     plot,
     release_date: release,
+    durationSeconds: parseMinutesToSeconds(extractDmmTableValue($, ["収録時間"])),
     rating: parseRating(extractText($, "p.d-review__average strong")?.replace(/点$/u, "")),
     thumb_url: thumbUrl,
     scene_images: sceneImages,

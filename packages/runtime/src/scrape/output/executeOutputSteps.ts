@@ -111,25 +111,16 @@ export const writePreparedNfo = async (input: {
   fileInfo: FileInfo;
   nfoGenerator: Pick<NfoGenerator, "writeNfo">;
   nfoPath?: string;
-  sourceVideoPath: string;
   localState?: NfoLocalState;
   sources?: SourceMap;
   videoMeta?: VideoMeta;
   buildTags?: NfoOptions["buildTags"];
-  probeVideoMetadata?: (sourcePath: string) => Promise<VideoMeta | undefined>;
-  onLog?: (message: string) => void;
-  startLogLabel?: string;
   writeFile?: (path: string, content: string) => Promise<void>;
 }): Promise<string | undefined> => {
   if (!(input.enabled && input.crawlerData && input.nfoPath)) {
     return undefined;
   }
 
-  if (input.startLogLabel) {
-    input.onLog?.(input.startLogLabel);
-  }
-
-  const videoMeta = input.videoMeta ?? (await input.probeVideoMetadata?.(input.sourceVideoPath));
   return await input.nfoGenerator.writeNfo(input.nfoPath, input.crawlerData, {
     assets: input.assets,
     buildTags: input.buildTags,
@@ -141,7 +132,7 @@ export const writePreparedNfo = async (input: {
     nfoNaming: input.naming.nfoNaming,
     titleNaming: input.config.naming,
     sources: input.sources,
-    videoMeta,
+    videoMeta: input.videoMeta,
     writeFile: input.writeFile,
   });
 };

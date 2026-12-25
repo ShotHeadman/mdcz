@@ -113,6 +113,7 @@ import type {
   ScrapeResultDetailResponse,
   ScrapeResultIdInput,
   ScrapeRunSnapshotDto,
+  ScrapeSnapshotInput,
   ScrapeStartInput,
   ScrapeTaskControlInput,
   ServerPathSuggestInput,
@@ -293,8 +294,8 @@ export interface ServerApiContract {
   scrape: {
     actorSyncStatus(): Promise<ActorSyncJobDto[]>;
     cancelActorSync(input: ActorSyncCancelInput): Promise<ScrapeMutationAckDto>;
-    liveRuns(): Promise<ScrapeLiveRunsResponse>;
-    snapshot(input: ScrapeTaskControlInput): Promise<ScrapeRunSnapshotDto>;
+    liveRuns(input?: ScrapeSnapshotInput): Promise<ScrapeLiveRunsResponse>;
+    snapshot(input: ScrapeSnapshotInput): Promise<ScrapeRunSnapshotDto>;
     removeRecord(input: FileActionInput): Promise<FileActionResponse>;
     history(input?: ScrapeTaskControlInput): Promise<ScrapeHistoryResponse>;
     nfoRead(input: NfoReadInput): Promise<NfoReadResponse>;

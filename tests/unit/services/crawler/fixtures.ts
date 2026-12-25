@@ -76,6 +76,7 @@ export class FixtureNetworkClient extends NetworkClient {
 
   override async postJson<TResponse>(url: string): Promise<TResponse> {
     const fixture = this.getFixture(url);
+    if (fixture instanceof Error) throw fixture;
     if (!fixture) {
       throw new Error(`Missing fixture for ${url}`);
     }

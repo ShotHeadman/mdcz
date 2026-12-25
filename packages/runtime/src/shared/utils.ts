@@ -36,27 +36,6 @@ export function parseRetryAfterMs(rawValue: string | null | undefined): number |
   return null;
 }
 
-export function readRetryAfterHeader(headers: unknown): string | null {
-  if (!headers) {
-    return null;
-  }
-
-  if (typeof headers === "object" && "get" in headers && typeof headers.get === "function") {
-    const value = headers.get("retry-after");
-    return typeof value === "string" ? value : null;
-  }
-
-  if (typeof headers === "object" && headers !== null) {
-    for (const [key, value] of Object.entries(headers as Record<string, unknown>)) {
-      if (key.toLowerCase() === "retry-after" && typeof value === "string") {
-        return value;
-      }
-    }
-  }
-
-  return null;
-}
-
 export function normalizeCode(value: string | undefined | null): string {
   if (!value) return "";
   return value

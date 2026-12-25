@@ -142,6 +142,8 @@ export interface PosterCut {
 
 export interface ScrapeResult {
   existingVersions?: number;
+  /** The published file has since been removed from the library. */
+  removed?: boolean;
   size?: number;
   resultId?: string;
   artworkRevision?: string;

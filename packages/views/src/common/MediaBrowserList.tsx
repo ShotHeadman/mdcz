@@ -1,10 +1,10 @@
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger, cn, ScrollArea } from "@mdcz/ui";
-import { CheckCircle2, Clock, LoaderCircle, PauseCircle, XCircle } from "lucide-react";
+import { CheckCircle2, CircleMinus, Clock, LoaderCircle, PauseCircle, XCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { useT } from "../i18n";
 
 export type MediaBrowserFilter = "all" | "success" | "failed";
-export type MediaBrowserItemStatus = "success" | "failed" | "processing" | "queued" | "paused" | "idle";
+export type MediaBrowserItemStatus = "success" | "failed" | "processing" | "queued" | "paused" | "skipped" | "idle";
 
 export interface MediaBrowserItem {
   id: string;
@@ -55,6 +55,10 @@ function StatusIcon({ status }: { status?: MediaBrowserItemStatus }) {
     return <Clock aria-label={t.media.browser.queued} className="h-4 w-4 shrink-0 text-muted-foreground/60" />;
   }
 
+  if (status === "skipped") {
+    return <CircleMinus aria-label={t.media.browser.skipped} className="h-4 w-4 shrink-0 text-muted-foreground/60" />;
+  }
+
   if (status === "paused") {
     return <PauseCircle aria-label={t.media.browser.paused} className="h-4 w-4 shrink-0 text-muted-foreground" />;
   }
@@ -64,7 +68,12 @@ function StatusIcon({ status }: { status?: MediaBrowserItemStatus }) {
 
 function MediaBrowserListItem({ item }: { item: MediaBrowserItem }) {
   return (
-    <ContextMenu>
+    // The menu's actions work on the selected movie, so opening it selects the row first.
+    <ContextMenu
+      onOpenChange={(open) => {
+        if (open) item.onClick();
+      }}
+    >
       <ContextMenuTrigger asChild>
         <div
           className={cn(
@@ -93,7 +102,16 @@ function MediaBrowserListItem({ item }: { item: MediaBrowserItem }) {
               {item.subtitle ? (
                 <div className="mt-1 truncate text-[13px] text-muted-foreground">{item.subtitle}</div>
               ) : null}
-              {item.errorText ? <div className="mt-1.5 truncate text-xs text-destructive">{item.errorText}</div> : null}
+              {item.errorText ? (
+                <div
+                  className={cn(
+                    "mt-1.5 truncate text-xs",
+                    item.status === "skipped" ? "text-muted-foreground" : "text-destructive",
+                  )}
+                >
+                  {item.errorText}
+                </div>
+              ) : null}
             </div>
             <StatusIcon status={item.status} />
           </button>

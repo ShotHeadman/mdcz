@@ -121,6 +121,9 @@ export const writeVerifiedFile = async (
   if ((await fileSystem.stat(destination)).size !== size) throw new Error(`Written file size mismatch: ${destination}`);
 };
 
+/** Equal for every spelling that a case-insensitive disk takes for the same file. */
+export const foldedPathKey = (value: string): string => path.resolve(value).normalize("NFC").toLowerCase();
+
 /** Removes `directory` if it is empty; false when it holds anything, is already gone, or cannot be removed. */
 export const removeEmptyDirectory = async (
   fileSystem: PublicationFileSystem,

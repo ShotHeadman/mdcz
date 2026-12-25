@@ -70,6 +70,8 @@ const IMAGE_HOST_FAILURE_POLICY: ImageHostCooldownFailurePolicy = {
   windowMs: IMAGE_HOST_COOLDOWN_MS,
   cooldownMs: IMAGE_HOST_COOLDOWN_MS,
 };
+/** Downloads running side by side fail together when their host has a hiccup; that is one failure, not several. */
+const IMAGE_HOST_FAILURE_BURST_MS = 1_000;
 const IMAGE_HOST_COOLDOWN_STATUS_CODES = new Set([408, 429]);
 
 const formatCooldownDetails = (cooldownUntil: number, remainingMs: number): string =>
@@ -121,6 +123,7 @@ export const getUrlHost = (url: string): string | null => {
 
 export class ImageHostCooldownTracker {
   private readonly loggedCooldownUntilByImageHost = new Map<string, number>();
+  private readonly countedFailureAtByImageHost = new Map<string, number>();
 
   constructor(
     private readonly store: ImageHostCooldownStore,
@@ -158,6 +161,7 @@ export class ImageHostCooldownTracker {
   resetAll(): void {
     this.store.clear?.();
     this.loggedCooldownUntilByImageHost.clear();
+    this.countedFailureAtByImageHost.clear();
   }
 
   recordFailure(url: string, reason?: string, status?: number): void {
@@ -165,6 +169,9 @@ export class ImageHostCooldownTracker {
     if (!host || this.store.isCoolingDown(host) || !shouldRecordImageHostFailure(status, reason)) {
       return;
     }
+    const now = Date.now();
+    if (now - (this.countedFailureAtByImageHost.get(host) ?? 0) < IMAGE_HOST_FAILURE_BURST_MS) return;
+    this.countedFailureAtByImageHost.set(host, now);
 
     const state = this.store.recordFailure(host, IMAGE_HOST_FAILURE_POLICY);
     if (state?.cooldownUntil) {

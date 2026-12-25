@@ -9,6 +9,7 @@ export const media: Messages["media"] = {
     },
     paused: "已暂停",
     queued: "等待中",
+    skipped: "已跳过",
   },
   imageOption: {
     unknown: "未知",

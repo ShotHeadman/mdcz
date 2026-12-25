@@ -18,20 +18,15 @@ describe("task executor", () => {
   it.each(["pause", "stop"] as const)("settles active work and stops queue admission on %s", async (action) => {
     const started = deferred();
     const release = deferred();
-    const invoked: number[] = [];
-    const applied: number[] = [];
-    const executor = new TaskExecutor<number, number>({
+    const settled: number[] = [];
+    const executor = new TaskExecutor<number>({
       concurrency: 1,
       runItem: async (item, { signal }) => {
-        invoked.push(item);
         started.resolve();
         if (action === "stop")
           await new Promise<void>((done) => signal.addEventListener("abort", () => done(), { once: true }));
         else await release.promise;
-        return item;
-      },
-      applyResult: async (_item, result) => {
-        applied.push(result);
+        settled.push(item);
       },
     });
     const run = executor.execute([1, 2, 3]);
@@ -39,37 +34,33 @@ describe("task executor", () => {
     executor[action]();
     release.resolve();
     await run;
-    expect(invoked).toEqual([1]);
-    expect(applied).toEqual(action === "pause" ? [1] : []);
+    expect(settled).toEqual([1]);
   });
 
-  it("applies sibling results concurrently and finalizes both when one fails", async () => {
-    const siblingApplied = deferred();
+  it("lets siblings settle and admits no more items when one fails", async () => {
+    const siblingFailed = deferred();
     const release = deferred();
-    const finalized: number[] = [];
+    const settledItems: number[] = [];
     let settled = false;
-    const executor = new TaskExecutor<number, number>({
+    const executor = new TaskExecutor<number>({
       concurrency: 2,
-      runItem: async (item) => item,
-      applyResult: async (item) => {
-        if (item === 1) await release.promise;
-        else {
-          siblingApplied.resolve();
+      runItem: async (item) => {
+        if (item === 2) {
+          siblingFailed.resolve();
           throw new Error("publication failed");
         }
-      },
-      finalizeResult: async (_item, result) => {
-        finalized.push(result);
+        await release.promise;
+        settledItems.push(item);
       },
     });
     const run = executor.execute([1, 2, 3]).finally(() => {
       settled = true;
     });
-    await siblingApplied.promise;
+    await siblingFailed.promise;
     expect(settled).toBe(false);
     release.resolve();
     await expect(run).rejects.toThrow("publication failed");
-    expect(finalized.sort()).toEqual([1, 2]);
+    expect(settledItems).toEqual([1]);
   });
 });
 
@@ -98,7 +89,7 @@ const executionFor = (): ScrapeRunExecution<ScrapeRunItem, string> => {
     ],
     concurrency: 1,
     prepareGroup: async (group) => ({ status: "prepared", prepared: group.members.map((item) => item.id).join(",") }),
-    checkTargets: async () => undefined,
+    claimTargets: async () => undefined,
     executePreparedGroup: async ({ group }) => ({
       results: group.members.map((item) => ({ itemId: item.id, result: resultFor(item) })),
     }),
@@ -161,6 +152,47 @@ describe("scrape movie groups", () => {
     const [preparedIn, executedIn] = networkScrapes;
     expect(preparedIn).toBeDefined();
     expect(executedIn).toBe(preparedIn);
+  });
+
+  it("publishes movies while later ones are looked up, and keeps lookups within reach of publishing", async () => {
+    const items = Array.from({ length: 20 }, (_, index) => ({
+      id: `m${index}`,
+      rootId: "root",
+      relativePath: `m${index}.mp4`,
+      sourcePath: `/media/m${index}.mp4`,
+    }));
+    const execution = executionFor();
+    execution.movieGroups = items.map((item) => ({ movieId: item.id, members: [item], assets: [] }));
+    const firstPublished = deferred();
+    const release = deferred();
+    let prepared = 0;
+    execution.prepareGroup = async (group) => {
+      // The second movie's lookup ends only after the first movie is in the library.
+      if (group.members[0].id === "m1") await firstPublished.promise;
+      prepared += 1;
+      return { status: "prepared", prepared: group.members[0].id };
+    };
+    const executePreparedGroup = execution.executePreparedGroup;
+    execution.executePreparedGroup = async (movie, signal) => {
+      if (movie.group.members[0].id === "m1") await release.promise;
+      return await executePreparedGroup(movie, signal);
+    };
+    const session = new ScrapeRunSession({
+      runId: "side-by-side",
+      totalItems: items.length,
+      prepare: async () => execution,
+      onSnapshot: (snapshot) => {
+        if (snapshot.items[0]?.status === "success") firstPublished.resolve();
+      },
+    });
+    await session.start();
+    // One movie published, one held in its download, ten waiting behind it.
+    await vi.waitFor(() => expect(prepared).toBe(12));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(prepared).toBe(12);
+    release.resolve();
+    await session.waitForIdle();
+    expect(session.snapshot()).toMatchObject({ status: "completed", progress: { completedItems: 20 } });
   });
 
   it("keeps a failed preparation's structured pending outcome while publishing independent movies", async () => {
@@ -248,10 +280,13 @@ describe("scrape movie groups", () => {
 
 describe("scrape execution policy", () => {
   it("uses configured concurrency and the shared rest gate", () => {
-    const policy = createScrapeExecutionPolicy({
-      ...defaultConfiguration,
-      scrape: { ...defaultConfiguration.scrape, threadNumber: 4, restAfterCount: 2, restDuration: 30 },
-    });
+    const policy = createScrapeExecutionPolicy(
+      {
+        ...defaultConfiguration,
+        scrape: { ...defaultConfiguration.scrape, threadNumber: 4, restAfterCount: 2, restDuration: 30 },
+      },
+      () => undefined,
+    );
     expect(policy.concurrency).toBe(4);
     expect(policy.restGate).not.toBeNull();
   });
@@ -291,6 +326,8 @@ describe("scrape execution policy", () => {
         });
         expect(calls).toEqual([
           "limit:127.0.0.1:8096:5:3",
+          "limit:pics.dmm.co.jp:5:4",
+          "limit:awsimgsrc.dmm.co.jp:5:4",
           ...hosts.map((host) => (javdbDelaySeconds ? `interval:${host}:2000:1:1` : `clear:${host}`)),
         ]);
       }

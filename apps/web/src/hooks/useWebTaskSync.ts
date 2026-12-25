@@ -1,19 +1,18 @@
 import type { MaintenanceActiveSessionSnapshot } from "@mdcz/shared/maintenanceTasks";
-import type { ScrapeLiveRunsResponse } from "@mdcz/shared/serverDtos";
+import type { ScrapeLiveRunsResponse, ScrapeRunSnapshotDto } from "@mdcz/shared/serverDtos";
 import { applyActorSyncJob } from "@mdcz/views/adapters";
 import { applyMaintenanceSessionSnapshot } from "@mdcz/views/state/maintenanceStore";
 import { createRefreshCoordinator } from "@mdcz/views/state/refreshCoordinator";
+import { useScrapeStore } from "@mdcz/views/state/scrapeStore";
 import { useWorkbenchTaskStore } from "@mdcz/views/state/workbenchTaskStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api, subscribeTaskNotifications } from "../client";
 import { refreshPendingQueries } from "../lib/pendingQueries";
 import { queryKeys } from "../lib/queryKeys";
-import { applyScrapeLiveRunsSnapshot, readScrapeRunsSnapshot } from "../taskHydration";
+import { applyScrapeLiveRunsSnapshot, readFinishedScrapeRuns, readScrapeRunsSnapshot } from "../taskHydration";
 
 const FAST_POLL_INTERVAL_MS = 2_000;
-const HEARTBEAT_TIMEOUT_MS = 60_000;
-const LIVENESS_CHECK_INTERVAL_MS = 2_000;
 
 let requestLiveRunsFromUi: (() => void) | null = null;
 let requestMaintenanceFromUi: (() => Promise<void>) | null = null;
@@ -35,11 +34,12 @@ export const useWebTaskSync = (): void => {
   const queryClient = useQueryClient();
   useEffect(() => {
     let closed = false;
-    let connectionOpen = false;
-    let lastDispatchAt = Date.now();
+    // A proxy can accept the connection and pass nothing on, so only a received event proves the stream works.
+    let streamAlive = false;
     let fastPollingTimer: ReturnType<typeof setInterval> | null = null;
-    const refreshErrors: Record<"actorSync" | "maintenance" | "scrape", string | null> = {
+    const refreshErrors: Record<"actorSync" | "finishedScrape" | "maintenance" | "scrape", string | null> = {
       actorSync: null,
+      finishedScrape: null,
       maintenance: null,
       scrape: null,
     };
@@ -69,8 +69,16 @@ export const useWebTaskSync = (): void => {
       onError: (error) => updateRefreshError("scrape", error),
       onSuccess: () => {
         updateRefreshError("scrape", null);
-        if (connectionOpen) stopFastPolling();
+        if (streamAlive) stopFastPolling();
       },
+    });
+    const finishedRunsCoordinator = createRefreshCoordinator<ScrapeRunSnapshotDto[]>({
+      read: readFinishedScrapeRuns,
+      apply: (runs) => {
+        if (!closed) runs.forEach(useScrapeStore.getState().setSnapshot);
+      },
+      onError: (error) => updateRefreshError("finishedScrape", error),
+      onSuccess: () => updateRefreshError("finishedScrape", null),
     });
     const maintenanceCoordinator = createRefreshCoordinator<MaintenanceActiveSessionSnapshot | null>({
       read: async () => await api.maintenance.getActiveSession(),
@@ -83,6 +91,9 @@ export const useWebTaskSync = (): void => {
     });
     const refreshLiveRuns = (): void => {
       void coordinator.request();
+    };
+    const refreshFinishedRuns = (): void => {
+      void finishedRunsCoordinator.request();
     };
     const refreshPending = (): void => {
       void refreshPendingQueries(queryClient);
@@ -111,9 +122,6 @@ export const useWebTaskSync = (): void => {
         void refreshMaintenanceSession();
       }, FAST_POLL_INTERVAL_MS);
     };
-    const recordDispatch = (): void => {
-      lastDispatchAt = Date.now();
-    };
 
     requestLiveRunsFromUi = refreshLiveRuns;
     const requestMaintenance = (): Promise<void> => maintenanceCoordinator.request();
@@ -123,24 +131,19 @@ export const useWebTaskSync = (): void => {
     void refreshMaintenanceSession();
 
     const unsubscribe = subscribeTaskNotifications({
-      onOpen: () => {
-        // The stream's own `ready` invalidation drives the reconnect refresh; reading here would
-        // race the server's first event and could resurrect state the stream is about to correct.
-        connectionOpen = true;
-        recordDispatch();
-      },
       onError: () => {
-        connectionOpen = false;
+        streamAlive = false;
         startFastPolling();
       },
       onHeartbeat: () => {
-        recordDispatch();
+        streamAlive = true;
         // The stream announces every change, so only a read that failed is worth repeating.
         if (refreshErrors.scrape) refreshLiveRuns();
+        if (refreshErrors.finishedScrape) refreshFinishedRuns();
         if (refreshErrors.maintenance) void refreshMaintenanceSession();
       },
       onNotification: (payload) => {
-        recordDispatch();
+        streamAlive = true;
         if (payload.kind === "actor-sync") {
           actorSyncPushes += 1;
           lastActorSyncPush.set(payload.job.runId, actorSyncPushes);
@@ -156,11 +159,12 @@ export const useWebTaskSync = (): void => {
           void queryClient.invalidateQueries({ queryKey: queryKeys.library.all });
           void queryClient.invalidateQueries({ queryKey: queryKeys.overview.all });
           void queryClient.invalidateQueries({ queryKey: queryKeys.scrape.results });
+          refreshLiveRuns();
+          refreshFinishedRuns();
         }
         if (reconnected || payload.resources.includes("activity"))
           void queryClient.invalidateQueries({ queryKey: queryKeys.activity.list });
         if (reconnected) {
-          refreshLiveRuns();
           void refreshMaintenanceSession();
           refreshPending();
           refreshActorSync();
@@ -173,17 +177,14 @@ export const useWebTaskSync = (): void => {
           void queryClient.invalidateQueries({ queryKey: queryKeys.library.stageNames });
       },
     });
-    const livenessTimer = setInterval(() => {
-      if (Date.now() - lastDispatchAt >= HEARTBEAT_TIMEOUT_MS) startFastPolling();
-    }, LIVENESS_CHECK_INTERVAL_MS);
 
     return () => {
       closed = true;
       coordinator.dispose();
+      finishedRunsCoordinator.dispose();
       maintenanceCoordinator.dispose();
       if (requestLiveRunsFromUi === refreshLiveRuns) requestLiveRunsFromUi = null;
       if (requestMaintenanceFromUi === requestMaintenance) requestMaintenanceFromUi = null;
-      clearInterval(livenessTimer);
       stopFastPolling();
       unsubscribe();
     };

@@ -72,7 +72,7 @@ describe("settings editor metadata and filtering", () => {
 
     const cases: Array<[string, boolean, string[]]> = [
       ["保留已有横版缩略图", false, ["download.keepThumb"]],
-      ["LLM 翻译提示词", false, ["translate.llmPrompt"]],
+      ["LLM 附加提示词", false, ["translate.llmInstructions"]],
       ["JavDB 请求延迟", false, []],
       ["JavDB 请求延迟", true, ["scrape.javdbDelaySeconds"]],
       ["fanza", false, ["scrape.sites"]],

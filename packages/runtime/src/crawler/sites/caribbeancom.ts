@@ -19,9 +19,7 @@ export class CaribbeancomCrawler extends BaseCrawler {
   }
 
   protected override async fetch(url: string, context: Context): Promise<string> {
-    return new TextDecoder("euc-jp", { fatal: true }).decode(
-      await this.gateway.fetchContent(url, this.createFetchOptions(context)),
-    );
+    return await this.gateway.fetchEucJpHtml(url, this.createFetchOptions(context));
   }
 
   protected async parseSearchPage(_context: Context, _$: CheerioAPI, searchUrl: string): Promise<SearchPageResolution> {

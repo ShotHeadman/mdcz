@@ -17,6 +17,7 @@ export const buildScrapeLiveItem = (overrides: Partial<ScrapeLiveItemDto> = {}):
   outputRelativePath: null,
   assets: [],
   manualUrl: null,
+  revision: 0,
   ...overrides,
 });
 
@@ -46,7 +47,7 @@ export const buildScrapeSnapshot = (overrides: Partial<ScrapeRunSnapshotDto> = {
   progress: { percent: 100, completedItems: 1, totalItems: 1 },
   items: [buildScrapeLiveItem()],
   latestStage: null,
-  logs: [],
+  libraryRevision: 0,
   ...overrides,
 });
 

@@ -332,6 +332,14 @@ export class LibraryRepository {
 
   constructor(private readonly database: PersistenceDatabase) {}
 
+  get revision(): number {
+    return this.database.libraryRevision();
+  }
+
+  entryRevision(id: string): number {
+    return this.database.libraryRevision(id);
+  }
+
   publicationRoots() {
     return this.database.db.select({ id: mediaRoots.id, hostPath: mediaRoots.hostPath }).from(mediaRoots).all();
   }
@@ -485,14 +493,14 @@ export class LibraryRepository {
 
   async touchEntry(id: string, refreshedAt = new Date()): Promise<LibraryEntryRecord> {
     this.database.db.update(libraryItems).set({ lastRefreshedAt: refreshedAt }).where(eq(libraryItems.id, id)).run();
-    this.database.libraryChanged();
+    this.database.libraryChanged(id);
     return await this.getEntryById(id);
   }
 
   async hideFromRecent(id: string, hiddenAt = new Date()): Promise<LibraryEntryRecord> {
     await this.getLibraryItem(id);
     this.database.db.update(libraryItems).set({ hiddenFromRecentAt: hiddenAt }).where(eq(libraryItems.id, id)).run();
-    this.database.libraryChanged();
+    this.database.libraryChanged(id);
     return await this.getEntryById(id);
   }
 
@@ -535,7 +543,7 @@ export class LibraryRepository {
       })
       .where(eq(libraryItemFiles.id, file.id))
       .run();
-    this.database.libraryChanged();
+    this.database.libraryChanged(file.itemId);
   }
 
   async getEntryByFileId(fileId: string): Promise<LibraryEntryRecord> {
@@ -559,7 +567,7 @@ export class LibraryRepository {
         this.database.db.delete(libraryItems).where(eq(libraryItems.id, id)).run();
       }
     })();
-    this.database.libraryChanged();
+    this.database.libraryChanged(...ids);
   }
 
   async getEntry(rootId: string, rootRelativePath: string): Promise<LibraryEntryRecord> {
@@ -615,6 +623,24 @@ export class LibraryRepository {
       const item = itemMap.get(id);
       return item ? [toLibraryEntryRecord(item, filesByItem.get(id) ?? [], assetsByItem.get(id) ?? [])] : [];
     });
+  }
+
+  /** Keyed by the asked file ids; files no longer in the library are left out. */
+  async getEntriesByFileIds(fileIds: readonly string[]): Promise<Map<string, LibraryEntryRecord>> {
+    const files = this.database.db
+      .select({ id: libraryItemFiles.id, itemId: libraryItemFiles.itemId })
+      .from(libraryItemFiles)
+      .where(inArray(libraryItemFiles.id, [...fileIds]))
+      .all();
+    const entries = new Map(
+      (await this.getEntriesByIds(files.map((file) => file.itemId))).map((entry) => [entry.id, entry]),
+    );
+    return new Map(
+      files.flatMap((file) => {
+        const entry = entries.get(file.itemId);
+        return entry ? [[file.id, entry] as const] : [];
+      }),
+    );
   }
 
   async getAvailabilityEntriesByIds(ids: string[]): Promise<LibraryAvailabilityEntryRecord[]> {

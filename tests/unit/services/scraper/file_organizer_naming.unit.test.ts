@@ -79,6 +79,20 @@ describe("FileOrganizer naming rules", () => {
         },
       },
       {
+        // Linux and macOS count bytes, so a title within the character limit can still be too long for them.
+        config: createConfig({
+          target: { folderTemplate: "{title}", fileTemplate: "{title}" },
+          naming: { folderNameMax: 255, fileNameMax: 255 },
+        }),
+        fileInfo: createFileInfo(),
+        crawlerData: createCrawlerData({ number: "ABCD-1234", title: "題".repeat(120) }),
+        assert: (plan: ReturnType<FileOrganizer["plan"]>) => {
+          const windows = process.platform === "win32";
+          expect(parse(plan.outputDir).base).toBe("題".repeat(windows ? 120 : 85));
+          expect(parse(plan.targetVideoPath).name).toBe("題".repeat(windows ? 120 : 60));
+        },
+      },
+      {
         config: createConfig({
           target: { folderTemplate: "{studio}/{number}", fileTemplate: "{studio} - {number}" },
         }),

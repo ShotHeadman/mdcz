@@ -25,7 +25,7 @@ const ENGINE_FIELDS = [
   "translate.baiduAppId",
   "translate.baiduSecretKey",
   "translate.baiduApiKey",
-  "translate.llmPrompt",
+  "translate.llmInstructions",
 ] as const;
 
 export function TranslateSection() {
@@ -79,7 +79,7 @@ export function TranslateSection() {
                 </SettingValues>
               </>
             )}
-            {shows("openai") && <PromptFieldWrapper name="translate.llmPrompt" caption={text.prompt} />}
+            {shows("openai") && <PromptFieldWrapper name="translate.llmInstructions" caption={text.instructions} />}
             <VerifyTranslationButton />
           </SettingTopic>
 
@@ -122,7 +122,7 @@ function VerifyTranslationButton() {
       baiduAppId: String(form.getValues("translate.baiduAppId") ?? ""),
       baiduSecretKey: String(form.getValues("translate.baiduSecretKey") ?? ""),
       baiduApiKey: String(form.getValues("translate.baiduApiKey") ?? ""),
-      llmPrompt: String(form.getValues("translate.llmPrompt") ?? ""),
+      llmInstructions: String(form.getValues("translate.llmInstructions") ?? ""),
       llm: form.getValues("llm") as LlmSettings,
     };
 

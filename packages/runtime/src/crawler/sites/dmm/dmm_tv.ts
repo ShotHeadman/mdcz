@@ -22,6 +22,7 @@ import {
   pickDmmVideoSearchResultContentId,
   toDmmVideoCrawlerData,
 } from "./dmmVideo";
+import { isNetworkWideFailure } from "./failureClassifier";
 import { parseDigitalDetail } from "./parsers";
 
 interface DmmTvContext extends Context {
@@ -103,6 +104,7 @@ export class DmmTvCrawler extends BaseDmmCrawler {
             };
           }
         } catch (error) {
+          if (isNetworkWideFailure(error)) throw error;
           const message = toErrorMessage(error);
           this.logger.debug(`DMM TV GraphQL-first searched detail miss for ${searchedDetailUrl}: ${message}`);
         }
@@ -126,10 +128,12 @@ export class DmmTvCrawler extends BaseDmmCrawler {
     try {
       return await this.gateway.fetchHtml(url, this.createFetchOptions(context));
     } catch (error) {
+      if (isNetworkWideFailure(error)) throw error;
       for (const fallbackUrl of getAlternativeDmmVideoDetailUrls(url)) {
         try {
           return await this.gateway.fetchHtml(fallbackUrl, this.createFetchOptions(context));
         } catch (fallbackError) {
+          if (isNetworkWideFailure(fallbackError)) throw fallbackError;
           const message = toErrorMessage(fallbackError);
           this.logger.debug(`DMM TV detail fallback miss for ${fallbackUrl}: ${message}`);
         }
@@ -230,6 +234,7 @@ export class DmmTvCrawler extends BaseDmmCrawler {
           return fallbackResult;
         }
       } catch (error) {
+        if (isNetworkWideFailure(error)) throw error;
         const message = toErrorMessage(error);
         this.logger.debug(`DMM TV detail parse fallback miss for ${fallbackUrl}: ${message}`);
       }
@@ -286,6 +291,7 @@ export class DmmTvCrawler extends BaseDmmCrawler {
             return detailUrl;
           }
         } catch (error) {
+          if (isNetworkWideFailure(error)) throw error;
           const message = toErrorMessage(error);
           this.logger.debug(`DMM VIDEO search miss for ${strategy.floor}/${term}: ${message}`);
         }

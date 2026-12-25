@@ -206,6 +206,11 @@ export class ImageDownloadService {
         if (bestCandidate && this.canSkipCandidateDownload(candidate, bestCandidate)) {
           continue;
         }
+        // The probe already retried these; with an image saved, a dead link is not worth asking again.
+        if (bestCandidate && !candidate.ok && (candidate.status === 0 || candidate.status >= 500)) {
+          failedUrls.push(candidate.url);
+          continue;
+        }
 
         const tempPath = ranked ? outputPath : `${outputPath}.candidate-${rank + 1}.part`;
         const downloaded = await this.downloadValidatedImageCandidate(candidate.url, tempPath, {

@@ -54,6 +54,18 @@ it("journals temporary paths and recovers only those: staging removed, parked so
       },
     ),
   ).rejects.toThrow("validation failed");
+  // A disk without hard links has the original step aside, on record until the publication ends.
+  const nfo = path.join(movie, "movie.nfo");
+  const link = vi.fn(async () => {
+    throw Object.assign(new Error("not supported"), { code: "EPERM" });
+  });
+  const beforeReplacement = store.list();
+  await new WriteOutput({ ...outputFileSystem, link }).install([{ targetPath: nfo, data: "<movie>2</movie>" }], {
+    commit: () =>
+      expect(store.list()).toContainEqual({ path: expect.stringContaining(".mdcz-backup-"), restoreTo: nfo }),
+  });
+  expect(store.list()).toEqual(beforeReplacement);
+
   const [leftover] = store.list();
   expect(leftover?.path).toContain(".mdcz-staging-");
   expect(existsSync(leftover?.path ?? "")).toBe(true);

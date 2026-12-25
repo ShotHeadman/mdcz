@@ -180,12 +180,12 @@ describe("R18DevCrawler", () => {
   });
 
   it("classifies not-found and malformed R18 JSON responses", async () => {
-    const alternateCombined = "https://r18.dev/videos/vod/movies/detail/-/combined=118ure00013/json";
+    const alternateCombined = "https://r18.dev/videos/vod/movies/detail/-/combined=h_113ure00013/json";
     const namespaced = createCrawler(
       new Map<string, unknown>([
         [COMBINED_URL, { results: [] }],
-        [LOOKUP_URL, { content_id: "118ure00013", dvd_id: "URE-013" }],
-        [alternateCombined, createDetailPayload({ content_id: "118ure00013" })],
+        [LOOKUP_URL, { content_id: "h_113ure00013", dvd_id: "URE-013" }],
+        [alternateCombined, createDetailPayload({ content_id: "h_113ure00013" })],
       ]),
     );
     expect((await namespaced.crawler.crawl({ number: "URE-013", site: Website.R18_DEV })).result).toMatchObject({

@@ -4,7 +4,7 @@ export const scrape = {
   stages: {
     discovering: "Scanning video files",
     prepare: "Fetching metadata",
-    "check-output": "Checking conflicts",
+    rest: "Resting before the next lookups",
     execute: "Organizing and archiving",
     search: "Searching",
     download: "Downloading assets",

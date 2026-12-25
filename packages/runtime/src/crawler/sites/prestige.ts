@@ -6,6 +6,7 @@ import { BaseCrawler } from "../base/BaseCrawler";
 import { movieNumbersMatch } from "../base/identity";
 import type { Context } from "../base/types";
 import type { CrawlerRegistration } from "../registration";
+import { parseMinutesToSeconds } from "./helpers";
 
 interface PrestigeSearchResponse {
   hits?: {
@@ -91,6 +92,7 @@ export class PrestigeCrawler extends BaseCrawler {
       series: data.series?.name,
       plot: data.body,
       release_date: data.sku?.[0]?.salesStartAt?.slice(0, 10),
+      durationSeconds: parseMinutesToSeconds(data.playTime),
       rating: undefined,
       thumb_url: toMedia(data.packageImage?.path),
       poster_url: toMedia(data.thumbnail?.path),

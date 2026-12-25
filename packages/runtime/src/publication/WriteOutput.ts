@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { spellingInsensitivePathKey as pathKey } from "@mdcz/media-store";
 import { type RuntimeLogger, runtimeLoggerService, toErrorMessage } from "../shared";
-import { CreatedDirectories, outputFileSystem, writeVerifiedFile } from "./outputFileSystem";
+import { CreatedDirectories, foldedPathKey, outputFileSystem, writeVerifiedFile } from "./outputFileSystem";
 import { isArtifactBackupPath, publicationJournal, TemporaryPaths } from "./publicationJournal";
 import { publicationPolicy } from "./publicationPolicy";
 import type { PublicationFileSystem } from "./types";
@@ -159,11 +159,11 @@ export class WriteOutput {
               () => false,
             ));
           if (!replacement.linkedBackup) {
-            if (direct) publicationJournal.record(backupPath, targetPath);
+            publicationJournal.record(backupPath, targetPath);
             try {
               await this.fileSystem.rename(targetPath, backupPath);
             } catch (error) {
-              if (direct) publicationJournal.forget(backupPath);
+              publicationJournal.forget(backupPath);
               throw error;
             }
           }
@@ -221,8 +221,18 @@ export class WriteOutput {
           .flatMap((artifact) => artifact.removeSourcesAfterCommit ?? [])
           .filter((sourcePath) => !targets.has(pathKey(sourcePath)) && !protectedMedia.has(pathKey(sourcePath))),
       );
+      const written = new Map(artifacts.map(({ targetPath }) => [foldedPathKey(targetPath), targetPath]));
       for (const sourcePath of obsoleteSources) {
         try {
+          // On a disk that ignores case, a file renamed only in case still answers to its old name.
+          const respelled = written.get(foldedPathKey(sourcePath));
+          if (respelled) {
+            const [source, target] = await Promise.all([
+              this.fileSystem.lstat(sourcePath),
+              this.fileSystem.lstat(respelled),
+            ]);
+            if (source.dev === target.dev && source.ino === target.ino) continue;
+          }
           await this.fileSystem.rm(sourcePath, { force: true });
         } catch (error) {
           this.logger.warn(`Published artifacts but failed to remove source ${sourcePath}: ${toErrorMessage(error)}`);
@@ -234,14 +244,15 @@ export class WriteOutput {
         for (const replacement of replacements.toReversed()) {
           const { backupPath, targetPath } = replacement;
           try {
-            if (backupPath && (replacement.installed || !replacement.linkedBackup))
+            // A record left behind would undo this restore on the next start.
+            if (backupPath && (replacement.installed || !replacement.linkedBackup)) {
               await this.fileSystem.rename(backupPath, targetPath);
-            else if (backupPath) temporaryPaths.add(backupPath);
-            else if (replacement.installed) await this.fileSystem.rm(targetPath, { force: true });
-            // The records of a direct write that failed would otherwise undo this restore on the next start.
-            if (replacement.direct) {
-              if (backupPath) publicationJournal.forget(backupPath);
-              else publicationJournal.forget(targetPath);
+              publicationJournal.forget(backupPath);
+            } else if (backupPath) {
+              temporaryPaths.add(backupPath);
+            } else if (replacement.installed) {
+              await this.fileSystem.rm(targetPath, { force: true });
+              publicationJournal.forget(targetPath);
             }
           } catch (restoreError) {
             this.logger.warn(

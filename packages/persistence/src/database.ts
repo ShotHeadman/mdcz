@@ -19,7 +19,9 @@ export interface PersistenceDatabaseConfig {
 export interface PersistenceDatabase {
   sqlite: Database.Database;
   db: BetterSQLite3Database<typeof schema>;
-  libraryChanged(): void;
+  libraryChanged(...entryIds: readonly string[]): void;
+  /** Grows with every library write; a movie's own is that of its last write, so a reader rereads only what changed. */
+  libraryRevision(entryId?: string): number;
   close(): void;
 }
 
@@ -36,10 +38,17 @@ export const createPersistenceDatabase = (config: PersistenceDatabaseConfig): Pe
     sqlite.pragma("foreign_keys = ON");
     sqlite.pragma("busy_timeout = 5000");
     sqlite.pragma("synchronous = FULL");
+    let libraryRevision = 0;
+    const entryRevisions = new Map<string, number>();
     return {
       sqlite,
       db: drizzle(sqlite, { schema }),
-      libraryChanged: config.onLibraryChange ?? (() => undefined),
+      libraryChanged: (...entryIds) => {
+        libraryRevision += 1;
+        for (const id of entryIds) entryRevisions.set(id, libraryRevision);
+        config.onLibraryChange?.();
+      },
+      libraryRevision: (entryId) => (entryId === undefined ? libraryRevision : (entryRevisions.get(entryId) ?? 0)),
       close: () => sqlite.close(),
     };
   } catch (error) {

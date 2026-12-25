@@ -101,18 +101,27 @@ const formatCensorshipType = (classification: MovieClassification): string => {
   return classification.uncensored ? "无码" : "有码";
 };
 
-const truncateSegment = (value: string, maxLength: number): string => {
-  const limit = Math.max(1, Math.trunc(maxLength));
-  if (value.length <= limit) {
-    return value;
-  }
-  return value.slice(0, limit).trim();
+// Only Windows counts characters; elsewhere a name holds 255 bytes, and most CJK characters take three.
+const FOLDER_NAME_BYTES = 255;
+// Leaves room for what is added to a file name: a part or language suffix, the extension, and the temporary
+// `.mdcz-staging-<uuid>.part` while it is written. The default limit of 60 characters always fits.
+const FILE_NAME_BYTES = 180;
+
+const truncateSegment = (value: string, maxLength: number, maxBytes: number): string => {
+  let end = Math.min(value.length, maxLength);
+  if (process.platform !== "win32") while (Buffer.byteLength(value.slice(0, end)) > maxBytes) end -= 1;
+  if (end === value.length) return value;
+  // A cut through a surrogate pair leaves half a character behind.
+  return value
+    .slice(0, end)
+    .replace(/[\uD800-\uDBFF]$/, "")
+    .trim();
 };
 
 const truncatePathSegments = (value: string, maxLength: number): string => {
   return value
     .split(/[\\/]+/u)
-    .map((segment) => truncateSegment(segment, maxLength))
+    .map((segment) => truncateSegment(segment, maxLength, FOLDER_NAME_BYTES))
     .filter((segment) => segment.length > 0)
     .join("/");
 };
@@ -221,6 +230,7 @@ export class NamingEngine {
     const fileBaseName = truncateSegment(
       buildSafeFileName(target.fileTemplate, templateData) || styledNumber,
       config.naming.fileNameMax,
+      FILE_NAME_BYTES,
     );
     const sourceBaseName = parse(sourceVideo.base).name;
     const nfoBaseName =

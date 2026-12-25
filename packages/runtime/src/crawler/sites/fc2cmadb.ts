@@ -56,7 +56,6 @@ export class Fc2CmaDbCrawler extends BaseFc2Crawler {
       releaseDate: parseDate(article.release_date),
       durationSeconds: parseClockDurationToSeconds(article.duration ?? undefined),
       thumbUrl: cover,
-      posterUrl: cover,
     });
   }
 }

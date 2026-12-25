@@ -12,7 +12,7 @@ describe("MGStageCrawler", () => {
 
     const searchHtml = `
       <html><body>
-        <a href="/product/product_detail/SSIS-999/">wrong</a>
+        <a href="/product/product_detail/ABP-750/">wrong</a>
         <a href="/product/product_detail/ABP_075/">detail</a>
       </body></html>
     `;

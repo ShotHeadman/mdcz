@@ -29,40 +29,55 @@ describe("applyScrapeLiveRunsSnapshot", () => {
     expect(useUIStore.getState().selectedResultId).toBe("root-1:ABC-001.mp4");
   });
 
-  it("fetches and retains the terminal snapshot when the run leaves liveRuns", async () => {
-    const status = "failed";
+  it("adds the changed items to a live run, then retains its terminal snapshot when the run leaves liveRuns", async () => {
+    const task = { ...buildScrapeSnapshot().task, id: "live-1", status: "running" as const, completedAt: null };
+    const first = buildScrapeLiveItem({ id: "first", status: "success", revision: 1 });
     const running = buildScrapeSnapshot({
-      task: { ...buildScrapeSnapshot().task, id: "live-1", status: "running", completedAt: null },
-      items: [buildScrapeLiveItem({ status: "processing" })],
+      task: { ...task, revision: 2 },
+      items: [first, buildScrapeLiveItem({ id: "second", status: "processing", revision: 2 })],
+      libraryRevision: 5,
     });
     applyScrapeLiveRunsSnapshot([running]);
     expect(selectScrapeTaskId(useScrapeStore.getState())).toBe("live-1");
 
-    const finished = buildFailedScrapeSnapshot({
-      task: { ...buildFailedScrapeSnapshot().task, id: "live-1", status },
-    });
-    vi.spyOn(api.scrape, "liveRuns").mockResolvedValue({ runs: [] });
-    const readTerminal = vi.spyOn(api.scrape, "snapshot").mockResolvedValue(finished);
+    const second = buildScrapeLiveItem({ id: "second", status: "failed", revision: 3 });
+    const readLive = vi
+      .spyOn(api.scrape, "liveRuns")
+      .mockResolvedValueOnce({
+        runs: [buildScrapeSnapshot({ task: { ...task, revision: 3 }, items: [second], libraryRevision: 6 })],
+      })
+      .mockResolvedValue({ runs: [] });
     applyScrapeLiveRunsSnapshot((await readScrapeRunsSnapshot()).runs);
-    expect(readTerminal).toHaveBeenCalledWith({ taskId: "live-1" });
+    expect(readLive).toHaveBeenLastCalledWith({ taskId: "live-1", known: { revision: 2, libraryRevision: 5 } });
+    expect(useScrapeStore.getState().snapshot).toMatchObject({ items: [first, second], libraryRevision: 6 });
+
+    const readTerminal = vi
+      .spyOn(api.scrape, "snapshot")
+      .mockResolvedValue(buildFailedScrapeSnapshot({ task: { ...task, status: "failed", revision: 4 }, items: [] }));
+    applyScrapeLiveRunsSnapshot((await readScrapeRunsSnapshot()).runs);
+    expect(readTerminal).toHaveBeenCalledWith({ taskId: "live-1", known: { revision: 3, libraryRevision: 6 } });
     expect(selectIsScraping(useScrapeStore.getState())).toBe(false);
-    expect(useScrapeStore.getState().snapshot?.items).toEqual(finished.items);
+    expect(useScrapeStore.getState().snapshot?.items).toEqual([first, second]);
     await readScrapeRunsSnapshot();
     expect(readTerminal).toHaveBeenCalledOnce();
     applyScrapeLiveRunsSnapshot([]);
-    expect(selectScrapeTaskId(useScrapeStore.getState())).toBe("live-1");
-    expect(useScrapeStore.getState().snapshot?.task.status).toBe(status);
+    expect(useScrapeStore.getState().snapshot?.task).toMatchObject({ id: "live-1", status: "failed" });
   });
 });
 
 describe("selectActiveLiveScrapeRun", () => {
-  it("retains the previously shown live run when it is still present", () => {
-    const paused = buildScrapeSnapshot({
-      task: { ...buildScrapeSnapshot().task, id: "paused-1", status: "paused", completedAt: null },
-    });
-    const running = buildScrapeSnapshot({
-      task: { ...buildScrapeSnapshot().task, id: "running-1", status: "running", completedAt: null },
-    });
-    expect(selectActiveLiveScrapeRun([running, paused], "paused-1")?.task.id).toBe("paused-1");
+  it("prefers the run already shown, then a running one, then the newest unfinished one", () => {
+    const run = (status: "paused" | "running" | "discovering" | "stopping", createdAt: string) =>
+      buildScrapeSnapshot({
+        task: { ...buildScrapeSnapshot().task, id: status, status, createdAt, completedAt: null },
+      });
+    const paused = run("paused", "2026-01-01T00:00:00.000Z");
+    const stopping = run("stopping", "2026-01-02T00:00:00.000Z");
+    const discovering = run("discovering", "2026-01-03T00:00:00.000Z");
+    const running = run("running", "2026-01-01T00:00:00.000Z");
+    expect(selectActiveLiveScrapeRun([running, paused], "paused")).toBe(paused);
+    expect(selectActiveLiveScrapeRun([discovering, running], "")).toBe(running);
+    expect(selectActiveLiveScrapeRun([paused, discovering, stopping], "")).toBe(discovering);
+    expect(selectActiveLiveScrapeRun([stopping], "")).toBe(stopping);
   });
 });

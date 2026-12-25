@@ -1,4 +1,4 @@
-import { classifyBlockedPage, SiteError } from "@mdcz/runtime/network";
+import { SiteError } from "@mdcz/runtime/network";
 import { normalizeText, uniqueStrings } from "@mdcz/runtime/shared";
 import { Website } from "@mdcz/shared/enums";
 import type { CrawlerData } from "@mdcz/shared/types";
@@ -39,20 +39,7 @@ export class DlGetchuCrawler extends BaseCrawler {
   }
 
   protected override async fetch(url: string, context: Context): Promise<string> {
-    const normalizedUrl = url.replace(/\/+(?=[?#]|$)/u, "");
-    const bytes = await this.gateway.fetchContent(normalizedUrl, this.createFetchOptions(context));
-    // DL Getchu serves EUC-JP; UTF-8 is attempted first so pure-ASCII or future UTF-8 pages decode cleanly.
-    let html: string;
-    try {
-      html = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    } catch {
-      html = new TextDecoder("euc-jp").decode(bytes);
-    }
-    const blocked = classifyBlockedPage(normalizedUrl, html);
-    if (blocked) {
-      throw new SiteError(blocked, `${blocked} page served for ${normalizedUrl}`);
-    }
-    return html;
+    return await this.gateway.fetchEucJpHtml(url.replace(/\/+(?=[?#]|$)/u, ""), this.createFetchOptions(context));
   }
 
   protected async parseSearchPage(_context: Context, _$: CheerioAPI, searchUrl: string): Promise<SearchPageResolution> {

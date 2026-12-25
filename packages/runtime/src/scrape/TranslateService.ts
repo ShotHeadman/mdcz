@@ -41,7 +41,7 @@ export class TranslateService {
   constructor(networkClient: RuntimeNetworkClient, options: TranslateServiceOptions = {}) {
     this.logger = options.logger ?? noopRuntimeLogger;
     const llmApiClient = options.llmApiClient ?? new LlmApiClient(networkClient);
-    this.openAiTranslator = new OpenAiTranslator(this.logger, llmApiClient, networkClient);
+    this.openAiTranslator = new OpenAiTranslator(llmApiClient, networkClient);
     this.translators = {
       google: new GoogleTranslator(networkClient).translate,
       deepl: new DeeplTranslator(networkClient).translate,

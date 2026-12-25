@@ -1,5 +1,5 @@
 import type { MediaLibraryRecord } from "@mdcz/persistence";
-import { buildComputedConfiguration } from "@mdcz/runtime/config";
+import { buildComputedConfiguration, siteNetworkKey } from "@mdcz/runtime/config";
 import { findNamingPolicy } from "@mdcz/runtime/library";
 import { buildCrawlerOptions } from "@mdcz/runtime/scrape";
 import { configurationSchema } from "@mdcz/shared/config";
@@ -9,7 +9,7 @@ import { DEFAULT_R18_METADATA_LANGUAGE } from "@mdcz/shared/r18";
 import { describe, expect, it } from "vitest";
 
 describe("buildComputedConfiguration", () => {
-  it("normalizes proxy settings for omitted protocols, explicit protocols, and no proxy", () => {
+  it("normalizes proxy settings and tells apart every way to reach a site", () => {
     const cases = [
       {
         configuration: configurationSchema.parse({
@@ -43,6 +43,16 @@ describe("buildComputedConfiguration", () => {
     for (const { configuration, expected } of cases) {
       expect(buildComputedConfiguration(configuration).proxyUrl).toBe(expected);
     }
+
+    const javdbKeys = [
+      {},
+      { proxyType: ProxyType.HTTP, proxy: "127.0.0.1:7890" },
+      { javdbCookie: "_jdb_session=ok" },
+      { javdbUrl: "https://mirror.example" },
+    ].map((network) =>
+      siteNetworkKey(buildComputedConfiguration(configurationSchema.parse({ network })), Website.JAVDB),
+    );
+    expect(new Set(javdbKeys).size).toBe(javdbKeys.length);
   });
 
   it("defaults and forwards the R18.dev metadata language preference", () => {

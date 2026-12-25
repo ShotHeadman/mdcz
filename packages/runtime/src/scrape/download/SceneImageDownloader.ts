@@ -3,6 +3,7 @@ import { readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { Website } from "@mdcz/shared/enums";
 import { throwIfAborted } from "../utils/abort";
+import { DMM_IMAGE_CONCURRENCY, DMM_IMAGE_HOSTS } from "../utils/dmmImage";
 import type { ImageDownloadService } from "./ImageDownloadService";
 import { getUrlHost, type ImageHostCooldownTracker } from "./ImageHostCooldownTracker";
 
@@ -83,7 +84,7 @@ export class SceneImageDownloader {
         `Trying ${setIndex === 0 ? "preferred" : "fallback"} scene image set ${setIndex + 1}/${input.sceneImageSets.length} (${setDetails}) with ${attemptedUrls.length} image(s)`,
       );
 
-      const downloadedPaths = await this.downloadSceneImageSet({
+      const { images: downloadedPaths, complete } = await this.downloadSceneImageSet({
         outputDir: input.outputDir,
         sceneFolder: input.sceneFolder,
         setIndex,
@@ -94,7 +95,7 @@ export class SceneImageDownloader {
         onSceneProgress: input.onSceneProgress,
       });
 
-      if (downloadedPaths.length === attemptedUrls.length) {
+      if (complete && downloadedPaths.length >= bestPaths.length) {
         await this.cleanupTemporarySceneImages(bestPaths);
         return downloadedPaths;
       }
@@ -123,28 +124,30 @@ export class SceneImageDownloader {
     dedupeAgainstPaths: string[];
     signal?: AbortSignal;
     onSceneProgress?: (downloaded: number, total: number) => void;
-  }): Promise<DownloadedSceneImage[]> {
-    if (input.urls.length === 0) {
-      return [];
-    }
-
+  }): Promise<{ images: DownloadedSceneImage[]; complete: boolean }> {
     throwIfAborted(input.signal);
 
     const results: Array<DownloadedSceneImage | null> = new Array(input.urls.length).fill(null);
     const temporaryPaths = new Set<string>();
     const coolingHosts = new Set<string>();
     const signatureCache = new Map<string, Promise<string | undefined>>();
-    const seenSignatures = new Set<string>(
+    const existingSignatures = new Set<string>(
       (
         await Promise.all(
           input.dedupeAgainstPaths.map(async (filePath) => await this.getFileSignature(filePath, signatureCache)),
         )
       ).filter((value): value is string => Boolean(value)),
     );
+    const seenSignatures = new Set<string>();
+    let existingCount = 0;
     let abandonSet = false;
     let nextIndex = 0;
-    const hostCount = new Set(input.urls.map((url) => getUrlHost(url) ?? url)).size;
-    const workerCount = Math.min(input.urls.length, Math.max(1, Math.min(input.maxConcurrent, hostCount)));
+    // Workers beyond what the hosts serve at once would queue behind a dead host and each wait for its timeout.
+    const hostSlots = [...new Set(input.urls.map((url) => getUrlHost(url) ?? url))].reduce(
+      (slots, host) => slots + (DMM_IMAGE_HOSTS.includes(host) ? DMM_IMAGE_CONCURRENCY : 1),
+      0,
+    );
+    const workerCount = Math.min(input.urls.length, input.maxConcurrent, hostSlots);
     const runWorker = async (): Promise<void> => {
       while (true) {
         throwIfAborted(input.signal);
@@ -176,7 +179,11 @@ export class SceneImageDownloader {
         }
 
         const signature = await this.getFileSignature(downloadResult.path, signatureCache);
-        if (signature && seenSignatures.has(signature)) {
+        const isExisting = signature !== undefined && existingSignatures.has(signature);
+        if (isExisting || (signature && seenSignatures.has(signature))) {
+          if (isExisting) {
+            existingCount += 1;
+          }
           await unlink(downloadResult.path).catch(() => undefined);
           continue;
         }
@@ -205,7 +212,8 @@ export class SceneImageDownloader {
       throw error;
     }
 
-    return results.filter((item): item is DownloadedSceneImage => Boolean(item));
+    const images = results.filter((item): item is DownloadedSceneImage => Boolean(item));
+    return { images, complete: images.length > 0 && images.length + existingCount === input.urls.length };
   }
 
   private getNextSceneImageCandidate(

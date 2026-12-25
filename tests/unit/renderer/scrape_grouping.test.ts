@@ -26,7 +26,7 @@ const createScrapeResult = (overrides: Partial<ScrapeResult> = {}): ScrapeResult
 });
 
 describe("scrape result multipart grouping", () => {
-  it("collapses same-directory multipart files into a single display group", () => {
+  it("collapses same-directory multipart files into a single display group with its own status", () => {
     const part1 = createScrapeResult({
       fileId: "part-1",
       fileName: "FC2-123456-cd1.mp4",
@@ -53,13 +53,14 @@ describe("scrape result multipart grouping", () => {
       fileId: "standalone-1",
       fileName: "ABC-123.mp4",
       relativePath: "ABC-123/ABC-123.mp4",
+      status: "skipped",
       crawlerData: { number: "ABC-123", title: "ABC Title", actors: [], genres: [], scene_images: [] },
       output: { rootId: "root-1", relativePath: "ABC-123/ABC-123.mp4" },
     });
 
     const groups = buildScrapeResultGroups([part1, standalone, part2]);
 
-    expect(groups).toHaveLength(2);
+    expect(groups.map((group) => group.status)).toEqual(["success", "skipped"]);
     const multiGroup = groups.find((group) => group.items.length === 2);
     expect(multiGroup).toBeDefined();
     expect(multiGroup?.items.map((item) => item.fileId)).toEqual(["part-1", "part-2"]);

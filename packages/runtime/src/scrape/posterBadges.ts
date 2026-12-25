@@ -164,7 +164,7 @@ export const isOwnPoster = async (
 ): Promise<boolean> => {
   if (record) return (await hashImageFile(posterPath)) === record.sha256;
   const [current, rebuilt] = await Promise.all([sharp(posterPath).metadata(), rebuildSize()]);
-  return rebuilt !== undefined && rebuilt.width === current.width && rebuilt.height === current.height;
+  return rebuilt?.width === current.autoOrient.width && rebuilt.height === current.autoOrient.height;
 };
 
 export interface LandscapeSources {

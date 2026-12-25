@@ -74,9 +74,7 @@ export function WorkbenchSetupAdapter({ onManageLibraries, ...options }: Workben
       onBrowseScanDir={browseDirectory ? () => void setup.chooseScanDir(browseDirectory) : undefined}
       onScanDirChange={setup.changeDraftDir}
       refreshDisabled={setup.refreshDisabled}
-      onRefreshScan={() => {
-        if (!setup.draftDirty) void setup.runScan();
-      }}
+      onRefreshScan={() => void setup.runScan()}
       onPresetChange={changeMaintenancePreset}
       onStart={start}
       onToggleCandidate={setup.toggleSelectedPath}

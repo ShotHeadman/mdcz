@@ -85,7 +85,6 @@ describe("H0930Crawler", () => {
       release_date: "2024-03-16",
       durationSeconds: 4050,
       thumb_url: "https://www.h0930.com/moviepages/gol205/images/movie.jpg",
-      poster_url: "https://www.h0930.com/moviepages/gol205/images/movie.jpg",
       trailer_url: "https://smovie.h0930.com/moviepages/gol205/sample.mp4",
     });
     expect(response.result.data.scene_images).toEqual([

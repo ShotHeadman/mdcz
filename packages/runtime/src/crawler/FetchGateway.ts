@@ -1,4 +1,9 @@
-import { type RuntimeNetworkClient, type RuntimeProbeResult, SiteError } from "@mdcz/runtime/network";
+import {
+  classifyBlockedPage,
+  type RuntimeNetworkClient,
+  type RuntimeProbeResult,
+  SiteError,
+} from "@mdcz/runtime/network";
 
 export interface FetchOptions {
   timeout?: number;
@@ -26,12 +31,22 @@ export class FetchGateway {
     return this.networkClient.getText(url, this.toHttpInit(options));
   }
 
-  async fetchContent(url: string, options: FetchOptions = {}): Promise<Uint8Array> {
+  /** Reads a page of a site that serves EUC-JP. UTF-8 comes first because block pages in between are written in it. */
+  async fetchEucJpHtml(url: string, options: FetchOptions = {}): Promise<string> {
     if (!this.networkClient.getContent) {
       throw new Error("Network client does not support binary content fetches");
     }
 
-    return this.networkClient.getContent(url, this.toHttpInit(options));
+    const bytes = await this.networkClient.getContent(url, this.toHttpInit(options));
+    let html: string;
+    try {
+      html = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      html = new TextDecoder("euc-jp").decode(bytes);
+    }
+    const blocked = classifyBlockedPage(url, html);
+    if (blocked) throw new SiteError(blocked, `${blocked} page served for ${url}`);
+    return html;
   }
 
   async fetchPostHtml(url: string, body: string, options: FetchOptions = {}): Promise<string> {

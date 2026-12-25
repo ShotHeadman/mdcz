@@ -5,6 +5,7 @@ export const pending = {
   title: "Pending",
   empty: "Nothing needs your attention.",
   loadFailed: (error: string) => `Could not load the pending list: ${error}`,
+  detailLoadFailed: (error: string) => `Could not load the details: ${error}`,
   kinds: {
     no_number: "No number recognized",
     not_found: "Not found on any site",
@@ -27,6 +28,7 @@ export const pending = {
   library: "Library",
   noLibrary: "No library",
   updated: (value: string) => `Updated ${value}`,
+  scraping: "In a scrape task",
   siteResultsTitle: "Site results",
   noSiteResults: "No site query records yet.",
   siteResult: {

@@ -1,6 +1,6 @@
 import type { SiteError } from "@mdcz/runtime/network";
 import { toErrorMessage } from "@mdcz/runtime/shared";
-import type { Website } from "@mdcz/shared/enums";
+import { Website } from "@mdcz/shared/enums";
 import type { CrawlerData } from "@mdcz/shared/types";
 import type { CheerioAPI } from "cheerio";
 import type { ContentType } from "../../../scrape/utils/movieClassification";
@@ -17,7 +17,7 @@ import {
   parseDmmVideoData,
   toDmmVideoCrawlerData,
 } from "./dmmVideo";
-import { classifyDmmDetailFailure } from "./failureClassifier";
+import { classifyDmmDetailFailure, isNetworkWideFailure } from "./failureClassifier";
 import { buildDmmHttpOptions, normalizeDmmCookieHeader } from "./SessionVault";
 
 type DmmFamilyWebsite = Website.DMM | Website.DMM_TV;
@@ -90,6 +90,8 @@ export abstract class BaseDmmCrawler extends BaseCrawler {
           return result;
         }
       } catch (error) {
+        // DMM still has its own pages to read when the video API refuses; DMM TV has nothing else.
+        if (website === Website.DMM_TV && isNetworkWideFailure(error)) throw error;
         const message = toErrorMessage(error);
         this.logger.debug(`${logLabel} miss for ${contentId}: ${message}`);
       }

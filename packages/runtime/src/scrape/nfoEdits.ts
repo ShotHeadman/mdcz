@@ -28,8 +28,8 @@ const nodeText = (node: unknown): string => {
 };
 
 /**
- * Hashes an element of a parsed or to-be-written `<movie>` node into letters only, because the NFO parser turns
- * numeric-looking text into numbers. Order is ignored: media servers may reorder genres and cast.
+ * Hashes an element of a parsed or to-be-written `<movie>` node. Order is ignored: media servers may reorder genres
+ * and cast.
  */
 export const fingerprintNfoField = (movie: Record<string, unknown>, field: NfoEditableField): string => {
   const values = (Array.isArray(movie[field]) ? movie[field] : [movie[field]])

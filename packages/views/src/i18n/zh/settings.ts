@@ -188,7 +188,7 @@ export const settings: Messages["settings"] = {
     scope: "字段与语言",
     service: "服务",
     appId: "APPID",
-    prompt: "提示词",
+    instructions: "附加提示词",
     baiduKeysHint: {
       general: "APPID 与密钥在百度翻译开放平台「开发者信息」页面查看。",
       llm: "APPID 在百度翻译开放平台「开发者信息」页面查看；API Key 在管理控制台「API Key 管理」页面创建。",

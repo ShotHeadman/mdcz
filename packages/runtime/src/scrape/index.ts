@@ -26,7 +26,6 @@ export * from "./output/updateLandscapeImage";
 export * from "./PosterCropService";
 export * from "./PosterWatermarkService";
 export * from "./posterBadges";
-export * from "./preflightScrapeTask";
 export * from "./registeredArtifacts";
 export * from "./restGate";
 export * from "./ScrapeRunner";

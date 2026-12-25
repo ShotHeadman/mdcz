@@ -111,7 +111,6 @@ export class PpvDatabankCrawler extends BaseFc2Crawler {
       title,
       studio: extractSellerName($),
       thumbUrl,
-      posterUrl: thumbUrl,
       plot: explanation && explanation !== title ? explanation : undefined,
       releaseDate: parseDate(extractMetaText($, "販売日")),
       durationSeconds: parseClockDurationToSeconds(extractMetaText($, "再生時間")),

@@ -137,7 +137,8 @@ const translateSchema = z.object({
   baiduAppId: z.string().default(""),
   baiduSecretKey: z.string().default(""),
   baiduApiKey: z.string().default(""),
-  llmPrompt: z.string().default("自动识别原文语言，将以下内容翻译为{lang}。只输出最终翻译结果。\\n{content}"),
+  /** Requirements added to the built-in translation prompts. */
+  llmInstructions: z.string().default(""),
   targetLanguage: translationTargetSchema,
 });
 

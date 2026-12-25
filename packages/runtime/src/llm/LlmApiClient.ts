@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type { LlmConnectionSettings } from "@mdcz/shared/config";
 import {
   type LlmApiFormat,
@@ -8,7 +9,7 @@ import {
   normalizeLlmBaseUrl,
 } from "@mdcz/shared/llm";
 import type { RuntimeJsonResponse, RuntimeNetworkClient, RuntimeRequestInit } from "../network";
-import { toErrorMessage } from "../shared";
+import { parseRetryAfterMs, runtimeLoggerService, toErrorMessage } from "../shared";
 
 export interface LlmTextRequest {
   model: string;
@@ -22,7 +23,11 @@ export interface LlmTextRequest {
   outputFormat: LlmOutputFormat;
   outputSchema?: LlmJsonSchema;
   timeout?: number;
+  /** How often to ask again after "too many requests". */
+  maxRetries?: number;
 }
+
+export type LlmRequestSettings = LlmConnectionSettings & Pick<LlmTextRequest, "maxRetries">;
 
 export interface LlmJsonSchema {
   name: string;
@@ -30,7 +35,7 @@ export interface LlmJsonSchema {
 }
 
 export const toLlmTextRequest = (
-  settings: LlmConnectionSettings,
+  settings: LlmRequestSettings,
   prompt: string,
   outputSchema?: LlmJsonSchema,
 ): LlmTextRequest => ({
@@ -45,6 +50,7 @@ export const toLlmTextRequest = (
   outputFormat: settings.outputFormat,
   outputSchema,
   timeout: Math.max(1, Math.trunc(settings.timeout)) * 1000,
+  maxRetries: settings.maxRetries,
 });
 
 interface ResponsesApiResponse {
@@ -94,12 +100,32 @@ export class LlmTransportError extends Error {
 
 /** Reasoning models may open with their thinking even when asked for the answer alone. */
 const LEADING_THINK_BLOCK = /^\s*<think>[\s\S]*?<\/think>/iu;
+const RETRY_AFTER_CAP_MS = 15_000;
 
 /** Requests go through the app's network client, so they follow its proxy. */
 export class LlmApiClient {
+  private readonly logger = runtimeLoggerService.getLogger("LlmApiClient");
+
   constructor(private readonly network: Pick<RuntimeNetworkClient, "postJsonDetailed">) {}
 
   async generateText(request: LlmTextRequest, signal?: AbortSignal): Promise<string | null> {
+    const maxRetries = request.maxRetries ?? 0;
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.requestText(request, signal);
+      } catch (error) {
+        if (!(error instanceof LlmApiError) || error.status !== 429 || attempt >= maxRetries) throw error;
+        const delayMs = Math.min(
+          parseRetryAfterMs(error.headers.get("retry-after")) ?? 1000 * 2 ** attempt,
+          RETRY_AFTER_CAP_MS,
+        );
+        this.logger.warn(`LLM request retrying after HTTP 429 (${attempt + 1}/${maxRetries}) in ${delayMs}ms`);
+        await sleep(delayMs, undefined, { signal });
+      }
+    }
+  }
+
+  private async requestText(request: LlmTextRequest, signal?: AbortSignal): Promise<string | null> {
     const choices = llmServiceChoices(request.serviceType);
     if (!choices.reasoning.includes(request.reasoning))
       throw new Error(

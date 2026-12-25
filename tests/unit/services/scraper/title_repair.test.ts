@@ -20,19 +20,19 @@ const crawlerData = (title: string, actors: string[] = []) => ({
 });
 
 describe("title repair", () => {
-  it("restores masked and euphemistic title words but only masked plot words", () => {
+  it("restores masked words in titles and plots", () => {
     const repaired = applyTextRepair(
       {
-        ...crawlerData("催●的●●相姦课程 痴×电车与麻*事件 合意なし"),
-        plot: "●っ払うと無理やり犯●れた。部屋に閉じ込められた",
+        ...crawlerData("催●的●●相姦课程 痴×电车与麻*事件 レ◯プ"),
+        plot: "●っ払うと無理やり犯●れた",
       },
       titleRepair,
     );
 
     expect(repaired).toMatchObject({
       title: "催眠的近親相姦课程 痴漢电车与麻薬事件 レイプ",
-      original_title: "催●的●●相姦课程 痴×电车与麻*事件 合意なし",
-      plot: "酔っ払うと無理やり犯された。部屋に閉じ込められた",
+      original_title: "催●的●●相姦课程 痴×电车与麻*事件 レ◯プ",
+      plot: "酔っ払うと無理やり犯された",
     });
   });
 

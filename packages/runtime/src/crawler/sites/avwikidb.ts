@@ -10,6 +10,7 @@ import { verifyMovieNumber } from "../base/identity";
 import type { AdapterDependencies, CrawlerInput, CrawlerResponse, SiteAdapter } from "../base/types";
 import type { FetchOptions } from "../FetchGateway";
 import type { CrawlerRegistration } from "../registration";
+import { parseMinutesToSeconds } from "./helpers";
 
 const AVWIKIDB_BASE_URL = "https://avwikidb.com";
 const AVWIKIDB_ACCEPT_LANGUAGE = "ja,en-US;q=0.9,en;q=0.8";
@@ -140,11 +141,6 @@ const parseDate = (value: unknown): string | undefined => {
   return parsed.toISOString().slice(0, 10);
 };
 
-const parseMinutesToSeconds = (value: unknown): number | undefined => {
-  const minutes = typeof value === "number" ? value : Number.parseFloat(asString(value) ?? "");
-  return Number.isFinite(minutes) && minutes > 0 ? minutes * 60 : undefined;
-};
-
 const readImageUrl = (imageUrl: unknown, keys: string[]): string | undefined => {
   if (typeof imageUrl === "string") {
     return asString(imageUrl);
@@ -179,7 +175,8 @@ const readSceneImages = (sampleImageUrl: unknown): string[] => {
     return [];
   }
 
-  return uniqueStrings([...readImageArray(sampleImageUrl.sample_l), ...readImageArray(sampleImageUrl.sample_s)]);
+  const large = readImageArray(sampleImageUrl.sample_l);
+  return large.length > 0 ? large : readImageArray(sampleImageUrl.sample_s);
 };
 
 const readSampleVideoUrlsJson = (value: unknown): string | undefined => {
@@ -299,11 +296,14 @@ export class AvwikidbCrawler implements SiteAdapter {
       return direct;
     }
 
+    // A page of an outdated site build answers "not found" just like a movie the site doesn't have.
     if (cachedBuildId) {
       this.buildId = null;
-      const retry = await this.fetchWorkData(number, input);
-      if (retry) {
-        return retry;
+      if ((await this.resolveBuildId(input)) !== cachedBuildId) {
+        const retry = await this.fetchWorkData(number, input);
+        if (retry) {
+          return retry;
+        }
       }
     }
 

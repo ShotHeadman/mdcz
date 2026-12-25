@@ -1,21 +1,6 @@
 import { createAbortError } from "./utils/abort";
 
-export interface ScrapeRestGateLogger {
-  info(message: string): void;
-}
-
-export interface ScrapeRestGateOptions {
-  restAfterCount?: number;
-  restDurationMs?: number;
-  restDurationSeconds?: number;
-  logger?: ScrapeRestGateLogger;
-}
-
 const sleepWithAbort = (durationMs: number, signal?: AbortSignal): Promise<void> => {
-  if (durationMs <= 0) {
-    return Promise.resolve();
-  }
-
   return new Promise((resolve, reject) => {
     if (!signal) {
       setTimeout(resolve, durationMs);
@@ -49,15 +34,11 @@ export class ScrapeRestGate {
 
   constructor(
     private readonly restAfterCount: number,
-    private readonly restDurationMs: number,
-    private readonly logger: ScrapeRestGateLogger = console,
+    private readonly restSeconds: number,
+    private readonly onRest: (message: string) => void,
   ) {}
 
   async waitBeforeStart(signal?: AbortSignal): Promise<void> {
-    if (this.restAfterCount <= 0 || this.restDurationMs <= 0) {
-      return;
-    }
-
     let release: ((value?: void | PromiseLike<void>) => void) | undefined;
     const next = new Promise<void>((resolve) => {
       release = resolve;
@@ -75,25 +56,10 @@ export class ScrapeRestGate {
         return;
       }
 
-      const durationSeconds = Math.max(1, Math.round(this.restDurationMs / 1000));
-      this.logger.info(`Reached ${completedCount} files; resting for ${durationSeconds}s`);
-      await sleepWithAbort(this.restDurationMs, signal);
+      this.onRest(`Reached ${completedCount} files; resting for ${this.restSeconds}s`);
+      await sleepWithAbort(this.restSeconds * 1000, signal);
     } finally {
       release?.();
     }
   }
 }
-
-export const createScrapeRestGate = (options: ScrapeRestGateOptions): ScrapeRestGate | null => {
-  const restAfterCount = Math.max(0, Math.trunc(options.restAfterCount ?? 0));
-  const restDurationMs =
-    options.restDurationMs === undefined
-      ? Math.max(0, Math.trunc(options.restDurationSeconds ?? 0)) * 1000
-      : Math.max(0, Math.trunc(options.restDurationMs));
-
-  if (restAfterCount <= 0 || restDurationMs <= 0) {
-    return null;
-  }
-
-  return new ScrapeRestGate(restAfterCount, restDurationMs, options.logger ?? console);
-};

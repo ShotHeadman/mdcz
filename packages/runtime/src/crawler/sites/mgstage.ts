@@ -16,7 +16,7 @@ type CheerioInput = Parameters<CheerioAPI>[0];
 
 export class MGStageCrawler extends BaseCrawler {
   static readonly numberPattern =
-    /^(?:\d{3}[A-Z]+|SIRO|LUXU|GANA|ARA|MAAN|SCUTE|S-CUTE|SPAY|KIRAY|NAMA|MIUM|ABF|ABP|ABW|ABS|CHN|ENF|ESK|MBM|MGT|PPT|RDT|STARS|SDDE|SDJS|SDAB)[-_]?\d+$/iu;
+    /^(?:\d{3}[A-Z]+|SIRO|LUXU|GANA|ARA|MAAN|SCUTE|S-CUTE|SPAY|KIRAY|NAMA|MIUM|ABF|ABP|ABW|ABS|CHN|ENF|ESK|MBM|MGT|PPT|RDT|TEM|TKT|YRH|FIV|SGA|KBI|NTR|NDY|STARS|SDDE|SDJS|SDAB)[-_]?\d+$/iu;
   site(): Website {
     return Website.MGSTAGE;
   }

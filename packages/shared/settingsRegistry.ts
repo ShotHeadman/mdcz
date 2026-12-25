@@ -139,7 +139,7 @@ const RAW_FIELD_REGISTRY = [
   { key: "translate.baiduAppId", anchor: "translate" },
   { key: "translate.baiduSecretKey", anchor: "translate", secret: true },
   { key: "translate.baiduApiKey", anchor: "translate", secret: true },
-  { key: "translate.llmPrompt", anchor: "translate" },
+  { key: "translate.llmInstructions", anchor: "translate" },
   { key: "translate.targetLanguage", anchor: "translate" },
   { key: "llm.brief", anchor: "llm" },
   { key: "llm.briefModel", anchor: "llm", secret: true },

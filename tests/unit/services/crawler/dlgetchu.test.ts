@@ -153,6 +153,7 @@ describe("DlGetchuCrawler", () => {
         new TextEncoder().encode("<html><head><title>Just a moment...</title></head><body>Cloudflare</body></html>"),
         "cloudflare",
       ],
+      [new TextEncoder().encode("<html><body>お住まいの地域からはご利用になれません</body></html>"), "region_blocked"],
       [
         "<html><head><meta property='og:url' content='https://dl.getchu.com/' /></head><body></body></html>",
         "parse_error",

@@ -94,7 +94,9 @@ export async function relinkLibraryFile(
           },
         });
       } else {
-        if (!meta || (asset.fileId === null && representative?.id !== fileId)) continue;
+        // The movie's NFO holds its whole length, which one part can't tell.
+        if (!meta || (asset.fileId === null && (representative?.id !== fileId || representative.partNumber !== null)))
+          continue;
         if (!(await lstat(path).catch(allowMissing))?.isFile()) continue;
         const xml = await readFile(path, "utf8");
         const data = mergeVideoMetadataXml(xml, meta, configuration.download.nfoIgnoreFields);

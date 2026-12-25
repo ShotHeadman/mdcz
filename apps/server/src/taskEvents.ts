@@ -28,6 +28,7 @@ export type TaskResource = Extract<TaskNotificationDto, { kind: "invalidate" }>[
 const COALESCED_RESOURCES = {
   library: { delayMs: 250, intervalMs: 3_000 },
   maintenance: { delayMs: 0, intervalMs: 500 },
+  pending: { delayMs: 250, intervalMs: 3_000 },
 } as const;
 
 export class TaskEventBus {

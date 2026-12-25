@@ -267,6 +267,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
       repositories: async () => (await persistence.getState()).repositories,
       mediaRoots,
       startScrape: async (input) => ({ taskId: (await scrape.start(input)).task.id }),
+      unfinishedFiles: () => scrape.unfinishedFiles(),
       getConfiguration: async () => await config.get(),
       updateConfiguration: async (patch) => await config.update(patch),
       maintenanceRuntime,

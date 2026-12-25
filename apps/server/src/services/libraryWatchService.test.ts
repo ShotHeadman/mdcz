@@ -208,8 +208,13 @@ describe("LibraryWatchService", () => {
       service.submitCloudDriveChanges([
         { action: "rename", isDir: true, sourceFile: "/cloud/inner/old", destinationFile: "/cloud/inner" },
       ]);
-      await harness.advance(5_000);
-      await harness.advance(120_000);
+      // Another transfer that never pauses must not hold back a file that is complete.
+      for (let elapsed = 0; elapsed < 300_000; elapsed += 4_000) {
+        await harness.advance(4_000);
+        service.submitCloudDriveChanges([
+          { action: "create", isDir: false, sourceFile: "/cloud/inner/transferring.part", destinationFile: "" },
+        ]);
+      }
       expect(harness.pending.upsert).toHaveBeenLastCalledWith(
         expect.objectContaining({ kind: "new_file", relativePath: "offline.mp4" }),
       );

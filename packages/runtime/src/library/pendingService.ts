@@ -49,6 +49,8 @@ export interface PendingServiceDependencies {
   repositories: () => Promise<PendingServiceRepositories>;
   mediaRoots: ConfiguredMediaRootService;
   startScrape: (input: ScrapeStartInput) => Promise<{ taskId: string }>;
+  /** The files live scrape tasks still have to finish, as `rootId\0relativePath`. */
+  unfinishedFiles: () => ReadonlySet<string>;
   getConfiguration: () => Promise<Configuration>;
   updateConfiguration: (patch: DeepPartial<Configuration>) => Promise<unknown>;
   maintenanceRuntime: Pick<MaintenanceRuntime, "applyLibraryEntry">;
@@ -66,10 +68,12 @@ export class PendingService {
     const repositories = await this.deps.repositories();
     const roots = new Map((await this.deps.mediaRoots.listRoots()).map((root) => [root.id, root]));
     const libraries = new Map(repositories.mediaLibraries.list().map((library) => [library.id, library.name]));
+    const unfinishedFiles = this.deps.unfinishedFiles();
     return {
       items: repositories.pending.list().map((item) => {
         const root = roots.get(item.rootId);
-        return this.toDto(item, root ? resolveRootRelativePath(root, item.relativePath) : item.relativePath, libraries);
+        const absolutePath = root ? resolveRootRelativePath(root, item.relativePath) : item.relativePath;
+        return this.toDto(item, absolutePath, libraries, unfinishedFiles);
       }),
     };
   }
@@ -80,7 +84,7 @@ export class PendingService {
     const root = await this.deps.mediaRoots.get(item.rootId);
     const libraries = new Map(repositories.mediaLibraries.list().map((library) => [library.id, library.name]));
     return {
-      item: this.toDto(item, resolveRootRelativePath(root, item.relativePath), libraries),
+      item: this.toDto(item, resolveRootRelativePath(root, item.relativePath), libraries, this.deps.unfinishedFiles()),
       siteResults: item.number
         ? repositories.siteResults
             .list(item.number)
@@ -98,15 +102,12 @@ export class PendingService {
     if (item.kind === "uncensored") throw new Error("This movie is published; confirm its type instead");
     const libraryId = input.libraryId ?? item.libraryId;
     if (!libraryId) throw new Error("Choose a library to scrape this file into");
-    const candidate = input.candidate === undefined ? undefined : this.candidates(item)[input.candidate];
-    if (input.candidate !== undefined && !candidate) throw new Error("The chosen work is not in this entry");
-    const manualUrl = candidate?.detailUrl ?? input.manualUrl;
     if (input.rule) await this.saveRule(input.rule, input.number);
     const { taskId } = await this.deps.startScrape({
       executionMode: "single",
       libraryId,
       refs: [{ rootId: item.rootId, relativePath: item.relativePath }],
-      ...(manualUrl ? { manualUrl } : {}),
+      ...(input.manualUrl ? { manualUrl: input.manualUrl } : {}),
       ...(input.number ? { number: input.number } : {}),
     });
     return { taskId };
@@ -285,7 +286,12 @@ export class PendingService {
       });
   }
 
-  private toDto(item: PendingItemRecord, absolutePath: string, libraries: ReadonlyMap<string, string>): PendingItemDto {
+  private toDto(
+    item: PendingItemRecord,
+    absolutePath: string,
+    libraries: ReadonlyMap<string, string>,
+    unfinishedFiles: ReadonlySet<string>,
+  ): PendingItemDto {
     return {
       id: item.id,
       kind: item.kind,
@@ -298,6 +304,7 @@ export class PendingService {
       number: item.number,
       detail: item.detail,
       candidates: this.candidates(item),
+      scraping: unfinishedFiles.has(`${item.rootId}\0${item.relativePath}`),
       createdAt: item.createdAt.toISOString(),
       updatedAt: item.updatedAt.toISOString(),
     };

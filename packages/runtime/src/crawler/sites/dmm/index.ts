@@ -1,7 +1,5 @@
-import { findSiteError } from "@mdcz/runtime/network";
 import { normalizeDmmNumberVariants, toErrorMessage } from "@mdcz/runtime/shared";
 import { Website } from "@mdcz/shared/enums";
-import { UNAVAILABLE_FAILURE_REASONS } from "@mdcz/shared/siteResults";
 import type { CrawlerData } from "@mdcz/shared/types";
 import { type CheerioAPI, load } from "cheerio";
 
@@ -14,7 +12,7 @@ import { BaseDmmCrawler, dmmPageTitle } from "./BaseDmmCrawler";
 import { toDmmMovieNumber } from "./contentId";
 import { addDistinctWork, ambiguousWorksError, type DmmWork, dmmDetailUrlWorkKey, isSameMaker } from "./distinctWorks";
 import { isDmmVideoLikeUrl } from "./dmmVideo";
-import { classifyDmmDetailFailure } from "./failureClassifier";
+import { classifyDmmDetailFailure, isNetworkWideFailure } from "./failureClassifier";
 import { DmmCategory, parseCategory, parseDigitalDetail, parseMonoLikeDetail } from "./parsers";
 
 interface DmmContext extends Context {
@@ -199,12 +197,6 @@ const collectDetailCandidates = (context: DmmContext, $: CheerioAPI, searchUrl: 
     .filter((item) => item.matchIndex >= 0)
     .sort((a, b) => a.matchIndex - b.matchIndex || a.candidate.order - b.candidate.order)
     .map((item) => item.candidate);
-};
-
-// A network-wide block or rate limit answers every remaining candidate the same way, so it must reach the provider.
-const isNetworkWideFailure = (error: unknown): boolean => {
-  const reason = findSiteError(error)?.reason;
-  return reason !== undefined && (UNAVAILABLE_FAILURE_REASONS.has(reason) || reason === "rate_limited");
 };
 
 export class DmmCrawler extends BaseDmmCrawler {

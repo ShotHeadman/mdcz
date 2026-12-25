@@ -117,7 +117,7 @@ test("submits directories without scanning and keeps explicit previews cancellab
   const input = screen.getByPlaceholder("请选择需要扫描的媒体目录");
   await input.fill("/next");
   await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
-  await expect.element(start).toBeDisabled();
+  await expect.element(start).toBeEnabled();
   triggerStart();
   await useWorkbenchSetupStore.getState().startTask?.();
   expect(onStartDirectory).toHaveBeenCalledTimes(3);
@@ -137,12 +137,10 @@ test("submits directories without scanning and keeps explicit previews cancellab
   await screen.getByRole("button", { name: "01 配置目录" }).click();
   await expect.element(input).toBeVisible();
   await input.fill("/changed");
-  await userEvent.keyboard("{Enter}");
-  await expect.poll(() => useWorkbenchSetupStore.getState().scanDir).toBe("/changed");
-  await expect.poll(() => cancelCandidates.mock.calls.length).toBe(1);
-  expect(requests).toHaveLength(1);
+  // Leaving the input commits the directory, so the one click also previews it.
   await screen.getByRole("button", { name: "预览文件" }).click();
   await expect.poll(() => requests.length).toBe(2);
+  expect(cancelCandidates).toHaveBeenCalledOnce();
   expect(scanCandidates).toHaveBeenLastCalledWith(
     expect.objectContaining({ scanDir: "/changed", libraryId: library.id }),
   );

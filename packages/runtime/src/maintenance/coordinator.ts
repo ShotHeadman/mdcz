@@ -644,11 +644,7 @@ export class MaintenanceSessionCoordinator {
     items: readonly TItem[],
     runItem: (item: TItem, context: TaskExecutorContext) => Promise<void>,
   ): Promise<void> {
-    const executor = new TaskExecutor<TItem, void>({
-      concurrency: this.concurrency,
-      runItem,
-      applyResult: async () => undefined,
-    });
+    const executor = new TaskExecutor<TItem>({ concurrency: this.concurrency, runItem });
     this.executor = executor;
     await executor.execute(items, this.sessionController.signal);
   }

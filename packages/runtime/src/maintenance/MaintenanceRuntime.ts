@@ -776,8 +776,6 @@ export class MaintenanceRuntime {
                 buildTags: buildMovieTags,
                 nfoGenerator: this.deps.nfoGenerator,
                 nfoPath: selectedLayout.nfoPath,
-                sourceVideoPath: entry.fileInfo.filePath,
-                sources: undefined,
                 writeFile,
               }),
       });

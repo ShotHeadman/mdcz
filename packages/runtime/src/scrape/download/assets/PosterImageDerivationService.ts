@@ -53,14 +53,8 @@ export class PosterImageDerivationService {
     const outputPath = options.posterPath ?? options.targetPath;
 
     try {
-      const source = sharp(sourcePath, { animated: false }).rotate();
-      const metadata = await source.metadata();
-      const width = metadata.width ?? 0;
-      const height = metadata.height ?? 0;
-      if (width <= 0 || height <= 0) {
-        throw new Error(`Unable to read image dimensions for ${sourcePath}`);
-      }
-
+      const source = sharp(sourcePath, { animated: false }).autoOrient();
+      const { width, height } = (await source.metadata()).autoOrient;
       // A portrait cover is already poster-shaped and is used whole.
       const cropRegion = resolveThumbToPosterCropRegion(width, height);
 
@@ -91,12 +85,7 @@ export class PosterImageDerivationService {
       if (posterStat.size < SMALL_POSTER_THRESHOLD_BYTES) {
         return "small";
       }
-      const metadata = await sharp(posterPath, { animated: false }).rotate().metadata();
-      const width = metadata.width ?? 0;
-      const height = metadata.height ?? 0;
-      if (width <= 0 || height <= 0) {
-        return "unreadable";
-      }
+      const { width, height } = (await sharp(posterPath, { animated: false }).metadata()).autoOrient;
       return resolveThumbToPosterCropRegion(width, height) ? "non_portrait" : "keep";
     } catch (error) {
       this.logger.warn(`Cannot inspect poster for ${posterPath}: ${toErrorMessage(error)}`);

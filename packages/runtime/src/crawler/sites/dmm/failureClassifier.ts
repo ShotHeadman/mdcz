@@ -1,4 +1,5 @@
-import { SiteError } from "@mdcz/runtime/network";
+import { findSiteError, SiteError } from "@mdcz/runtime/network";
+import { UNAVAILABLE_FAILURE_REASONS } from "@mdcz/shared/siteResults";
 
 const LOGIN_PATTERNS = [/fanza\s*ログイン/iu, /会員ログイン/iu, /\bログイン\b/iu, /\blogin\b/iu];
 
@@ -23,6 +24,12 @@ const isDmmUnrenderedShellHtml = (html: string): boolean => {
   const lowered = html.toLowerCase();
   const hasNextShellMarker = lowered.includes("self.__next_f.push") || lowered.includes("/_next/static/chunks/");
   return hasNextShellMarker && !hasDmmMetadataSignals(html);
+};
+
+/** A network-wide block or rate limit answers every remaining candidate the same way, so it must reach the provider. */
+export const isNetworkWideFailure = (error: unknown): boolean => {
+  const reason = findSiteError(error)?.reason;
+  return reason !== undefined && (UNAVAILABLE_FAILURE_REASONS.has(reason) || reason === "rate_limited");
 };
 
 /** Region blocks are recognized by the network layer; these are the DMM pages that only look like a detail page. */

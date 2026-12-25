@@ -64,10 +64,12 @@ export const mergeSiteData = (
   siteData: ReadonlyMap<Website, CrawlerData>,
   config: Configuration,
 ): Pick<AggregationResult, "data" | "sources" | "imageAlternatives"> => {
+  // Answers arrive in any order; fields without their own site priority follow the user's site order.
+  const rank = ([site]: [Website, CrawlerData]) => config.scrape.sites.indexOf(site) + 1 || Number.MAX_SAFE_INTEGER;
   const { data, sources, imageAlternatives } = new FieldAggregator(
     config.aggregation.fieldPriorities,
     config.aggregation.behavior,
-  ).aggregate(siteData);
+  ).aggregate(new Map([...siteData].sort((left, right) => rank(left) - rank(right))));
   return {
     data: applyTextRepair(data, config.titleRepair),
     sources,
