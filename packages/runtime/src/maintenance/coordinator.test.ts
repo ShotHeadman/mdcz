@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -195,7 +195,7 @@ describe("MaintenanceSessionCoordinator", () => {
     expect(await fixture.coordinator.getActiveSession()).toMatchObject({
       status: "discovering",
       totalEntries: null,
-      refs: [],
+      previews: [],
     });
     expect(fixture.runtime.scanRefs).not.toHaveBeenCalled();
     await expect(fixture.coordinator.pause(handle.session.id)).rejects.toThrow(
@@ -225,7 +225,7 @@ describe("MaintenanceSessionCoordinator", () => {
       expect(vi.mocked(fixture.runtime.createSession).mock.calls.at(-1)?.[0].configuration).toEqual(
         defaultConfiguration,
       );
-      expect((await fixture.coordinator.getActiveSession())?.refs).toEqual(
+      expect((await fixture.coordinator.getActiveSession())?.previews.flatMap(({ refs }) => refs)).toEqual(
         outcome === "empty" || outcome === "failed" ? [] : [ref("new.mp4")],
       );
     }
@@ -335,7 +335,7 @@ describe("MaintenanceSessionCoordinator", () => {
     });
     const batch = await handle.completion;
 
-    expect(handle.session).toMatchObject({ phase: "preview", refs: [ref("one.mp4")] });
+    expect(handle.session).toMatchObject({ phase: "preview", previews: [{ refs: [ref("one.mp4")] }] });
     expect(fixture.events).toContainEqual({
       kind: "session-changed",
       session: expect.objectContaining({
@@ -824,22 +824,28 @@ describe("MaintenanceSessionCoordinator", () => {
           "The same movie contains duplicate part numbers; renumber the extra files, or move them to another folder. ABC-456 in nested: part #1: ABC-456-CD01.mkv [-CD01], ABC-456-CD1.mp4 [-CD1]",
       },
       {
-        relativePath: "nested/ABC-789-CD1.mp4",
+        relativePath: "nested/ABC-789-4K.avi",
         status: "blocked",
         error: `The same movie contains both multi-part and standalone files; rename the standalone files as parts, or move them to another folder. ABC-789 in nested: multi-part ABC-789-CD1.mp4 [-CD1]; standalone ${versions.slice(0, 5).join(", ")}, +1 more`,
       },
     ]);
 
-    // Previewing the blocked movie again sends the one file it is listed under, and must find the conflict again.
-    const { rootId, relativePath, error } = items[2];
-    const repeated = await fixture.coordinator.startPreview({
-      rootId: parent.id,
-      presetId: "import_local",
-      refs: [{ rootId, relativePath }],
-    });
-    expect(await repeated.completion).toMatchObject({
-      session: { status: "failed", error: "Maintenance preview failed for all items" },
-      items: [{ relativePath, status: "blocked", error }],
-    });
+    // Previewing again names every file, and those renamed or moved away to end a conflict no longer count.
+    const refs = (await fixture.coordinator.getActiveSession())?.previews.flatMap((item) => item.refs) ?? [];
+    expect(refs).toHaveLength(names.length + 2 + versions.length + 1);
+    await rename(join(directory, "nested", "ABC-456-CD01.mkv"), join(directory, "nested", "ABC-456-CD2.mkv"));
+    for (const name of versions.slice(1)) await rm(join(directory, "nested", name));
+    await rename(join(directory, "nested", versions[0]), join(directory, "nested", "ABC-789-CD2.avi"));
+    const resolved = await fixture.coordinator.startPreview({ rootId: parent.id, presetId: "import_local", refs });
+    expect(
+      (await resolved.completion).items.map(({ status, movieGroup }) => [
+        status,
+        ...movieGroup.files.map((file) => file.relativePath),
+      ]),
+    ).toEqual([
+      ["ready", ...names.map((name) => `nested/${name}`)],
+      ["ready", "nested/ABC-456-CD1.mp4", "nested/ABC-456-CD2.mkv"],
+      ["ready", "nested/ABC-789-CD1.mp4", "nested/ABC-789-CD2.avi"],
+    ]);
   });
 });

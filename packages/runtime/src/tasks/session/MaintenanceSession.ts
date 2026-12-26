@@ -456,15 +456,15 @@ export class MaintenanceSession {
       presetId: this.presetId,
       phase: this.phaseValue,
       status: this.statusValue,
-      refs: [...this.previews.values()].map(({ rootId, relativePath }) => ({ rootId, relativePath })),
       ...this.progress(),
       timestamps: { ...this.timestamps },
       error: this.errorValue,
       previews: [...this.previews.values()]
         .filter((preview) => preview.status !== "applied")
         .sort(byPath)
-        .map(({ files: _files, movieGroup: _movieGroup, ...preview }) => ({
+        .map(({ files: _files, movieGroup, ...preview }) => ({
           ...preview,
+          refs: movieGroup.files.map(({ rootId, relativePath }) => ({ rootId, relativePath })),
           entry: { ...preview.entry, nfoLocalState: undefined },
         })),
       currentBatch: this.currentBatch

@@ -462,9 +462,7 @@ export class MaintenanceSessionCoordinator {
         const members = group.members.toSorted((left, right) =>
           refKey(left.source).localeCompare(refKey(right.source)),
         );
-        // Previewing again sends only this file, and a standalone one would leave the parts it conflicts with behind.
-        const conflicting = group.error && members.find((member) => member.error || member.fileInfo.part);
-        const { source: ref, fileId } = conflicting || members[0];
+        const { source: ref, fileId } = members[0];
         const filePath = await pathOf(ref);
         const currentDir = dirname(filePath);
         return {

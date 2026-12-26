@@ -56,12 +56,12 @@ describe("MaintenanceSession", () => {
     session.commitPreview(one.id, { status: "ready" });
     const first = session.snapshot();
     expect(first).toMatchObject({ status: "running", completedEntries: 2, successCount: 1 });
-    const [firstRef] = first.refs;
     const [firstPreview] = first.previews;
+    const [firstRef] = firstPreview?.refs ?? [];
     if (!firstRef || !firstPreview) throw new Error("Expected preview snapshot");
     firstRef.relativePath = "mutated.mp4";
     firstPreview.status = "failed";
-    expect(session.snapshot().refs[0]).toEqual({ rootId: "root-1", relativePath: "one.mp4" });
+    expect(session.snapshot().previews[0]?.refs).toEqual([{ rootId: "root-1", relativePath: "conflicting.mp4" }]);
     expect(session.snapshot().successCount).toBe(1);
 
     vi.advanceTimersByTime(5_000);

@@ -28,16 +28,6 @@ type MetadataLocation = {
   filenameRules?: FilenameRules;
 };
 
-const fileExists = async (path: string, inventory: DirectoryInventory): Promise<boolean> => {
-  try {
-    const s = await inventory.stats(path);
-    return s.isFile();
-  } catch (error) {
-    if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return false;
-    throw error;
-  }
-};
-
 const buildMovieBaseNameCandidates = (input: {
   fileName: string;
   part?: { suffix: string };
@@ -70,7 +60,7 @@ const buildMovieBaseNameCandidates = (input: {
 
 const findFirstExistingPath = async (paths: string[], inventory: DirectoryInventory): Promise<string | undefined> => {
   for (const path of paths) {
-    if (await fileExists(path, inventory)) {
+    if (await inventory.isFile(path)) {
       return path;
     }
   }
@@ -79,7 +69,7 @@ const findFirstExistingPath = async (paths: string[], inventory: DirectoryInvent
 };
 
 const listExistingPaths = async (paths: string[], inventory: DirectoryInventory): Promise<string[]> => {
-  const existing = await Promise.all(paths.map((path) => fileExists(path, inventory)));
+  const existing = await Promise.all(paths.map((path) => inventory.isFile(path)));
   return paths.filter((_, index) => existing[index]);
 };
 
@@ -308,7 +298,7 @@ export class LocalScanService {
     // Other tools make this image too and MDCz draws a lost one again, so the disk decides and not the library.
     const [found] = await inventory.files(assetDir, (name) => fileNames.some((names) => names.landscape === name));
     const landscape =
-      listed.landscape && (await fileExists(listed.landscape, inventory))
+      listed.landscape && (await inventory.isFile(listed.landscape))
         ? listed.landscape
         : found && join(assetDir, found.name);
     const recorded = uniqueDefinedPaths([

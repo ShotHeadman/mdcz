@@ -169,7 +169,6 @@ export interface MaintenanceActiveSessionSnapshot extends MaintenanceSessionProg
   presetId: MaintenancePresetId;
   phase: MaintenanceSessionPhase;
   status: MaintenanceSessionStatus;
-  refs: MaintenanceSessionRef[];
   timestamps: {
     createdAt: Date;
     updatedAt: Date;
@@ -180,7 +179,12 @@ export interface MaintenanceActiveSessionSnapshot extends MaintenanceSessionProg
   };
   error: string | null;
   /** Without the scanned members and their registered assets, which only applying needs. */
-  previews: Array<Omit<MaintenanceSessionPreview, "files" | "movieGroup">>;
+  previews: Array<
+    Omit<MaintenanceSessionPreview, "files" | "movieGroup"> & {
+      /** Every file of the movie, which previewing it again has to name. */
+      refs: MaintenanceSessionRef[];
+    }
+  >;
   currentBatch: {
     id: string;
     items: Array<{

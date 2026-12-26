@@ -207,7 +207,7 @@ describe("buildServer maintenance integration", () => {
       totalEntries: 3,
       directoryScope: { scanDir: source, recursive: true },
     });
-    expect(session?.refs.map((ref) => ref.relativePath).sort()).toEqual([
+    expect(session?.previews.map((preview) => preview.relativePath).sort()).toEqual([
       "ABC-123.mp4",
       "DEF-456.mp4",
       "holiday-video.mp4",

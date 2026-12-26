@@ -18,6 +18,7 @@ export interface MovieMember {
   ownerId?: string;
   manualScrape?: ManualScrapeOptions;
   uncensoredChoice?: UncensoredChoice;
+  missing: boolean;
   error?: string;
 }
 export interface MovieGroup<TMember = MovieMember> {
@@ -52,8 +53,10 @@ const listed = (items: readonly string[], separator: string): string =>
     separator,
   );
 
-/** Says which files of one movie contradict each other, so they can be found in a large library. */
-const findConflict = (members: readonly MovieMember[]): string | undefined => {
+/** Why the movie can't be processed. A conflict names its files, so they can be found in a large library. */
+const findError = (members: readonly MovieMember[]): string | undefined => {
+  const failed = members.find((member) => member.error);
+  if (failed) return failed.error;
   const [first] = members;
   const directory = dirname(first.source.relativePath);
   const movie = directory === "." ? first.fileInfo.number : `${first.fileInfo.number} in ${directory}`;
@@ -99,8 +102,7 @@ export const groupMovieMembers = (members: readonly MovieMember[]): MovieGroup[]
       group.members.push(member);
     groups.set(key, group);
   }
-  for (const group of groups.values())
-    group.error = group.members.find((member) => member.error)?.error ?? findConflict(group.members);
+  for (const group of groups.values()) group.error = findError(group.members);
   return [...groups.values()];
 };
 
@@ -124,9 +126,11 @@ const inspectMember = async (
     canonicalDirectory: filesystemPathKey(dirname(entryPath)),
     manualScrape: ref.manualScrape,
     uncensoredChoice: ref.uncensoredChoice,
+    missing: false,
   };
   try {
     await inventory.admitRefs([ref], resolveRoot);
+    member.missing = !(await inventory.isFile(filePath));
   } catch (error) {
     member.error = error instanceof Error ? error.message : String(error);
   }
@@ -260,7 +264,13 @@ export const admitMaintenanceGroups = async (input: {
     },
   });
   const groups = groupMovieMembers(members);
-  for (const group of groups)
+  for (const group of groups) {
+    // Previewing again names every file the movie had, and renaming one to end a conflict leaves its old name behind.
+    const present = group.members.filter((member) => member.ownerId || !member.missing);
+    if (present.length > 0 && present.length < group.members.length) {
+      group.members = present;
+      group.error = findError(present);
+    }
     group.assets = locations
       .filter((entry) => entry.movieId === group.movieId && entry.kind !== "video")
       .map((entry) => ({
@@ -270,5 +280,6 @@ export const admitMaintenanceGroups = async (input: {
         kind: entry.kind,
         published: Boolean(entry.published),
       }));
+  }
   return groups;
 };

@@ -45,7 +45,7 @@ interface MaintenanceState {
   reset(): void;
 }
 
-const previewFileId = (preview: MaintenanceActiveSessionSnapshot["previews"][number]): string =>
+export const previewFileId = (preview: MaintenanceActiveSessionSnapshot["previews"][number]): string =>
   preview.entry ? `${preview.rootId}:${preview.relativePath}` : preview.relativePath;
 
 const withDraftEdits = (
