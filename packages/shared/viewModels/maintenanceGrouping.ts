@@ -5,6 +5,7 @@ import type {
   MaintenanceAddition,
   MaintenanceItemResult,
   MaintenancePreviewItem,
+  NfoTitleUpdate,
   PathDiff,
   PosterRebuild,
 } from "@mdcz/shared/types";
@@ -55,6 +56,7 @@ interface MaintenanceGroupPreviewState {
   ready: boolean;
   poster?: PosterRebuild;
   landscape?: LandscapeUpdate;
+  nfoTitle?: NfoTitleUpdate;
   additions: MaintenanceAddition[];
   translationError?: string;
 }
@@ -267,6 +269,7 @@ const buildPreviewState = (
     // The parts of a movie share its metadata and images, so they agree.
     poster: group.previewItems.find((preview) => preview.poster)?.poster,
     landscape: group.previewItems.find((preview) => preview.landscape)?.landscape,
+    nfoTitle: group.previewItems.find((preview) => preview.nfoTitle)?.nfoTitle,
     additions: group.previewItems.find((preview) => preview.additions?.length)?.additions ?? [],
     translationError: group.previewItems.find((preview) => preview.translationError)?.translationError,
   };

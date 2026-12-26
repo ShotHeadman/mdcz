@@ -55,6 +55,7 @@ const toRuntimePreview = (entry: LocalScanEntry): MaintenancePreviewResult => ({
   pathDiff: null,
   poster: undefined,
   landscape: undefined,
+  nfoTitle: undefined,
   additions: [],
   proposedCrawlerData: {
     title: entry.fileId,
@@ -625,6 +626,7 @@ describe("MaintenanceSessionCoordinator", () => {
         ...(await previewPaths(input)),
         poster: "redraw" as const,
         landscape: undefined,
+        nfoTitle: undefined,
         additions: [],
       })),
       applyEntry: vi.fn(async ({ entry }) => ({ status: "failed" as const, error: entry.fileId })),
@@ -765,12 +767,13 @@ describe("MaintenanceSessionCoordinator", () => {
     expect(vi.mocked(fixture.runtime.applyEntry)).toHaveBeenCalledOnce();
   });
 
-  it("admits entry identities, expands parts, and rejects duplicate parts and generated STRMs", async () => {
+  it("admits entry identities, expands parts, and blocks only the movies whose files conflict", async () => {
     const directory = await mkdtemp(join(tmpdir(), "mdcz-maintenance-groups-"));
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
     await mkdir(join(directory, "nested"));
     const names = ["ABC-123-1.mp4", "ABC-123-2.mp4"];
-    for (const name of [...names, "ABC-456-CD1.mp4", "ABC-456-CD01.mkv"])
+    const versions = ["avi", "mkv", "mov", "mp4", "ts", "wmv"].map((extension) => `ABC-789-4K.${extension}`);
+    for (const name of [...names, "ABC-456-CD1.mp4", "ABC-456-CD01.mkv", ...versions, "ABC-789-CD1.mp4"])
       await writeFile(join(directory, "nested", name), "video");
     const parent = createMediaRoot({ id: "parent", displayName: "Parent", hostPath: directory });
     const nested = createMediaRoot({ id: "nested", displayName: "Nested", hostPath: join(directory, "nested") });
@@ -802,12 +805,41 @@ describe("MaintenanceSessionCoordinator", () => {
     });
 
     fixture.library.inventoryOwnership.mockReturnValue([]);
-    await expect(
-      fixture.coordinator.startPreview({
+    const mixed = await fixture.coordinator.startPreview({
+      rootId: parent.id,
+      presetId: "import_local",
+      refs: [...names, "ABC-456-CD1.mp4", ...versions, "ABC-789-CD1.mp4"].map((name) => ({
         rootId: parent.id,
-        presetId: "local_organize",
-        refs: [{ rootId: parent.id, relativePath: "nested/ABC-456-CD1.mp4" }],
-      }),
-    ).rejects.toThrow("duplicate part numbers");
+        relativePath: `nested/${name}`,
+      })),
+    });
+    const { session, items } = await mixed.completion;
+    expect(session).toMatchObject({ status: "completed", successCount: 1, failedCount: 2 });
+    expect(items.map(({ relativePath, status, error }) => ({ relativePath, status, error }))).toEqual([
+      { relativePath: `nested/${names[0]}`, status: "ready", error: null },
+      {
+        relativePath: "nested/ABC-456-CD01.mkv",
+        status: "blocked",
+        error:
+          "The same movie contains duplicate part numbers; renumber the extra files, or move them to another folder. ABC-456 in nested: part #1: ABC-456-CD01.mkv [-CD01], ABC-456-CD1.mp4 [-CD1]",
+      },
+      {
+        relativePath: "nested/ABC-789-CD1.mp4",
+        status: "blocked",
+        error: `The same movie contains both multi-part and standalone files; rename the standalone files as parts, or move them to another folder. ABC-789 in nested: multi-part ABC-789-CD1.mp4 [-CD1]; standalone ${versions.slice(0, 5).join(", ")}, +1 more`,
+      },
+    ]);
+
+    // Previewing the blocked movie again sends the one file it is listed under, and must find the conflict again.
+    const { rootId, relativePath, error } = items[2];
+    const repeated = await fixture.coordinator.startPreview({
+      rootId: parent.id,
+      presetId: "import_local",
+      refs: [{ rootId, relativePath }],
+    });
+    expect(await repeated.completion).toMatchObject({
+      session: { status: "failed", error: "Maintenance preview failed for all items" },
+      items: [{ relativePath, status: "blocked", error }],
+    });
   });
 });

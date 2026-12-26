@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 import { toDetailViewItemFromMaintenanceEntry } from "../detail";
 import { useT } from "../i18n";
+import { PreviewOutcomeView } from "../maintenance";
 import { MaintenanceWorkbenchFrame, type WorkbenchTaskStateContent, WorkbenchTaskStatePanel } from "../workbench";
 import { DetailPanelAdapter } from "./DetailPanelAdapter";
 import { MaintenanceBatchBarAdapter } from "./MaintenanceBatchBarAdapter";
@@ -141,6 +142,12 @@ export function MaintenanceWorkbenchAdapter({ ports }: { ports: SharedWorkbenchP
                 ))}
               </section>
             ) : null}
+            {/* The comparison lists these itself. */}
+            {usesDiffView ? null : (
+              <div className="space-y-4 p-4 empty:hidden">
+                <PreviewOutcomeView preview={detailPreview} />
+              </div>
+            )}
             <DetailPanelAdapter
               port={ports.detail}
               item={detailItem}

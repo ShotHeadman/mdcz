@@ -31,6 +31,9 @@ export const maintenance: Messages["maintenance"] = {
   posterRedrawNotice: "海报角标与当前标签或角标设置不符，执行后将按当前设置重绘。",
   posterKeptNotice:
     "海报角标与当前标签或角标设置不符，但这张海报不是 MDCz 生成的，执行后将保留原样。如需更新角标：Amazon 海报请重新运行 Amazon 海报增强，其他海报请在详情面板重新裁剪。",
+  nfoTitle: "NFO 标题",
+  nfoTitleKeptNotice:
+    "NFO 标题曾被手动修改，执行后将保留原样，不套用当前标题模板。如需套用，请在编辑 NFO 中重新修改标题。",
 
   // MaintenanceBatchBarView
   refreshDiff: "刷新对比",
@@ -67,6 +70,8 @@ export const maintenance: Messages["maintenance"] = {
   pathWillChange: "路径将调整",
   landscapeWillDraw: "将绘制带角标的横版图",
   landscapeWillRemove: "将移除带角标的横版图",
+  nfoTitleWillUpdate: "NFO 标题将更新",
+  nfoTitleKept: "NFO 标题已手动修改，将保留原样",
   posterWillRedraw: "海报角标将重绘",
   posterKept: "海报将保留，角标不更新",
   noChanges: "无变更",

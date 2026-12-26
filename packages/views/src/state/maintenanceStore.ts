@@ -97,6 +97,7 @@ const buildMaintenanceSnapshotView = (snapshot: MaintenanceActiveSessionSnapshot
           ...(preview.imageAlternatives ? { imageAlternatives: preview.imageAlternatives } : {}),
           ...(preview.poster ? { poster: preview.poster } : {}),
           ...(preview.landscape ? { landscape: preview.landscape } : {}),
+          ...(preview.nfoTitle ? { nfoTitle: preview.nfoTitle } : {}),
           ...(preview.translationError ? { translationError: preview.translationError } : {}),
           affectedFiles: preview.affectedFiles,
           additions: preview.additions,

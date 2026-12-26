@@ -257,6 +257,8 @@ export interface LocalScanEntry {
   /** Every NFO sidecar belonging to the video, e.g. both `<movie>.nfo` and `movie.nfo`. */
   nfoPaths: string[];
   crawlerData?: CrawlerData;
+  /** The NFO's `<title>` as written, template included. */
+  nfoTitle?: string;
   nfoLocalState?: NfoLocalState;
   scanError?: string;
   assets: DiscoveredAssets;
@@ -358,6 +360,11 @@ export interface MaintenanceFileOutcome {
   poster: PosterRebuild | undefined;
   /** Set when applying draws the landscape image with badges, or removes the one MDCz made. */
   landscape: LandscapeUpdate | undefined;
+  /**
+   * Set when applying changes the NFO's `<title>` in a way the title fields' own differences don't show, such as a new
+   * template, or when a title someone edited keeps its text although it doesn't follow the template.
+   */
+  nfoTitle: NfoTitleUpdate | undefined;
   /** Files the movie lacks and applying creates, which no field difference shows. */
   additions: MaintenanceAddition[];
 }
@@ -366,6 +373,7 @@ export type MaintenanceAddition = "nfo" | "poster" | "fanart";
 
 export type PosterRebuild = "redraw" | "kept";
 export type LandscapeUpdate = "draw" | "remove";
+export type NfoTitleUpdate = { status: "update"; current: string; next: string } | { status: "kept" };
 
 export interface MaintenanceImageAlternatives {
   thumb_url?: string[];

@@ -263,7 +263,7 @@ describe("buildServer maintenance integration", () => {
     expect(session.previews.map((item) => item.relativePath)).toEqual(["ABC-201.mp4", "ABC-203.mp4"]);
   });
 
-  it("re-merges stored site results with the current field priorities without crawling", async () => {
+  it("re-merges stored site results with the current field priorities and title template without crawling", async () => {
     const root = await createTempRoot("maintenance-remerge-root");
     await writeMaintenanceInput(root, "ABC-500", "Local Title ABC-500");
     const { fastify, services } = await createTestServer();
@@ -287,22 +287,69 @@ describe("buildServer maintenance integration", () => {
       { site: Website.OFFICIAL, status: "success", elapsedMs: 1, data: siteData(Website.OFFICIAL, "Official Title") },
     ]);
     const crawl = vi.spyOn(CrawlerProvider.prototype, "crawl");
+    const nfoPath = join(root, "ABC-500.nfo");
+    const preview = async (presetId: MaintenancePresetId) => {
+      const { session, sessionId } = await startMaintenancePreview(fastify, token, library, presetId, ["ABC-500.mp4"]);
+      return { sessionId, preview: session.previews[0] };
+    };
+    const apply = async (sessionId: string) => {
+      const applied = await fastify.inject({
+        method: "POST",
+        url: "/trpc/maintenance.execute",
+        headers: { authorization: `Bearer ${token}` },
+        payload: { sessionId },
+      });
+      expect(applied.statusCode).toBe(200);
+      await waitForMaintenanceSession(fastify, token, sessionId, "apply", "completed");
+      return (await readFile(nfoPath, "utf8")).match(/<title>(.*)<\/title>/u)?.[1];
+    };
 
-    const { session, sessionId } = await startMaintenancePreview(fastify, token, library, "remerge", ["ABC-500.mp4"]);
-    expect(session.previews[0].fieldDiffs).toEqual(
+    const merged = await preview("remerge");
+    expect(merged.preview.fieldDiffs).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ field: "title", oldValue: "Local Title ABC-500", newValue: "Official Title" }),
       ]),
     );
-    const applied = await fastify.inject({
-      method: "POST",
-      url: "/trpc/maintenance.execute",
-      headers: { authorization: `Bearer ${token}` },
-      payload: { sessionId },
+    // The title's own difference already shows all that changes in the NFO title.
+    expect(merged.preview.nfoTitle).toBeUndefined();
+    expect(await apply(merged.sessionId)).toBe("Official Title");
+
+    await services.config.update({ naming: { nfoTitleTemplate: "{number} {title}" } });
+    expect((await preview("import_local")).preview.nfoTitle).toBeUndefined();
+    const retitled = await preview("remerge");
+    expect(retitled.preview.fieldDiffs).toEqual([]);
+    expect(retitled.preview.nfoTitle).toEqual({
+      status: "update",
+      current: "Official Title",
+      next: "ABC-500 Official Title",
     });
-    expect(applied.statusCode).toBe(200);
-    await waitForMaintenanceSession(fastify, token, sessionId, "apply", "completed");
-    expect(await readFile(join(root, "ABC-500.nfo"), "utf8")).toContain("<title>Official Title</title>");
+    expect(await apply(retitled.sessionId)).toBe("ABC-500 Official Title");
+    expect((await preview("remerge")).preview.nfoTitle).toBeUndefined();
+
+    await writeFile(nfoPath, (await readFile(nfoPath, "utf8")).replace(">ABC-500 Official Title<", ">My Title<"));
+    const edited = await preview("remerge");
+    const draftTitle = async (title_zh: "old" | "new") => {
+      const { sessionId } = edited;
+      await services.maintenance.updateDraft({
+        sessionId,
+        previewId: edited.preview.id,
+        fieldSelections: { title_zh },
+      });
+      return (await services.maintenance.getActiveSession())?.previews[0].nfoTitle;
+    };
+    expect(edited.preview.nfoTitle).toEqual({ status: "kept" });
+    expect(await draftTitle("new")).toEqual({
+      status: "update",
+      current: "My Title",
+      next: "ABC-500 Official Title",
+    });
+    expect(await draftTitle("old")).toEqual({ status: "kept" });
+    expect(await apply(edited.sessionId)).toBe("My Title");
+
+    await writeFile(nfoPath, (await readFile(nfoPath, "utf8")).replace(">My Title<", ">ABC-500 My Title<"));
+    const editedInTemplate = await preview("remerge");
+    expect(editedInTemplate.preview.nfoTitle).toBeUndefined();
+    expect(await apply(editedInTemplate.sessionId)).toBe("ABC-500 My Title");
     expect(crawl).not.toHaveBeenCalled();
   });
 

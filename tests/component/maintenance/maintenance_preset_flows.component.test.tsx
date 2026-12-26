@@ -1,5 +1,10 @@
 import type { MaintenancePresetId } from "@mdcz/shared/types";
-import { MaintenanceBatchBarView, type MaintenanceBatchBarViewProps, PathPlanView } from "@mdcz/views/maintenance";
+import {
+  MaintenanceBatchBarView,
+  type MaintenanceBatchBarViewProps,
+  PathPlanView,
+  PreviewOutcomeView,
+} from "@mdcz/views/maintenance";
 import { WorkbenchSetupView } from "@mdcz/views/workbench";
 import { useState } from "react";
 import { expect, test, vi } from "vitest";
@@ -106,9 +111,9 @@ function ReplacementHarness({ onExecute }: { onExecute: () => void }) {
           executeDialogOpen: open,
           onExecuteDialogOpenChange: setOpen,
           onExecute,
-          entriesCount: 2,
-          selectedCount: 2,
-          readyCount: 2,
+          entriesCount: 3,
+          selectedCount: 3,
+          readyCount: 3,
           groupedSelectedEntries: [
             {
               id: "entry-1",
@@ -129,6 +134,19 @@ function ReplacementHarness({ onExecute }: { onExecute: () => void }) {
               ready: true,
               diffCount: 0,
               landscape: "remove",
+              nfoTitle: { status: "kept" },
+              additions: [],
+              hasPathChange: false,
+              changedPathItems: [],
+            },
+            {
+              id: "entry-3",
+              title: "ABC-456",
+              subtitle: "Retitled",
+              ready: true,
+              diffCount: 0,
+              landscape: undefined,
+              nfoTitle: { status: "update", current: "Retitled", next: "ABC-456 Retitled" },
               additions: [],
               hasPathChange: false,
               changedPathItems: [],
@@ -137,6 +155,11 @@ function ReplacementHarness({ onExecute }: { onExecute: () => void }) {
         })}
       />
       <PathPlanView pathDiff={pathDiff} />
+      {([{ status: "update", current: "Retitled", next: "ABC-456 Retitled" }, { status: "kept" }] as const).map(
+        (nfoTitle) => (
+          <PreviewOutcomeView key={nfoTitle.status} preview={{ fileId: nfoTitle.status, status: "ready", nfoTitle }} />
+        ),
+      )}
     </>
   );
 }
@@ -179,6 +202,8 @@ test("diff presets expose replacement confirmation and changed path evidence", a
 
   await expect.element(screen.getByText("当前路径").first()).toBeVisible();
   await expect.element(screen.getByText("/media/SSIS-497.mp4").first()).toBeVisible();
+  await expect.element(screen.getByText("ABC-456 Retitled")).toBeVisible();
+  await expect.element(screen.getByText("NFO 标题曾被手动修改", { exact: false })).toBeVisible();
   await screen.getByRole("button", { name: "数据替换" }).click();
   await expect.element(screen.getByRole("dialog", { name: "确认数据替换" })).toBeVisible();
   await expect.element(screen.getByText("路径将调整")).toBeVisible();
@@ -186,10 +211,12 @@ test("diff presets expose replacement confirmation and changed path evidence", a
   await expect.element(screen.getByText("将移除带角标的横版图")).toBeVisible();
   await expect.element(screen.getByText("将补充NFO、背景图")).toBeVisible();
   await expect.element(screen.getByText("翻译失败，已沿用现有译文或原文：quota exceeded")).toBeVisible();
-  // Only fields the apply changes count, so the second movie lists none.
+  await expect.element(screen.getByText("NFO 标题将更新")).toBeVisible();
+  await expect.element(screen.getByText("NFO 标题已手动修改，将保留原样")).toBeVisible();
+  // Only fields the apply changes count, so the other movies list none.
   await expect.element(screen.getByText("将更新 1 个字段")).toBeVisible();
   await expect.element(screen.getByText("将更新 0 个字段")).not.toBeInTheDocument();
   await expect.element(screen.getByText("无变更")).not.toBeInTheDocument();
-  await screen.getByRole("button", { name: "开始批量执行 2 项" }).click();
+  await screen.getByRole("button", { name: "开始批量执行 3 项" }).click();
   expect(onExecute).toHaveBeenCalledOnce();
 });

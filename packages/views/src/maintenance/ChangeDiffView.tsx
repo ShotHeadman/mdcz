@@ -453,29 +453,7 @@ export function ChangeDiffView({
     );
   };
 
-  const notices = [
-    preview?.additions?.length && t.maintenance.willAdd(preview.additions.map((kind) => t.maintenance.additions[kind])),
-    preview?.poster &&
-      (preview.poster === "redraw" ? t.maintenance.posterRedrawNotice : t.maintenance.posterKeptNotice),
-    preview?.landscape &&
-      (preview.landscape === "draw" ? t.maintenance.landscapeDrawNotice : t.maintenance.landscapeRemoveNotice),
-  ].filter((notice) => typeof notice === "string" && notice);
-  const translationError = preview?.translationError;
-  const noticeSection =
-    notices.length || translationError ? (
-      <section className="space-y-2 rounded-quiet-lg bg-surface-low/75 p-4 text-sm text-foreground md:p-5">
-        {translationError && (
-          <p className="wrap-anywhere text-amber-600 dark:text-amber-400">
-            {t.maintenance.translationFailed(translationError)}
-          </p>
-        )}
-        {notices.map((notice) => (
-          <p key={notice}>{notice}</p>
-        ))}
-      </section>
-    ) : null;
-
-  if (diffs.length === 0 && unchangedDiffs.length === 0 && !noticeSection) {
+  if (diffs.length === 0 && unchangedDiffs.length === 0) {
     const isProcessing = preview?.status === "processing";
     const isPending = preview?.status === "pending";
     return (
@@ -504,7 +482,6 @@ export function ChangeDiffView({
 
   return (
     <div className="space-y-6">
-      {noticeSection}
       {sortedDiffs.length > 0 && (
         <div className="space-y-4">{sortedDiffs.map((diff) => renderDiffCard(diff, "changed"))}</div>
       )}

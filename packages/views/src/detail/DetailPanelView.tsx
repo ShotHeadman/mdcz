@@ -6,7 +6,7 @@ import { FileText, FolderOpen, GitCompareArrows, ImageIcon, MousePointerClick, P
 import { type Dispatch, type SetStateAction, useState } from "react";
 import { NaturalAspectImageFrame } from "../common";
 import { useT } from "../i18n";
-import { ChangeDiffView, PathPlanView } from "../maintenance";
+import { ChangeDiffView, PathPlanView, PreviewOutcomeView } from "../maintenance";
 import { type EditableNfoData, NfoEditorDialog, type NfoValidationErrors } from "../nfo";
 import { DetailPoster, type DetailPosterEditor } from "./DetailPoster";
 import { formatBitrate, formatDuration } from "./detailViewAdapters";
@@ -81,7 +81,7 @@ function DetailErrorBlock({ value }: { value: string }) {
       <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-destructive/80">
         {t.detail.errorDetails}
       </div>
-      <div className="text-sm leading-relaxed text-destructive">{value}</div>
+      <div className="wrap-anywhere text-sm leading-relaxed text-destructive">{value}</div>
     </div>
   );
 }
@@ -254,6 +254,8 @@ export function DetailPanelView({
               <DetailPathBlock label={t.detail.filePath} value={item.path} />
             ) : null}
             {compareError ? <DetailErrorBlock value={compareError} /> : null}
+
+            <PreviewOutcomeView preview={compare.preview} />
 
             {shouldRenderDiffs ? (
               <ChangeDiffView

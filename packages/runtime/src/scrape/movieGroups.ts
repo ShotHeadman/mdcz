@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { dirname } from "node:path";
+import { dirname, relative } from "node:path";
 import { filesystemPathKey, type MediaRoot, resolveRootRelativePath, toRootRelativePath } from "@mdcz/media-store";
 import type { Configuration } from "@mdcz/shared/config";
 import type { RootFileRef } from "@mdcz/shared/mediaRef";
@@ -45,6 +45,44 @@ const cacheResolveRoot = (resolveRoot: ResolveRoot): ResolveRoot => {
   };
 };
 
+const MAX_LISTED = 5;
+
+const listed = (items: readonly string[], separator: string): string =>
+  [...items.slice(0, MAX_LISTED), ...(items.length > MAX_LISTED ? [`+${items.length - MAX_LISTED} more`] : [])].join(
+    separator,
+  );
+
+/** Says which files of one movie contradict each other, so they can be found in a large library. */
+const findConflict = (members: readonly MovieMember[]): string | undefined => {
+  const [first] = members;
+  const directory = dirname(first.source.relativePath);
+  const movie = directory === "." ? first.fileInfo.number : `${first.fileInfo.number} in ${directory}`;
+  const files = members
+    .map(({ fileInfo }) => ({
+      // A library movie may keep its files in several folders; the others are named relative to the first.
+      name: relative(dirname(first.fileInfo.filePath), fileInfo.filePath),
+      part: fileInfo.part,
+    }))
+    .sort((left, right) => left.name.localeCompare(right.name));
+  const names = (selected: typeof files) =>
+    listed(
+      selected.map(({ name, part }) => (part ? `${name} [${part.suffix}]` : name)),
+      ", ",
+    );
+
+  const parts = files.filter((file) => file.part);
+  const standalone = files.filter((file) => !file.part);
+  if (!first.ownerId && parts.length && standalone.length)
+    return `The same movie contains both multi-part and standalone files; rename the standalone files as parts, or move them to another folder. ${movie}: multi-part ${names(parts)}; standalone ${names(standalone)}`;
+
+  const duplicates = [...new Set(parts.map((file) => file.part?.number))].flatMap((number) => {
+    const sharing = parts.filter((file) => file.part?.number === number);
+    return sharing.length > 1 ? [`part #${number}: ${names(sharing)}`] : [];
+  });
+  if (duplicates.length)
+    return `The same movie contains duplicate part numbers; renumber the extra files, or move them to another folder. ${movie}: ${listed(duplicates, "; ")}`;
+};
+
 export const groupMovieMembers = (members: readonly MovieMember[]): MovieGroup[] => {
   const groups = new Map<string, MovieGroup>();
   for (const member of members) {
@@ -61,19 +99,8 @@ export const groupMovieMembers = (members: readonly MovieMember[]): MovieGroup[]
       group.members.push(member);
     groups.set(key, group);
   }
-  for (const group of groups.values()) {
-    const parts = group.members.flatMap((member) => (member.fileInfo.part ? [member.fileInfo.part.number] : []));
-    const memberError = group.members.find((member) => member.error)?.error;
-    if (memberError) {
-      group.error = memberError;
-    } else if (!group.members[0]?.ownerId && parts.length && parts.length !== group.members.length) {
-      group.error = "The same movie contains both multi-part and standalone files; please check manually";
-    } else if (new Set(parts).size !== parts.length) {
-      group.error = "The same movie contains duplicate part numbers; please check manually";
-    } else if (new Set(group.members.map((member) => JSON.stringify(member.manualScrape ?? null))).size > 1) {
-      group.error = "The same movie contains conflicting manual scrape instructions";
-    }
-  }
+  for (const group of groups.values())
+    group.error = group.members.find((member) => member.error)?.error ?? findConflict(group.members);
   return [...groups.values()];
 };
 

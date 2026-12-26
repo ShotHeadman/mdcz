@@ -459,11 +459,12 @@ export class MaintenanceSessionCoordinator {
     });
     return await Promise.all(
       groups.map(async (group) => {
-        if (group.error) throw new Error(group.error);
-        const files = group.members
-          .map(({ source, fileId }) => ({ rootId: source.rootId, relativePath: source.relativePath, fileId }))
-          .sort((left, right) => refKey(left).localeCompare(refKey(right)));
-        const [{ fileId, ...ref }] = files;
+        const members = group.members.toSorted((left, right) =>
+          refKey(left.source).localeCompare(refKey(right.source)),
+        );
+        // Previewing again sends only this file, and a standalone one would leave the parts it conflicts with behind.
+        const conflicting = group.error && members.find((member) => member.error || member.fileInfo.part);
+        const { source: ref, fileId } = conflicting || members[0];
         const filePath = await pathOf(ref);
         const currentDir = dirname(filePath);
         return {
@@ -476,7 +477,12 @@ export class MaintenanceSessionCoordinator {
             currentDir,
             groupingDirectory: currentDir,
           },
-          movieGroup: { movieId: group.movieId, files, assets: group.assets },
+          movieGroup: {
+            movieId: group.movieId,
+            files: members.map((member) => ({ ...member.source, fileId: member.fileId })),
+            assets: group.assets,
+          },
+          error: group.error,
         };
       }),
     );

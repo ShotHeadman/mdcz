@@ -18,3 +18,4 @@ export type {
 export { MaintenanceEntryListView } from "./MaintenanceEntryListView";
 export type { PathPlanViewProps } from "./PathPlanView";
 export { PathPlanView } from "./PathPlanView";
+export { PreviewOutcomeView } from "./PreviewOutcomeView";

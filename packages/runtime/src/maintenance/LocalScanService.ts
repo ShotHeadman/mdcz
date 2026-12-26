@@ -260,6 +260,7 @@ export class LocalScanService {
       nfoPaths = await this.findNfos(metadataDir, fileInfo, inventory, rules, signal);
     const nfoPath = nfoPaths[0];
     let crawlerData: CrawlerData | undefined;
+    let nfoTitle: string | undefined;
     let nfoLocalState: LocalScanEntry["nfoLocalState"];
     let scanError: string | undefined =
       !nfoPath && registeredNfos.length ? `NFO recorded in library does not exist: ${registeredNfos[0]}` : undefined;
@@ -272,6 +273,7 @@ export class LocalScanService {
           scanError = [scanError, `NFO recorded in library does not exist: ${nfoPath}`].filter(Boolean).join("; ");
         else {
           crawlerData = { ...snapshot.crawlerData, number: snapshot.crawlerData.number || fileInfo.number };
+          nfoTitle = snapshot.nfoTitle;
           nfoLocalState = snapshot.localState;
         }
       } catch (error) {
@@ -340,6 +342,7 @@ export class LocalScanService {
       nfoPath,
       nfoPaths,
       crawlerData,
+      nfoTitle,
       nfoLocalState,
       scanError,
       assets,

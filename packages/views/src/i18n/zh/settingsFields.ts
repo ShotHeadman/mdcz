@@ -280,7 +280,8 @@ export const settingsFields: Messages["settingsFields"] = {
     },
     "naming.nfoTitleTemplate": {
       label: "NFO 标题模板",
-      description: "NFO 文件中标题（title）的格式，点击问号查看可用的占位符。",
+      description:
+        "NFO 文件中标题（title）的格式，点击问号查看可用的占位符。修改后，已有影片的 NFO 标题可在维护中批量更新：由 MDCz 刮削的影片用「重新合并」，其他影片用「原地更新」（需联网）。只影响 NFO 和媒体服务器中显示的标题。",
     },
     "naming.actorNameMax": { label: "演员名最大数量" },
     "naming.actorNameMore": { label: "演员名超出后缀" },

@@ -204,7 +204,7 @@ export const toDetailViewItemFromMaintenanceEntry = (
   const crawlerData = entry.crawlerData ?? resultData;
   const hasEntryError = Boolean(entry.scanError);
   const hasResultError = result?.status === "failed" || result?.status === "blocked";
-  const minimalErrorView = hasEntryError && !entry.crawlerData && !resultData;
+  const minimalErrorView = (hasEntryError || hasResultError) && !entry.crawlerData && !resultData;
 
   if (minimalErrorView) {
     return {

@@ -344,7 +344,8 @@ const fields: Record<FieldKey, FieldText> = {
   },
   "naming.nfoTitleTemplate": {
     label: "NFO title template",
-    description: "Format for the title field in NFO files. Click the help icon to view available placeholders.",
+    description:
+      "Format for the title field in NFO files. Click the help icon to view available placeholders. After changing it, update the NFO titles of existing movies under Maintenance: use Re-merge for movies MDCz scraped, and Refresh in place, which goes online, for the others. Only the title in the NFO and in media servers changes.",
   },
   "naming.actorNameMax": { label: "Maximum actor names" },
   "naming.actorNameMore": { label: "Suffix for extra actors" },

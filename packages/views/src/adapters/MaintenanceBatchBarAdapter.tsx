@@ -88,6 +88,7 @@ export function MaintenanceBatchBarAdapter({ port }: { port: MaintenanceActionPo
         hasPathChange: group.previewState.hasPathChange,
         poster: group.previewState.poster,
         landscape: group.previewState.landscape,
+        nfoTitle: group.previewState.nfoTitle,
         additions: group.previewState.additions,
         translationError: group.previewState.translationError,
         changedPathItems: group.previewState.changedPathItems.map(({ entry, pathDiff }) => ({

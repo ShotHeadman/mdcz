@@ -176,6 +176,7 @@ describe("maintenance multipart grouping", () => {
             createMaintenanceValueDiff({ field: "studio", oldValue: "", newValue: "B", changed: true }),
           ],
           additions: ["nfo"],
+          nfoTitle: { status: "update", current: "A", next: "FC2-123456 B" },
           pathDiff: {
             fileId: "entry-1",
             currentVideoPath: "/media/FC2-123456-1.mp4",
@@ -203,6 +204,7 @@ describe("maintenance multipart grouping", () => {
       ready: true,
       diffCount: 1,
       additions: ["nfo"],
+      nfoTitle: { status: "update", current: "A", next: "FC2-123456 B" },
       hasPathChange: true,
     });
   });

@@ -260,6 +260,15 @@ describe("detail panel adapter contract", () => {
       errorMessage: "NFO 解析失败: Invalid NFO root",
     });
 
+    // A movie blocked before it was scanned has nothing but its path and the reason.
+    expect(
+      toDetailViewItemFromMaintenanceEntry(createEntry(), {
+        fileId: "entry-1",
+        status: "blocked",
+        error: "duplicate part numbers",
+      }),
+    ).toMatchObject({ minimalErrorView: true, path: "/media/ABC-123.mp4", errorMessage: "duplicate part numbers" });
+
     const entry = {
       ...createEntry(undefined),
       scanError: "NFO 解析失败: NFO missing website",
