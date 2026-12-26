@@ -182,6 +182,8 @@ docker compose up -d
 # 主站点反代
 location / {
     proxy_pass http://127.0.0.1:3838;
+    # 任务请求会列出文件，大型媒体库会超过 nginx 默认的 1 MB 限制
+    client_max_body_size 32m;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
