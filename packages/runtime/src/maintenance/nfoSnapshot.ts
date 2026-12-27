@@ -130,6 +130,8 @@ const parseDurationSeconds = (movieNode: Record<string, unknown>): number | unde
 
 export interface ParsedNfoSnapshot {
   crawlerData: CrawlerData;
+  /** `<title>` as written, template included. */
+  nfoTitle?: string;
   localState?: NfoLocalState;
 }
 
@@ -235,6 +237,7 @@ export const parseNfoSnapshot = (xml: string): ParsedNfoSnapshot => {
       trailer_url: toStringValue(movieNode.trailer),
       website: identifier.website,
     },
+    nfoTitle: toStringValue(movieNode.title),
     localState: normalizeNfoLocalState({
       uncensoredChoice,
       tags: localTags,

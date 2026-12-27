@@ -32,6 +32,9 @@ export const maintenance = {
     "The poster badges no longer match the current tags or badge settings, and will be redrawn with the current settings.",
   posterKeptNotice:
     "The poster badges no longer match the current tags or badge settings, but MDCz didn't make this poster, so it is kept as it is. To update its badges, run Amazon poster enhancement again for an Amazon poster, or crop the poster again from the detail panel.",
+  nfoTitle: "NFO title",
+  nfoTitleKeptNotice:
+    "The NFO title was edited by hand, so it is kept as it is and the current title template is not applied. To apply it, change the title again with Edit NFO.",
 
   // MaintenanceBatchBarView
   refreshDiff: "Refresh comparison",
@@ -71,6 +74,8 @@ export const maintenance = {
   pathWillChange: "Path will be adjusted",
   landscapeWillDraw: "Landscape image will be drawn",
   landscapeWillRemove: "Landscape image will be removed",
+  nfoTitleWillUpdate: "NFO title will be updated",
+  nfoTitleKept: "NFO title edited by hand, kept as it is",
   posterWillRedraw: "Poster badges will be redrawn",
   posterKept: "Poster kept, badges not updated",
   noChanges: "No changes",
@@ -97,7 +102,6 @@ export const maintenance = {
   multiPartTitle: (title: string, count: number) => `${title} · ${count} disc parts`,
   openFolder: "Open directory",
   play: "Play",
-  editNfo: "Edit NFO",
   metrics: {
     total: "Total",
     selected: "Selected",
@@ -115,6 +119,5 @@ export const maintenance = {
   viewLibrary: "View library",
   taskStopped: "Maintenance task stopped",
   readingLocalFiles: "Reading local files",
-  fileChanges: "File changes",
   dataCompare: "Data comparison",
 };

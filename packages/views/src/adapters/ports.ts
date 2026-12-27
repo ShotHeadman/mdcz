@@ -44,11 +44,9 @@ export interface ScrapeActionPort extends Partial<FileActions> {
   rescrape(targets: ScrapeActionTarget[], source?: { manualUrl: string } | { unpin: true }): Promise<void>;
   retryFailed(itemIds?: readonly string[]): Promise<void>;
   removeRecord?(targets: ScrapeActionTarget[]): Promise<void>;
-  openNfo(path: string): Promise<void> | void;
 }
 
 export interface MaintenanceActionPort extends Partial<FileActions> {
-  openNfo(path: string): Promise<void> | void;
   /** Reads the session again; the answer goes to the maintenance store. */
   refresh(): Promise<void>;
   updateDraft(previewId: string, fieldSelections: Record<string, MaintenanceFieldSelectionSide>): Promise<void>;

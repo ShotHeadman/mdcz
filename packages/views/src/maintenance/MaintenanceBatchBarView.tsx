@@ -2,6 +2,7 @@ import type {
   LandscapeUpdate,
   MaintenanceAddition,
   MaintenancePresetId,
+  NfoTitleUpdate,
   PathDiff,
   PosterRebuild,
 } from "@mdcz/shared/types";
@@ -30,6 +31,7 @@ export interface MaintenanceBatchBarPreviewGroup {
   ready: boolean;
   poster?: PosterRebuild;
   landscape: LandscapeUpdate | undefined;
+  nfoTitle?: NfoTitleUpdate;
   additions: MaintenanceAddition[];
   translationError?: string;
   subtitle: string;
@@ -275,6 +277,13 @@ export function MaintenanceBatchBarView({
                       <>
                         <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
                           {group.diffCount > 0 && <span>{t.maintenance.fieldsWillChange(group.diffCount)}</span>}
+                          {group.nfoTitle && (
+                            <span>
+                              {group.nfoTitle.status === "update"
+                                ? t.maintenance.nfoTitleWillUpdate
+                                : t.maintenance.nfoTitleKept}
+                            </span>
+                          )}
                           {group.additions.length > 0 && (
                             <span>
                               {t.maintenance.willAdd(group.additions.map((kind) => t.maintenance.additions[kind]))}
@@ -288,6 +297,7 @@ export function MaintenanceBatchBarView({
                           {!group.hasPathChange &&
                             !group.poster &&
                             !group.landscape &&
+                            !group.nfoTitle &&
                             group.additions.length === 0 &&
                             group.diffCount === 0 && <span>{t.maintenance.noChanges}</span>}
                         </div>

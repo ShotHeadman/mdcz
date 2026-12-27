@@ -1,5 +1,6 @@
 import { toErrorMessage } from "@mdcz/shared/error";
 import type { RootFileRef } from "@mdcz/shared/mediaRef";
+import type { MaintenancePreviewItem } from "@mdcz/shared/types";
 import { findScrapeResultGroup } from "@mdcz/shared/viewModels/scrapeResultGrouping";
 import { selectScrapeResults, useScrapeStore } from "@mdcz/views/state/scrapeStore";
 import { useUIStore } from "@mdcz/views/state/uiStore";
@@ -100,9 +101,10 @@ interface DetailPanelProps {
   item?: DetailViewItem | null;
   emptyMessage?: string;
   compare?: DetailPanelCompareProps;
+  preview?: MaintenancePreviewItem;
 }
 
-export function DetailPanelAdapter({ port, item: explicitItem, emptyMessage, compare }: DetailPanelProps) {
+export function DetailPanelAdapter({ port, item: explicitItem, emptyMessage, compare, preview }: DetailPanelProps) {
   const t = useT();
   const results = useScrapeStore((state) => (explicitItem === undefined ? selectScrapeResults(state) : EMPTY_RESULTS));
   const selectedResultId = useUIStore((state) => (explicitItem === undefined ? state.selectedResultId : null));
@@ -232,6 +234,7 @@ export function DetailPanelAdapter({ port, item: explicitItem, emptyMessage, com
       item={item}
       emptyMessage={emptyMessage ?? t.scrape.emptyMessage}
       compare={compare}
+      preview={preview}
       posterSrc={artwork.posterSrc}
       thumbSrc={artwork.thumbSrc}
       thumbPreviewSrc={artwork.thumbPreviewSrc}

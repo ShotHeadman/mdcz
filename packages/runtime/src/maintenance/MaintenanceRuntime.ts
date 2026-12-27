@@ -19,6 +19,7 @@ import type {
   MaintenanceImageAlternatives,
   MaintenancePresetId,
   NfoLocalState,
+  NfoTitleUpdate,
   PathDiff,
   PosterCut,
   PosterRebuild,
@@ -49,6 +50,7 @@ import {
   type NfoGenerator,
   prepareOutputCrawlerData,
   type ResolvedPublicationLayout,
+  renderNfoTitle,
   type TranslateService,
   writePreparedNfo,
 } from "../scrape";
@@ -63,7 +65,7 @@ import { prepareOnlineMetadata } from "../scrape/prepareOnlineMetadata";
 import { publishMetadata } from "../scrape/publishMetadata";
 import type { PrepareScrapeItem } from "../scrape/ScrapeRunner";
 import { isAbortError, throwIfAborted } from "../scrape/utils/abort";
-import { type RuntimeLogger, runtimeLoggerService } from "../shared";
+import { normalizeText, type RuntimeLogger, runtimeLoggerService } from "../shared";
 import type { MaintenancePreviewResult } from "../tasks/session/MaintenanceSession";
 import { buildMaintenanceApplyData, type MaintenanceCommitPreview } from "./applyData";
 import { partitionCrawlerDataWithOptions } from "./diffCrawlerData";
@@ -186,6 +188,12 @@ export type MaintenanceRuntimeApplyResult = MaintenanceRuntimeApplySuccess | Mai
 
 const writesNfo = (preset: MaintenancePreset, config: Configuration): boolean =>
   preset.output !== "none" && (preset.dataSource !== "local" || config.download.generateNfo);
+
+/** Templates collapse the whitespace of every title they render, so whitespace alone is no change. */
+const sameTitle = (left: string, right: string): boolean => normalizeText(left) === normalizeText(right);
+
+/** Stands in for the title to show what a template puts around it; no real title holds a private-use character. */
+const TITLE_MARK = "\uE000";
 
 const mergeDeep = <T>(base: T, override: DeepPartial<T>): T => {
   if (
@@ -338,7 +346,7 @@ export class MaintenanceRuntime {
         throw new Error(
           pin
             ? `No stored result from the pinned page ${pin.url}; refresh it online`
-            : `No stored site results for ${entry.fileInfo.number}`,
+            : `No stored site results for ${entry.fileInfo.number}; refresh it online`,
         );
       }
       const merged = mergeSiteData(siteData, config);
@@ -427,7 +435,7 @@ export class MaintenanceRuntime {
   /** What applying these field selections does to the movie's files; a changed selection asks again. */
   async previewOutcome(input: MaintenanceRuntimeOutcomeInput): Promise<MaintenanceFileOutcome> {
     const { entry, files, signal } = input;
-    const { assets, nfoLocalState } = entry;
+    const { assets, nfoLocalState, nfoTitle: currentTitle } = entry;
     const preset = getMaintenancePreset(input.preview.presetId);
     const config = await this.getPresetConfig(preset.id);
     const { download } = config;
@@ -448,6 +456,42 @@ export class MaintenanceRuntime {
             hash: (path) => recall(this.reviewed.hashes, path, () => hashImageFile(path)),
           })
         : undefined;
+    let nfoTitle: NfoTitleUpdate | undefined;
+    if (currentTitle && crawlerData && writesNfo(preset, config)) {
+      const next = renderNfoTitle(crawlerData, config.naming, nfoLocalState);
+      if (sameTitle(next, currentTitle)) {
+        // Only an edited title that skipped the template can be kept; it may still match the template, as one saved in
+        // the NFO editor does.
+        if (!sameTitle(next, renderNfoTitle(crawlerData, config.naming))) {
+          const around = renderNfoTitle(
+            {
+              ...crawlerData,
+              original_title: crawlerData.original_title?.trim() || crawlerData.title.trim(),
+              title: TITLE_MARK,
+              title_zh: undefined,
+            },
+            config.naming,
+          ).split(TITLE_MARK);
+          const title = normalizeText(currentTitle);
+          const prefix = around[0];
+          const suffix = around[around.length - 1];
+          if (
+            around.length < 2 ||
+            title.length <= prefix.length + suffix.length ||
+            !title.startsWith(prefix) ||
+            !title.endsWith(suffix)
+          ) {
+            nfoTitle = { status: "kept" };
+          }
+        }
+      } else if (
+        !entry.crawlerData ||
+        !sameTitle(currentTitle, renderNfoTitle(entry.crawlerData)) ||
+        !sameTitle(next, renderNfoTitle(crawlerData))
+      ) {
+        nfoTitle = { status: "update", current: currentTitle, next };
+      }
+    }
     const additions: MaintenanceAddition[] = [];
     if (writesNfo(preset, config) && files.every((file) => !file.nfoPath)) additions.push("nfo");
     // Both are made from the cover, which a kept but missing one cannot provide.
@@ -469,6 +513,7 @@ export class MaintenanceRuntime {
         signal,
       }),
       landscape: landscape && (landscape.badges.length > 0 ? "draw" : "remove"),
+      nfoTitle,
       additions,
     };
   }

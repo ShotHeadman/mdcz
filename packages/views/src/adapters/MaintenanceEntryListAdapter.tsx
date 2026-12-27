@@ -15,7 +15,7 @@ import {
   toggleMaintenanceSelectedIds,
   useMaintenanceStore,
 } from "@mdcz/views/state/maintenanceStore";
-import { FileText, FolderOpen, Play } from "lucide-react";
+import { FolderOpen, Play } from "lucide-react";
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
@@ -49,31 +49,27 @@ const buildGroupSubtitle = (t: Messages, group: MaintenanceEntryGroupViewModel):
 };
 
 function buildMenuContent(t: Messages, entry: LocalScanEntry, port: MaintenanceActionPort) {
+  const canOpenFolder = typeof port.openFolder === "function";
+  const canPlay = typeof port.play === "function";
+  if (!canOpenFolder && !canPlay) return null;
+
   const runFileAction = (action: ((file: RootFileRef) => Promise<void>) | undefined) =>
     void action?.(entry.ref).catch((error) => toast.error(toErrorMessage(error), { id: "file-action" }));
 
-  const handleOpenNfo = () => {
-    void port.openNfo(entry.nfoPath ?? entry.fileInfo.filePath);
-  };
-
   return (
     <>
-      {typeof port.openFolder === "function" ? (
+      {canOpenFolder ? (
         <ContextMenuItem onClick={() => runFileAction(port.openFolder)}>
           <FolderOpen className="mr-2 h-4 w-4" />
           {t.maintenance.openFolder}
         </ContextMenuItem>
       ) : null}
-      {typeof port.play === "function" ? (
+      {canPlay ? (
         <ContextMenuItem onClick={() => runFileAction(port.play)}>
           <Play className="mr-2 h-4 w-4" />
           {t.maintenance.play}
         </ContextMenuItem>
       ) : null}
-      <ContextMenuItem onClick={handleOpenNfo}>
-        <FileText className="mr-2 h-4 w-4" />
-        {t.maintenance.editNfo}
-      </ContextMenuItem>
     </>
   );
 }

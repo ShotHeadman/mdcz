@@ -8,7 +8,7 @@ export interface MaintenanceEntryListViewItem {
   active: boolean;
   errorText?: string;
   id: string;
-  menuContent: ReactNode;
+  menuContent?: ReactNode;
   onClick: () => void;
   onSelectionChange: () => void;
   selected?: boolean | "indeterminate";

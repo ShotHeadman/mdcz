@@ -6,7 +6,7 @@ const createSession = () =>
     id: "maintenance-1",
     rootId: "root-1",
     presetId: "local_organize",
-    movies: ["one", "two"].map((name) => ({
+    movies: ["one", "two", "conflicting"].map((name) => ({
       entry: {
         fileId: `${name}.mp4`,
         ref: { rootId: "root-1", relativePath: `${name}.mp4` },
@@ -26,6 +26,7 @@ const createSession = () =>
         files: [{ rootId: "root-1", relativePath: `${name}.mp4`, fileId: `${name}.mp4` }],
         assets: [],
       },
+      error: name === "conflicting" ? "duplicate part numbers" : undefined,
     })),
     now: new Date("2026-01-01T00:00:00.000Z"),
   });
@@ -37,34 +38,35 @@ describe("MaintenanceSession", () => {
     vi.useFakeTimers({ now: new Date("2026-01-01T00:00:00.000Z") });
     const session = createSession();
     session.startRunning();
-    expect(session.snapshot().previews.map((preview) => [preview.relativePath, preview.status])).toEqual([
-      ["one.mp4", "pending"],
-      ["two.mp4", "pending"],
-    ]);
-    expect(session.progress()).toMatchObject({ totalEntries: 2, completedEntries: 0, successCount: 0 });
+    expect(session.snapshot().previews.map((preview) => [preview.relativePath, preview.status, preview.error])).toEqual(
+      [
+        ["conflicting.mp4", "blocked", "duplicate part numbers"],
+        ["one.mp4", "pending", null],
+        ["two.mp4", "pending", null],
+      ],
+    );
+    expect(session.progress()).toEqual({ totalEntries: 3, completedEntries: 1, successCount: 0, failedCount: 1 });
 
     const [one] = session.pendingPreviews();
     if (!one) throw new Error("Expected a pending preview");
     session.markPreviewProcessing(one.id);
-    expect(session.snapshot().previews[0]?.status).toBe("processing");
+    expect(session.preview(one.id)?.status).toBe("processing");
     expect(session.pendingPreviews().map((preview) => preview.relativePath)).toEqual(["two.mp4"]);
 
     session.commitPreview(one.id, { status: "ready" });
     const first = session.snapshot();
-    expect(first).toMatchObject({ status: "running", completedEntries: 1, successCount: 1 });
-    const [firstRef] = first.refs;
+    expect(first).toMatchObject({ status: "running", completedEntries: 2, successCount: 1 });
     const [firstPreview] = first.previews;
+    const [firstRef] = firstPreview?.refs ?? [];
     if (!firstRef || !firstPreview) throw new Error("Expected preview snapshot");
     firstRef.relativePath = "mutated.mp4";
     firstPreview.status = "failed";
-    expect(session.snapshot().refs[0]).toEqual({ rootId: "root-1", relativePath: "one.mp4" });
+    expect(session.snapshot().previews[0]?.refs).toEqual([{ rootId: "root-1", relativePath: "conflicting.mp4" }]);
     expect(session.snapshot().successCount).toBe(1);
 
     vi.advanceTimersByTime(5_000);
     session.finish("completed", null);
-    const previewId = session.snapshot().previews[0]?.id;
-    if (!previewId) throw new Error("Expected preview ID");
-    session.beginApply([{ previewId }]);
+    session.beginApply([{ previewId: one.id }]);
     expect(session.progress()).toEqual({ totalEntries: 1, completedEntries: 0, successCount: 0, failedCount: 0 });
     vi.advanceTimersByTime(60_000);
     session.startRunning();

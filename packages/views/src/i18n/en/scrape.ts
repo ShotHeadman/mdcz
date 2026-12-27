@@ -62,7 +62,6 @@ export const scrape = {
   removeFromLibrary: "Remove from library",
   openSourceFolder: "Open source directory",
   openMetadataFolder: "Open metadata directory",
-  editNfo: "Edit NFO",
   play: "Play",
   metrics: {
     total: "Total",

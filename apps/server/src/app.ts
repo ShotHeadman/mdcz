@@ -326,6 +326,9 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
   };
   const fastify = Fastify({
     logger: false,
+    // Task requests list their files, which outgrows Fastify's 1 MiB in large libraries. A limit stays because bodies
+    // are read into memory before the login is checked.
+    bodyLimit: 32 * 1024 * 1024,
   });
   // Plain HTTP routes (automation callbacks, asset and event streams) throw AuthenticationError; a rejected
   // credential is 401, not the 500 a bare Error would produce. tRPC formats its own errors.

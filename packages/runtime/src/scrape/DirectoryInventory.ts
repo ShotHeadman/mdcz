@@ -108,6 +108,16 @@ export class DirectoryInventory {
     return (await this.observeFileEntry(path)).stats;
   }
 
+  /** False for a missing file and for anything that isn't a file. */
+  async isFile(path: string): Promise<boolean> {
+    try {
+      return (await this.stats(path)).isFile();
+    } catch (error) {
+      if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return false;
+      throw error;
+    }
+  }
+
   async entryPath(path: string): Promise<string> {
     return join(await this.canonicalDirectory(dirname(path)), basename(path));
   }

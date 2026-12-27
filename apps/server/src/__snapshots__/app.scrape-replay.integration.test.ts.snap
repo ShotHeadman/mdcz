@@ -344,8 +344,8 @@ exports[`scrapes recorded movies end to end: 'mixed split disc and standalone fi
   "nfos": {},
   "results": [
     [
-      "SNOS-301-CD2.mp4: failed (The same movie contains both multi-part and standalone files; please check manually)",
-      "SNOS-301.mp4: failed (The same movie contains both multi-part and standalone files; please check manually)",
+      "SNOS-301-CD2.mp4: failed (The same movie contains both multi-part and standalone files; rename the standalone files as parts, or move them to another folder. SNOS-301: multi-part SNOS-301-CD2.mp4 [-CD2]; standalone SNOS-301.mp4)",
+      "SNOS-301.mp4: failed (The same movie contains both multi-part and standalone files; rename the standalone files as parts, or move them to another folder. SNOS-301: multi-part SNOS-301-CD2.mp4 [-CD2]; standalone SNOS-301.mp4)",
     ],
   ],
   "tree": [

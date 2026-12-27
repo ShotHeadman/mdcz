@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,6 +55,7 @@ const toRuntimePreview = (entry: LocalScanEntry): MaintenancePreviewResult => ({
   pathDiff: null,
   poster: undefined,
   landscape: undefined,
+  nfoTitle: undefined,
   additions: [],
   proposedCrawlerData: {
     title: entry.fileId,
@@ -194,7 +195,7 @@ describe("MaintenanceSessionCoordinator", () => {
     expect(await fixture.coordinator.getActiveSession()).toMatchObject({
       status: "discovering",
       totalEntries: null,
-      refs: [],
+      previews: [],
     });
     expect(fixture.runtime.scanRefs).not.toHaveBeenCalled();
     await expect(fixture.coordinator.pause(handle.session.id)).rejects.toThrow(
@@ -224,7 +225,7 @@ describe("MaintenanceSessionCoordinator", () => {
       expect(vi.mocked(fixture.runtime.createSession).mock.calls.at(-1)?.[0].configuration).toEqual(
         defaultConfiguration,
       );
-      expect((await fixture.coordinator.getActiveSession())?.refs).toEqual(
+      expect((await fixture.coordinator.getActiveSession())?.previews.flatMap(({ refs }) => refs)).toEqual(
         outcome === "empty" || outcome === "failed" ? [] : [ref("new.mp4")],
       );
     }
@@ -334,7 +335,7 @@ describe("MaintenanceSessionCoordinator", () => {
     });
     const batch = await handle.completion;
 
-    expect(handle.session).toMatchObject({ phase: "preview", refs: [ref("one.mp4")] });
+    expect(handle.session).toMatchObject({ phase: "preview", previews: [{ refs: [ref("one.mp4")] }] });
     expect(fixture.events).toContainEqual({
       kind: "session-changed",
       session: expect.objectContaining({
@@ -625,6 +626,7 @@ describe("MaintenanceSessionCoordinator", () => {
         ...(await previewPaths(input)),
         poster: "redraw" as const,
         landscape: undefined,
+        nfoTitle: undefined,
         additions: [],
       })),
       applyEntry: vi.fn(async ({ entry }) => ({ status: "failed" as const, error: entry.fileId })),
@@ -765,12 +767,13 @@ describe("MaintenanceSessionCoordinator", () => {
     expect(vi.mocked(fixture.runtime.applyEntry)).toHaveBeenCalledOnce();
   });
 
-  it("admits entry identities, expands parts, and rejects duplicate parts and generated STRMs", async () => {
+  it("admits entry identities, expands parts, and blocks only the movies whose files conflict", async () => {
     const directory = await mkdtemp(join(tmpdir(), "mdcz-maintenance-groups-"));
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
     await mkdir(join(directory, "nested"));
     const names = ["ABC-123-1.mp4", "ABC-123-2.mp4"];
-    for (const name of [...names, "ABC-456-CD1.mp4", "ABC-456-CD01.mkv"])
+    const versions = ["avi", "mkv", "mov", "mp4", "ts", "wmv"].map((extension) => `ABC-789-4K.${extension}`);
+    for (const name of [...names, "ABC-456-CD1.mp4", "ABC-456-CD01.mkv", ...versions, "ABC-789-CD1.mp4"])
       await writeFile(join(directory, "nested", name), "video");
     const parent = createMediaRoot({ id: "parent", displayName: "Parent", hostPath: directory });
     const nested = createMediaRoot({ id: "nested", displayName: "Nested", hostPath: join(directory, "nested") });
@@ -802,12 +805,47 @@ describe("MaintenanceSessionCoordinator", () => {
     });
 
     fixture.library.inventoryOwnership.mockReturnValue([]);
-    await expect(
-      fixture.coordinator.startPreview({
+    const mixed = await fixture.coordinator.startPreview({
+      rootId: parent.id,
+      presetId: "import_local",
+      refs: [...names, "ABC-456-CD1.mp4", ...versions, "ABC-789-CD1.mp4"].map((name) => ({
         rootId: parent.id,
-        presetId: "local_organize",
-        refs: [{ rootId: parent.id, relativePath: "nested/ABC-456-CD1.mp4" }],
-      }),
-    ).rejects.toThrow("duplicate part numbers");
+        relativePath: `nested/${name}`,
+      })),
+    });
+    const { session, items } = await mixed.completion;
+    expect(session).toMatchObject({ status: "completed", successCount: 1, failedCount: 2 });
+    expect(items.map(({ relativePath, status, error }) => ({ relativePath, status, error }))).toEqual([
+      { relativePath: `nested/${names[0]}`, status: "ready", error: null },
+      {
+        relativePath: "nested/ABC-456-CD01.mkv",
+        status: "blocked",
+        error:
+          "The same movie contains duplicate part numbers; renumber the extra files, or move them to another folder. ABC-456 in nested: part #1: ABC-456-CD01.mkv [-CD01], ABC-456-CD1.mp4 [-CD1]",
+      },
+      {
+        relativePath: "nested/ABC-789-4K.avi",
+        status: "blocked",
+        error: `The same movie contains both multi-part and standalone files; rename the standalone files as parts, or move them to another folder. ABC-789 in nested: multi-part ABC-789-CD1.mp4 [-CD1]; standalone ${versions.slice(0, 5).join(", ")}, +1 more`,
+      },
+    ]);
+
+    // Previewing again names every file, and those renamed or moved away to end a conflict no longer count.
+    const refs = (await fixture.coordinator.getActiveSession())?.previews.flatMap((item) => item.refs) ?? [];
+    expect(refs).toHaveLength(names.length + 2 + versions.length + 1);
+    await rename(join(directory, "nested", "ABC-456-CD01.mkv"), join(directory, "nested", "ABC-456-CD2.mkv"));
+    for (const name of versions.slice(1)) await rm(join(directory, "nested", name));
+    await rename(join(directory, "nested", versions[0]), join(directory, "nested", "ABC-789-CD2.avi"));
+    const resolved = await fixture.coordinator.startPreview({ rootId: parent.id, presetId: "import_local", refs });
+    expect(
+      (await resolved.completion).items.map(({ status, movieGroup }) => [
+        status,
+        ...movieGroup.files.map((file) => file.relativePath),
+      ]),
+    ).toEqual([
+      ["ready", ...names.map((name) => `nested/${name}`)],
+      ["ready", "nested/ABC-456-CD1.mp4", "nested/ABC-456-CD2.mkv"],
+      ["ready", "nested/ABC-789-CD1.mp4", "nested/ABC-789-CD2.avi"],
+    ]);
   });
 });

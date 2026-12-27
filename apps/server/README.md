@@ -121,6 +121,8 @@ Terminate TLS at the proxy and forward one origin to the Node server:
 ```nginx
 location / {
   proxy_pass http://127.0.0.1:3838;
+  # Task requests list their files, which outgrows nginx's 1 MB default in large libraries.
+  client_max_body_size 32m;
   proxy_set_header Host $host;
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   proxy_set_header X-Forwarded-Proto $scheme;

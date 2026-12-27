@@ -1,6 +1,7 @@
 import { toErrorMessage } from "@mdcz/shared/error";
 import { buildMaintenanceEntryViewModel } from "@mdcz/shared/viewModels/maintenanceGrouping";
 import {
+  previewFileId,
   resetMaintenanceSession,
   selectMaintenanceEntries,
   selectMaintenanceExecutionStatus,
@@ -88,6 +89,7 @@ export function MaintenanceBatchBarAdapter({ port }: { port: MaintenanceActionPo
         hasPathChange: group.previewState.hasPathChange,
         poster: group.previewState.poster,
         landscape: group.previewState.landscape,
+        nfoTitle: group.previewState.nfoTitle,
         additions: group.previewState.additions,
         translationError: group.previewState.translationError,
         changedPathItems: group.previewState.changedPathItems.map(({ entry, pathDiff }) => ({
@@ -115,12 +117,15 @@ export function MaintenanceBatchBarAdapter({ port }: { port: MaintenanceActionPo
     };
   }, [snapshot]);
 
-  const handlePreview = () =>
-    startMaintenancePreview(port, {
-      refs: selectedEntries.map((entry) => entry.ref),
+  const handlePreview = async () => {
+    if (!snapshot) return;
+    const selected = new Set(selectedIds);
+    await startMaintenancePreview(port, {
+      refs: snapshot.previews.filter((preview) => selected.has(previewFileId(preview))).flatMap(({ refs }) => refs),
       presetId,
-      libraryId: snapshot?.libraryId ?? undefined,
+      libraryId: snapshot.libraryId ?? undefined,
     });
+  };
 
   const handleExecute = async () => {
     const selections = selectedEntriesViewModel.executableEntries.map((entry) => {

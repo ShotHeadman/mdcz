@@ -30,6 +30,7 @@ const EMPTY_FILE_OUTCOME: MaintenanceFileOutcome = {
   affectedFiles: [],
   poster: undefined,
   landscape: undefined,
+  nfoTitle: undefined,
   additions: [],
 };
 
@@ -37,6 +38,8 @@ const EMPTY_FILE_OUTCOME: MaintenanceFileOutcome = {
 export interface MaintenanceSessionMovie {
   entry: LocalScanEntry;
   movieGroup: MaintenanceMovieGroup;
+  /** Why the movie can't be maintained; it is blocked from the start and never scanned. */
+  error?: string;
 }
 
 export type MaintenancePreviewResult = Omit<
@@ -174,7 +177,7 @@ export class MaintenanceSession {
     if (this.manifestFixedValue) throw new Error("Maintenance file manifest is already fixed");
     this.manifestFixedValue = true;
     const now = new Date();
-    for (const { entry, movieGroup } of movies) {
+    for (const { entry, movieGroup, error } of movies) {
       const id = randomUUID();
       this.previews.set(id, {
         id,
@@ -182,8 +185,8 @@ export class MaintenanceSession {
         rootId: entry.ref.rootId,
         relativePath: entry.ref.relativePath,
         presetId: this.presetId,
-        status: "pending",
-        error: null,
+        status: error ? "blocked" : "pending",
+        error: error ?? null,
         translationError: null,
         fieldDiffs: [],
         unchangedFieldDiffs: [],
@@ -453,15 +456,15 @@ export class MaintenanceSession {
       presetId: this.presetId,
       phase: this.phaseValue,
       status: this.statusValue,
-      refs: [...this.previews.values()].map(({ rootId, relativePath }) => ({ rootId, relativePath })),
       ...this.progress(),
       timestamps: { ...this.timestamps },
       error: this.errorValue,
       previews: [...this.previews.values()]
         .filter((preview) => preview.status !== "applied")
         .sort(byPath)
-        .map(({ files: _files, movieGroup: _movieGroup, ...preview }) => ({
+        .map(({ files: _files, movieGroup, ...preview }) => ({
           ...preview,
+          refs: movieGroup.files.map(({ rootId, relativePath }) => ({ rootId, relativePath })),
           entry: { ...preview.entry, nfoLocalState: undefined },
         })),
       currentBatch: this.currentBatch

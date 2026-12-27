@@ -86,7 +86,6 @@ export function MaintenanceWorkbenchAdapter({ ports }: { ports: SharedWorkbenchP
         await ports.maintenance.refresh();
       });
   };
-  const movedFiles = (detailPreview?.affectedFiles ?? []).filter((file) => file.targetPath !== file.currentPath);
   const detailItem = useMemo(() => {
     if (!activeGroup || !detailEntry) {
       return null;
@@ -129,35 +128,23 @@ export function MaintenanceWorkbenchAdapter({ ports }: { ports: SharedWorkbenchP
             discovery={snapshot.discovery}
           />
         ) : (
-          <div className="flex h-full flex-col overflow-auto">
-            {/* The comparison shows the path of a single file itself. */}
-            {movedFiles.length > (usesDiffView ? 1 : 0) ? (
-              <section className="space-y-2 border-b p-4 text-sm">
-                <h3 className="font-semibold">{t.maintenance.fileChanges}</h3>
-                {movedFiles.map((file) => (
-                  <p className="wrap-anywhere" key={file.fileId}>
-                    {file.currentPath} → {file.targetPath}
-                  </p>
-                ))}
-              </section>
-            ) : null}
-            <DetailPanelAdapter
-              port={ports.detail}
-              item={detailItem}
-              compare={
-                usesDiffView
-                  ? {
-                      result: compareResult,
-                      badgeLabel: t.maintenance.dataCompare,
-                      entry: detailEntry ?? undefined,
-                      preview: detailPreview,
-                      fieldSelections: detailEntry ? fieldSelections[detailEntry.fileId] : undefined,
-                      onFieldSelectionChange: handleFieldSelectionChange,
-                    }
-                  : undefined
-              }
-            />
-          </div>
+          <DetailPanelAdapter
+            port={ports.detail}
+            item={detailItem}
+            preview={usesDiffView ? undefined : detailPreview}
+            compare={
+              usesDiffView
+                ? {
+                    result: compareResult,
+                    badgeLabel: t.maintenance.dataCompare,
+                    entry: detailEntry ?? undefined,
+                    preview: detailPreview,
+                    fieldSelections: detailEntry ? fieldSelections[detailEntry.fileId] : undefined,
+                    onFieldSelectionChange: handleFieldSelectionChange,
+                  }
+                : undefined
+            }
+          />
         )
       }
       batchBar={<MaintenanceBatchBarAdapter port={ports.maintenance} />}

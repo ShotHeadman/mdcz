@@ -84,6 +84,7 @@ const JELLYFIN_MOVIE_NFO_NAME = "movie.nfo";
 
 type NfoFileWriter = (path: string, content: string) => Promise<void>;
 type PathExists = (path: string) => Promise<boolean>;
+type NfoTitleNaming = MetadataNaming & Pick<Configuration["naming"], "nfoTitleTemplate">;
 
 export interface NfoOptions {
   assets?: DownloadedAssets;
@@ -92,7 +93,7 @@ export interface NfoOptions {
   fileInfo?: FileInfo;
   localState?: NfoLocalState;
   nfoNaming?: NfoNamingMode;
-  titleNaming?: MetadataNaming & Pick<Configuration["naming"], "nfoTitleTemplate">;
+  titleNaming?: NfoTitleNaming;
   enabledFields?: readonly NfoField[];
   includeRemoteSceneImageUrls?: boolean;
   allowRemoteTrailerFallback?: boolean;
@@ -259,6 +260,20 @@ const buildMdczNode = (
   };
 };
 
+/** The `<title>` an NFO gets, which is the bare title without naming settings to template it. */
+export const renderNfoTitle = (data: CrawlerData, titleNaming?: NfoTitleNaming, localState?: NfoLocalState): string => {
+  const rawTitle = data.title_zh?.trim() || data.title;
+  // A title the user edited is final as written; wrapping it in the template again would repeat the template.
+  if (!titleNaming || localState?.edits?.title === fingerprintNfoField({ title: rawTitle }, "title")) return rawTitle;
+  // `{number}` stays raw because its naming markers come from the video file, which not every NFO writer has.
+  return (
+    renderTextTemplate(titleNaming.nfoTitleTemplate, {
+      ...buildMetadataTemplateData(data, titleNaming),
+      number: data.number,
+    }) || rawTitle
+  );
+};
+
 export class NfoGenerator {
   buildXml(data: CrawlerData, options?: NfoOptions): string {
     if (!data.website) {
@@ -270,18 +285,9 @@ export class NfoGenerator {
 
   #buildXml(data: CrawlerData, options?: NfoOptions): string {
     const localState = options?.localState;
-    const rawTitle = data.title_zh?.trim() || data.title;
+    const rawTitle = renderNfoTitle(data);
+    const title = renderNfoTitle(data, options?.titleNaming, localState);
     const originaltitle = data.original_title?.trim() || data.title.trim();
-    const titleNaming = options?.titleNaming;
-    // A title the user edited is final as written; wrapping it in the template again would repeat the template.
-    // `{number}` stays raw because its naming markers come from the video file, which not every NFO writer has.
-    const title =
-      !titleNaming || localState?.edits?.title === fingerprintNfoField({ title: rawTitle }, "title")
-        ? rawTitle
-        : renderTextTemplate(titleNaming.nfoTitleTemplate, {
-            ...buildMetadataTemplateData(data, titleNaming),
-            number: data.number,
-          }) || rawTitle;
     const sourcePlot = data.plot?.trim();
     const plot = data.plot_zh?.trim() || sourcePlot;
     const outline = plot ? truncateText(plot, OUTLINE_MAX_CHARS) : undefined;
