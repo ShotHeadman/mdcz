@@ -460,12 +460,30 @@ export class MaintenanceRuntime {
     if (currentTitle && crawlerData && writesNfo(preset, config)) {
       const next = renderNfoTitle(crawlerData, config.naming, nfoLocalState);
       if (sameTitle(next, currentTitle)) {
-        // An edited title can follow the template already, as one saved in the NFO editor does.
-        const around = renderNfoTitle({ ...crawlerData, title: TITLE_MARK, title_zh: undefined }, config.naming).split(
-          TITLE_MARK,
-        );
-        const title = normalizeText(currentTitle);
-        if (!title.startsWith(around[0]) || !title.endsWith(around[around.length - 1])) nfoTitle = { status: "kept" };
+        // Only an edited title that skipped the template can be kept; it may still match the template, as one saved in
+        // the NFO editor does.
+        if (!sameTitle(next, renderNfoTitle(crawlerData, config.naming))) {
+          const around = renderNfoTitle(
+            {
+              ...crawlerData,
+              original_title: crawlerData.original_title?.trim() || crawlerData.title.trim(),
+              title: TITLE_MARK,
+              title_zh: undefined,
+            },
+            config.naming,
+          ).split(TITLE_MARK);
+          const title = normalizeText(currentTitle);
+          const prefix = around[0];
+          const suffix = around[around.length - 1];
+          if (
+            around.length < 2 ||
+            title.length <= prefix.length + suffix.length ||
+            !title.startsWith(prefix) ||
+            !title.endsWith(suffix)
+          ) {
+            nfoTitle = { status: "kept" };
+          }
+        }
       } else if (
         !entry.crawlerData ||
         !sameTitle(currentTitle, renderNfoTitle(entry.crawlerData)) ||

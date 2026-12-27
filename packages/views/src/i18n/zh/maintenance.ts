@@ -97,7 +97,6 @@ export const maintenance: Messages["maintenance"] = {
   multiPartTitle: (title: string, count: number) => `${title} · 共 ${count} 个分盘文件`,
   openFolder: "打开目录",
   play: "播放",
-  editNfo: "编辑 NFO",
   metrics: {
     total: "总计",
     selected: "已选",
@@ -115,6 +114,5 @@ export const maintenance: Messages["maintenance"] = {
   viewLibrary: "查看媒体库",
   taskStopped: "维护任务已停止",
   readingLocalFiles: "正在读取本地文件",
-  fileChanges: "文件变动",
   dataCompare: "数据对比",
 };

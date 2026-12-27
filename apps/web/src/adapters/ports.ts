@@ -174,9 +174,7 @@ export const createWebDetailPort = (): DetailActionPort => ({
   readNfo: async (item, path) => {
     const rootId = getMetadataRootId(item);
     const relativePath = toRelativePath(item, path);
-    const videoPath = item.outputPath ?? item.path;
-    const videoRelativePath =
-      videoPath && item.fileRef?.rootId === rootId ? toRelativePath(item, videoPath) : undefined;
+    const videoRelativePath = item.fileRef?.rootId === rootId ? item.fileRef.relativePath : undefined;
     const response = await api.scrape.nfoRead({ rootId, relativePath, videoRelativePath });
     return {
       path: response.effectiveRelativePath,
@@ -185,9 +183,7 @@ export const createWebDetailPort = (): DetailActionPort => ({
   },
   writeNfo: async (item, path, data, changedFields) => {
     const rootId = getMetadataRootId(item);
-    const videoPath = item.outputPath ?? item.path;
-    const videoRelativePath =
-      videoPath && item.fileRef?.rootId === rootId ? toRelativePath(item, videoPath) : undefined;
+    const videoRelativePath = item.fileRef?.rootId === rootId ? item.fileRef.relativePath : undefined;
     await api.scrape.nfoWrite({
       rootId,
       relativePath: toRelativePath(item, path),
@@ -258,9 +254,6 @@ export const createWebScrapeActionPort = (): ScrapeActionPort => ({
       await api.scrape.removeRecord(target.ref);
     }
   },
-  openNfo: (path) => {
-    window.dispatchEvent(new CustomEvent("app:open-nfo", { detail: { path } }));
-  },
 });
 
 export const createWebMaintenanceActionPort = (): MaintenanceActionPort => {
@@ -274,9 +267,6 @@ export const createWebMaintenanceActionPort = (): MaintenanceActionPort => {
 
   return {
     ...fileActions,
-    openNfo: (path) => {
-      window.dispatchEvent(new CustomEvent("app:open-nfo", { detail: { path } }));
-    },
     refresh: refreshMaintenanceSession,
     updateDraft: async (previewId, fieldSelections) => {
       await api.maintenance.updateDraft({ sessionId: requireSessionId(), previewId, fieldSelections });

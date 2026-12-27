@@ -62,7 +62,6 @@ export const scrape: Messages["scrape"] = {
   removeFromLibrary: "从媒体库移除",
   openSourceFolder: "打开源目录",
   openMetadataFolder: "打开元数据目录",
-  editNfo: "编辑 NFO",
   play: "播放",
   metrics: {
     total: "总计",

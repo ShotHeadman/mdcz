@@ -15,7 +15,7 @@ import {
   useScrapeStore,
 } from "@mdcz/views/state/scrapeStore";
 import { useUIStore } from "@mdcz/views/state/uiStore";
-import { Copy, FileText, Link2 } from "lucide-react";
+import { Copy, Link2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { confirmDialog, type MediaBrowserFilter, type MediaBrowserItem } from "../common";
@@ -49,7 +49,6 @@ function buildMenuContent(
   const result = actionContext.selectedItem;
   const resultPath = result.output?.relativePath ?? result.relativePath;
   const resultNumber = result.crawlerData?.number ?? result.fileName.replace(/\.[^.]+$/u, "");
-  const nfoPath = actionContext.nfoPath ?? resultPath;
   const groupedTargets = actionContext.targets;
   const groupedVideoPaths = groupedTargets.map((target) => target.filePath);
   const resultTarget = {
@@ -99,10 +98,6 @@ function buildMenuContent(
 
   const runFileAction = (action: ((file: RootFileRef) => Promise<void>) | undefined, file: RootFileRef) =>
     void action?.(file).catch((error) => toast.error(toErrorMessage(error), { id: "file-action" }));
-
-  const handleOpenNfo = () => {
-    void port.openNfo(nfoPath);
-  };
 
   const handleRescrapeByNumber = async () => {
     activateNewScrapeTask();
@@ -159,35 +154,37 @@ function buildMenuContent(
       <ContextMenuItem disabled={unfinished} onClick={handleRescrapeByNumber}>
         {t.scrape.rescrapeByNumber}
       </ContextMenuItem>
-      <ContextMenuSeparator />
-      {port.removeRecord && group.status === "success" && !group.display.removed && (
-        <ContextMenuItem onClick={handleRemove} className="text-destructive focus:text-destructive">
-          {t.scrape.removeFromLibrary}
-        </ContextMenuItem>
-      )}
-      <ContextMenuSeparator />
-      {canOpenFolder ? (
-        <ContextMenuItem onClick={() => runFileAction(port.openFolder, resultTarget.ref)}>
-          {t.scrape.openSourceFolder}
-        </ContextMenuItem>
+      {port.removeRecord && group.status === "success" && !group.display.removed ? (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onClick={handleRemove} className="text-destructive focus:text-destructive">
+            {t.scrape.removeFromLibrary}
+          </ContextMenuItem>
+        </>
       ) : null}
-      {canOpenFolder && metadataRef && (
-        <ContextMenuItem
-          onClick={() => {
-            runFileAction(port.openFolder, metadataRef);
-          }}
-        >
-          {t.scrape.openMetadataFolder}
-        </ContextMenuItem>
-      )}
-      <ContextMenuItem disabled={unfinished} onClick={handleOpenNfo}>
-        {t.scrape.editNfo}
-        <ContextMenuShortcut>
-          <FileText className="h-3.5 w-3.5" />
-        </ContextMenuShortcut>
-      </ContextMenuItem>
-      {canPlay ? (
-        <ContextMenuItem onClick={() => runFileAction(port.play, resultTarget.ref)}>{t.scrape.play}</ContextMenuItem>
+      {canOpenFolder || canPlay ? (
+        <>
+          <ContextMenuSeparator />
+          {canOpenFolder ? (
+            <ContextMenuItem onClick={() => runFileAction(port.openFolder, resultTarget.ref)}>
+              {t.scrape.openSourceFolder}
+            </ContextMenuItem>
+          ) : null}
+          {canOpenFolder && metadataRef ? (
+            <ContextMenuItem
+              onClick={() => {
+                runFileAction(port.openFolder, metadataRef);
+              }}
+            >
+              {t.scrape.openMetadataFolder}
+            </ContextMenuItem>
+          ) : null}
+          {canPlay ? (
+            <ContextMenuItem onClick={() => runFileAction(port.play, resultTarget.ref)}>
+              {t.scrape.play}
+            </ContextMenuItem>
+          ) : null}
+        </>
       ) : null}
     </>
   );

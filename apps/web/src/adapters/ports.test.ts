@@ -306,6 +306,13 @@ describe("web detail action port", () => {
       data: { ...data, studio: "New Studio" },
       changedFields: ["studio"],
     });
+
+    await port.readNfo({ ...item, path: "/media/ABC-001.mp4", outputPath: "/media" }, "/media/ABC-001.nfo");
+    expect(read).toHaveBeenLastCalledWith({
+      rootId: "root-1",
+      relativePath: "ABC-001.nfo",
+      videoRelativePath: "ABC-001.mp4",
+    });
   });
 });
 

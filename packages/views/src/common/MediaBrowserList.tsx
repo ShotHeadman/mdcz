@@ -16,7 +16,7 @@ export interface MediaBrowserItem {
   errorText?: string;
   status?: MediaBrowserItemStatus;
   selectionControl?: ReactNode;
-  menuContent: ReactNode;
+  menuContent?: ReactNode;
   onClick: () => void;
 }
 
@@ -68,6 +68,50 @@ function StatusIcon({ status }: { status?: MediaBrowserItemStatus }) {
 }
 
 function MediaBrowserListItem({ item }: { item: MediaBrowserItem }) {
+  const row = (
+    <div
+      className={cn(
+        "group flex w-full items-stretch rounded-quiet transition-all select-none",
+        item.active
+          ? "bg-surface-floating shadow-[0_18px_36px_rgba(0,0,0,0.08)] ring-1 ring-foreground/10"
+          : "bg-transparent hover:bg-surface-floating/78",
+      )}
+    >
+      {item.selectionControl ? (
+        <div className="flex shrink-0 items-center px-4 py-4">{item.selectionControl}</div>
+      ) : null}
+      <button
+        type="button"
+        onClick={item.onClick}
+        className={cn(
+          "flex min-w-0 flex-1 items-center justify-between gap-3 border-0 bg-transparent text-left outline-none",
+          item.selectionControl ? "py-4 pr-4" : "px-4 py-4",
+        )}
+      >
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-semibold tracking-tight text-foreground">{item.title}</div>
+          {item.notice && <div className="mt-1 text-xs font-medium text-sky-700 dark:text-sky-300">{item.notice}</div>}
+          {item.subtitle ? (
+            <div className="mt-1 truncate text-[13px] text-muted-foreground">{item.subtitle}</div>
+          ) : null}
+          {item.errorText ? (
+            <div
+              className={cn(
+                "mt-1.5 truncate text-xs",
+                item.status === "skipped" ? "text-muted-foreground" : "text-destructive",
+              )}
+            >
+              {item.errorText}
+            </div>
+          ) : null}
+        </div>
+        <StatusIcon status={item.status} />
+      </button>
+    </div>
+  );
+
+  if (!item.menuContent) return row;
+
   return (
     // The menu's actions work on the selected movie, so opening it selects the row first.
     <ContextMenu
@@ -75,49 +119,7 @@ function MediaBrowserListItem({ item }: { item: MediaBrowserItem }) {
         if (open) item.onClick();
       }}
     >
-      <ContextMenuTrigger asChild>
-        <div
-          className={cn(
-            "group flex w-full items-stretch rounded-quiet transition-all select-none",
-            item.active
-              ? "bg-surface-floating shadow-[0_18px_36px_rgba(0,0,0,0.08)] ring-1 ring-foreground/10"
-              : "bg-transparent hover:bg-surface-floating/78",
-          )}
-        >
-          {item.selectionControl ? (
-            <div className="flex shrink-0 items-center px-4 py-4">{item.selectionControl}</div>
-          ) : null}
-          <button
-            type="button"
-            onClick={item.onClick}
-            className={cn(
-              "flex min-w-0 flex-1 items-center justify-between gap-3 border-0 bg-transparent text-left outline-none",
-              item.selectionControl ? "py-4 pr-4" : "px-4 py-4",
-            )}
-          >
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold tracking-tight text-foreground">{item.title}</div>
-              {item.notice && (
-                <div className="mt-1 text-xs font-medium text-sky-700 dark:text-sky-300">{item.notice}</div>
-              )}
-              {item.subtitle ? (
-                <div className="mt-1 truncate text-[13px] text-muted-foreground">{item.subtitle}</div>
-              ) : null}
-              {item.errorText ? (
-                <div
-                  className={cn(
-                    "mt-1.5 truncate text-xs",
-                    item.status === "skipped" ? "text-muted-foreground" : "text-destructive",
-                  )}
-                >
-                  {item.errorText}
-                </div>
-              ) : null}
-            </div>
-            <StatusIcon status={item.status} />
-          </button>
-        </div>
-      </ContextMenuTrigger>
+      <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
       <ContextMenuContent>{item.menuContent}</ContextMenuContent>
     </ContextMenu>
   );

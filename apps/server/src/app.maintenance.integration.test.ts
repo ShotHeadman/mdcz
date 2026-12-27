@@ -350,6 +350,9 @@ describe("buildServer maintenance integration", () => {
     const editedInTemplate = await preview("remerge");
     expect(editedInTemplate.preview.nfoTitle).toBeUndefined();
     expect(await apply(editedInTemplate.sessionId)).toBe("ABC-500 My Title");
+
+    await services.config.update({ naming: { nfoTitleTemplate: "{originaltitle} - {title}" } });
+    expect((await preview("remerge")).preview.nfoTitle).toEqual({ status: "kept" });
     expect(crawl).not.toHaveBeenCalled();
   });
 

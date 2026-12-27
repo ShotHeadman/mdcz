@@ -102,7 +102,6 @@ export const maintenance = {
   multiPartTitle: (title: string, count: number) => `${title} · ${count} disc parts`,
   openFolder: "Open directory",
   play: "Play",
-  editNfo: "Edit NFO",
   metrics: {
     total: "Total",
     selected: "Selected",
@@ -120,6 +119,5 @@ export const maintenance = {
   viewLibrary: "View library",
   taskStopped: "Maintenance task stopped",
   readingLocalFiles: "Reading local files",
-  fileChanges: "File changes",
   dataCompare: "Data comparison",
 };

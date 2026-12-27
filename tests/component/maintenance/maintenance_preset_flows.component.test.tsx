@@ -154,7 +154,21 @@ function ReplacementHarness({ onExecute }: { onExecute: () => void }) {
           ],
         })}
       />
-      <PathPlanView pathDiff={pathDiff} />
+      <PathPlanView
+        pathDiff={pathDiff}
+        affectedFiles={[
+          {
+            fileId: "entry-1",
+            currentPath: "/media/SSIS-497.mp4",
+            targetPath: "/media/JAV_output/SSIS-497/SSIS-497.mp4",
+          },
+          {
+            fileId: "entry-1-cd2",
+            currentPath: "/media/SSIS-497-CD2.mp4",
+            targetPath: "/media/JAV_output/SSIS-497/SSIS-497-CD2.mp4",
+          },
+        ]}
+      />
       {([{ status: "update", current: "Retitled", next: "ABC-456 Retitled" }, { status: "kept" }] as const).map(
         (nfoTitle) => (
           <PreviewOutcomeView key={nfoTitle.status} preview={{ fileId: nfoTitle.status, status: "ready", nfoTitle }} />
@@ -202,6 +216,7 @@ test("diff presets expose replacement confirmation and changed path evidence", a
 
   await expect.element(screen.getByText("当前路径").first()).toBeVisible();
   await expect.element(screen.getByText("/media/SSIS-497.mp4").first()).toBeVisible();
+  await expect.element(screen.getByText("/media/JAV_output/SSIS-497/SSIS-497-CD2.mp4")).toBeVisible();
   await expect.element(screen.getByText("ABC-456 Retitled")).toBeVisible();
   await expect.element(screen.getByText("NFO 标题曾被手动修改", { exact: false })).toBeVisible();
   await screen.getByRole("button", { name: "数据替换" }).click();

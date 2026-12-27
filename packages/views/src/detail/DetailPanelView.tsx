@@ -39,6 +39,7 @@ export interface DetailPanelViewProps {
   item?: DetailViewItem | null;
   emptyMessage?: string;
   compare?: DetailPanelCompareProps;
+  preview?: MaintenancePreviewItem;
   posterSrc?: string;
   thumbSrc?: string;
   thumbPreviewSrc?: string;
@@ -188,6 +189,7 @@ export function DetailPanelView({
   item,
   emptyMessage,
   compare,
+  preview,
   posterSrc = "",
   thumbSrc = "",
   thumbPreviewSrc = "",
@@ -226,56 +228,89 @@ export function DetailPanelView({
     return <EmptyState message={emptyMessage ?? t.detail.selectItemPrompt} />;
   }
 
+  const nfoEditorDialog = (
+    <NfoEditorDialog
+      open={nfo.open}
+      data={nfo.data}
+      errors={nfo.errors}
+      dirty={nfo.dirty}
+      saving={nfo.saving}
+      onOpenChange={nfo.onOpenChange}
+      onDataChange={nfo.onDataChange}
+      onSave={nfo.onSave}
+    />
+  );
+
   if (compare) {
     const compareError = compare.result?.error ?? (!compare.result ? item.errorMessage : undefined);
     const hasComparedResult = Boolean(compare.result);
-    const shouldRenderDiffs = hasComparedResult || !compareError;
+    const diffs = compare.result?.fieldDiffs ?? [];
+    const unchangedDiffs = compare.result?.unchangedFieldDiffs ?? [];
+    const shouldRenderDiffs = !compareError || diffs.length > 0 || unchangedDiffs.length > 0;
 
     return (
-      <div className="flex h-full flex-col overflow-hidden bg-gradient-to-b from-surface-canvas via-surface-canvas to-surface-low/30">
-        <div className="shrink-0 px-5 py-4 md:px-6">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <h2 className="mt-2 text-xl font-extrabold tracking-tight text-foreground">{item.number}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{compare.titleOverride ?? item.title ?? item.number}</p>
-            </div>
-            <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
-              <Badge variant="outline" className="gap-1 self-start rounded-full px-2.5 py-1 text-xs sm:self-auto">
-                <GitCompareArrows className="h-3.5 w-3.5" />
-                {compare.badgeLabel ?? t.detail.dataCompare}
-              </Badge>
+      <>
+        <div className="flex h-full flex-col overflow-hidden bg-gradient-to-b from-surface-canvas via-surface-canvas to-surface-low/30">
+          <div className="shrink-0 px-5 py-4 md:px-6">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <h2 className="mt-2 text-xl font-extrabold tracking-tight text-foreground">{item.number}</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {compare.titleOverride ?? item.title ?? item.number}
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                {onOpenNfo && item.nfoPath ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="rounded-quiet-capsule bg-surface-low/75 px-3.5 text-foreground/80 hover:bg-surface-low"
+                    onClick={onOpenNfo}
+                    disabled={nfo.loading}
+                  >
+                    <FileText className="h-4 w-4" />
+                    {t.detail.editNfo}
+                  </Button>
+                ) : null}
+                <Badge variant="outline" className="gap-1 rounded-full px-2.5 py-1 text-xs">
+                  <GitCompareArrows className="h-3.5 w-3.5" />
+                  {compare.badgeLabel ?? t.detail.dataCompare}
+                </Badge>
+              </div>
             </div>
           </div>
+
+          <ScrollArea className="flex-1 min-h-0">
+            <div className="flex min-h-full flex-col space-y-4 px-5 pb-24 md:px-6">
+              {showFilePath && compareError && item.path ? (
+                <DetailPathBlock label={t.detail.filePath} value={item.path} />
+              ) : null}
+              {compareError ? <DetailErrorBlock value={compareError} /> : null}
+
+              <PreviewOutcomeView preview={compare.preview} />
+
+              {shouldRenderDiffs ? (
+                <ChangeDiffView
+                  fileId={item.id}
+                  diffs={diffs}
+                  unchangedDiffs={unchangedDiffs}
+                  hasResult={hasComparedResult}
+                  entry={compare.entry}
+                  preview={compare.preview}
+                  fieldSelections={compare.fieldSelections}
+                  onFieldSelectionChange={compare.onFieldSelectionChange}
+                  resolveImageCandidates={resolveImageCandidates}
+                  imageBaseDir={item.outputPath ?? (item.path ? getDirFromPath(item.path) : undefined)}
+                />
+              ) : null}
+
+              <PathPlanView pathDiff={compare.result?.pathDiff} affectedFiles={compare.preview?.affectedFiles} />
+            </div>
+          </ScrollArea>
         </div>
 
-        <ScrollArea className="flex-1 min-h-0">
-          <div className="flex min-h-full flex-col space-y-4 px-5 pb-24 md:px-6">
-            {showFilePath && compareError && item.path ? (
-              <DetailPathBlock label={t.detail.filePath} value={item.path} />
-            ) : null}
-            {compareError ? <DetailErrorBlock value={compareError} /> : null}
-
-            <PreviewOutcomeView preview={compare.preview} />
-
-            {shouldRenderDiffs ? (
-              <ChangeDiffView
-                fileId={item.id}
-                diffs={compare.result?.fieldDiffs ?? []}
-                unchangedDiffs={compare.result?.unchangedFieldDiffs ?? []}
-                hasResult={hasComparedResult}
-                entry={compare.entry}
-                preview={compare.preview}
-                fieldSelections={compare.fieldSelections}
-                onFieldSelectionChange={compare.onFieldSelectionChange}
-                resolveImageCandidates={resolveImageCandidates}
-                imageBaseDir={item.outputPath ?? (item.path ? getDirFromPath(item.path) : undefined)}
-              />
-            ) : null}
-
-            {compare.result?.pathDiff ? <PathPlanView pathDiff={compare.result.pathDiff} /> : null}
-          </div>
-        </ScrollArea>
-      </div>
+        {nfoEditorDialog}
+      </>
     );
   }
 
@@ -409,6 +444,13 @@ export function DetailPanelView({
                   </div>
                 </section>
 
+                {preview ? (
+                  <>
+                    <PreviewOutcomeView preview={preview} />
+                    <PathPlanView pathDiff={preview.pathDiff} affectedFiles={preview.affectedFiles} />
+                  </>
+                ) : null}
+
                 {item.plot ? (
                   <section className="space-y-3">
                     <DetailSectionTitle>{t.detail.sections.plot}</DetailSectionTitle>
@@ -463,16 +505,7 @@ export function DetailPanelView({
         </ScrollArea>
       </div>
 
-      <NfoEditorDialog
-        open={nfo.open}
-        data={nfo.data}
-        errors={nfo.errors}
-        dirty={nfo.dirty}
-        saving={nfo.saving}
-        onOpenChange={nfo.onOpenChange}
-        onDataChange={nfo.onDataChange}
-        onSave={nfo.onSave}
-      />
+      {nfoEditorDialog}
 
       <Dialog open={thumbPreviewOpen} onOpenChange={setThumbPreviewOpen}>
         <DialogContent
