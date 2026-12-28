@@ -914,6 +914,36 @@ export class LibraryRepository {
       .map((row) => row.id);
   }
 
+  actorNames(): string[] {
+    return this.database.db
+      .all<{ name: string }>(
+        sql`SELECT DISTINCT actor.value AS name FROM library_items, json_each(${libraryItems.actorsJson}) AS actor`,
+      )
+      .map((actor) => actor.name);
+  }
+
+  /** Where the movies listing any of `names` come from, and the actor photos kept beside them, newest movie first. */
+  actorRecord(names: readonly string[]) {
+    const appearsIn = sql`EXISTS (SELECT 1 FROM json_each(${libraryItems.actorsJson})
+      WHERE value IN (SELECT value FROM json_each(${JSON.stringify(names)})))`;
+    return {
+      origins: this.database.db.all<{ website: string | null; studio: string | null; publisher: string | null }>(
+        sql`SELECT DISTINCT json_extract(${libraryItems.crawlerDataJson}, '$.website') AS website, ${STUDIO} AS studio,
+          json_extract(${libraryItems.crawlerDataJson}, '$.publisher') AS publisher
+          FROM library_items WHERE ${appearsIn}`,
+      ),
+      photoPaths: this.database.db
+        .select({ hostPath: mediaRoots.hostPath, relativePath: sql<string>`${libraryItemAssets.relativePath}` })
+        .from(libraryItemAssets)
+        .innerJoin(libraryItems, eq(libraryItems.id, libraryItemAssets.itemId))
+        .innerJoin(mediaRoots, eq(mediaRoots.id, libraryItemAssets.rootId))
+        .where(and(eq(libraryItemAssets.kind, "actor"), appearsIn))
+        .orderBy(desc(libraryItems.createdAt))
+        .all()
+        .map((photo) => path.join(photo.hostPath, photo.relativePath)),
+    };
+  }
+
   /** One file of every movie the filter lists, which is enough to name the movie. */
   refsMatching(filter: LibraryEntryFilter): Array<{ rootId: string; relativePath: string }> {
     return this.database.db.all(

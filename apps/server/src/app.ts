@@ -168,8 +168,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
     createServerActorSourceProvider(
       networkClient,
       actorImageService,
-      async () =>
-        (await libraries.list()).flatMap((library) => [library.sourcePath, library.outputPath].filter(Boolean)),
+      async () => (await persistence.getState()).repositories.library,
       options.resources?.avjohoCookieResolver,
     );
   const stageNames = new StageNameChecker({
