@@ -50,6 +50,7 @@ interface PublishedServer {
 interface PublishedRun {
   names: Set<string>;
   directories: Set<string>;
+  videos: Set<string>;
   configuration: Configuration;
   targets: Map<MediaServerKey, PublishedServer>;
   discovery: AbortController;
@@ -91,7 +92,7 @@ export class ActorSyncFollowUp {
 
   collect(
     runId: string,
-    movie: { actors: readonly string[]; directories: readonly string[] },
+    movie: { actors: readonly string[]; directories: readonly string[]; videos: readonly string[] },
     configuration: Configuration,
   ): void {
     const servers = configuration.personSync.syncAfterPublish ? notifiedMediaServers(configuration) : [];
@@ -101,6 +102,7 @@ export class ActorSyncFollowUp {
       published = {
         names: new Set(),
         directories: new Set(),
+        videos: new Set(),
         configuration,
         discovery: new AbortController(),
         targets: new Map(
@@ -143,6 +145,7 @@ export class ActorSyncFollowUp {
       }
     }
     for (const directory of movie.directories) published.directories.add(directory);
+    for (const video of movie.videos) published.videos.add(video);
   }
 
   /** Syncs what the run published; settles once the follow-up completes or is cancelled. */
@@ -304,10 +307,13 @@ export class ActorSyncFollowUp {
       );
       try {
         const refreshed = await runWithNetworkSignal(searching, () =>
-          refreshPublishedFolders(this.deps.networkClient, configuration, server, [...published.directories]),
+          refreshPublishedFolders(this.deps.networkClient, configuration, server, {
+            directories: [...published.directories],
+            videos: [...published.videos],
+          }),
         );
         logger.info(
-          `${target.serviceName} refreshed ${refreshed} folders after ${Date.now() - startedAt}ms for ${runId}`,
+          `${target.serviceName} refreshed ${refreshed} folders and movies after ${Date.now() - startedAt}ms for ${runId}`,
         );
         if (refreshed === 0)
           logger.warn(

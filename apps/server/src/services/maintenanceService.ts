@@ -209,9 +209,9 @@ export class MaintenanceService {
         return;
       }
       case "published": {
-        const { directories, newActors } = event.publication;
+        const { directories, videos, newActors } = event.publication;
         const configuration = await this.runtime.getConfiguration();
-        void this.followUp.published({ runId: event.batchId, directories, actors: newActors, configuration });
+        void this.followUp.published({ runId: event.batchId, directories, videos, actors: newActors, configuration });
         return;
       }
       case "log": {

@@ -525,7 +525,7 @@ describe("MaintenanceSessionCoordinator", () => {
     const { promise: started, resolve: bothStarted } = promiseWithResolvers<void>();
     const fixture = createCoordinator();
     const { applyEntry } = fixture.runtime;
-    const publication = { directories: [root.hostPath], newActors: ["Actor"] };
+    const publication = { directories: [root.hostPath], videos: [`${root.hostPath}/one.mp4`], newActors: ["Actor"] };
     vi.mocked(applyEntry).mockImplementation(async ({ entry }) => {
       if (vi.mocked(applyEntry).mock.calls.length === 2) bothStarted();
       await blocked;

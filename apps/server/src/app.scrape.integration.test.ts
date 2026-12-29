@@ -357,6 +357,7 @@ describe("buildServer scrape integration", () => {
     const { fastify, services } = await createTestServer({
       scrapeAggregation: createTestAggregation("https://unused.example/image.png", { titlePrefix }),
     });
+    const collected = vi.spyOn(services.actorSync, "collect");
     await services.config.update({
       download: {
         downloadThumb: false,
@@ -470,6 +471,11 @@ describe("buildServer scrape integration", () => {
     expect((await readdir(output)).sort()).toEqual(
       [...published.map((version) => `${version.name}${ext}`), "ABC-123.nfo", "movie.nfo"].sort(),
     );
+    // Media servers play the placed file, which is the link when the video stays at its source.
+    const placedPaths = (names: string[]) => names.map((name) => join(output, `${name}${ext}`)).sort();
+    const reported = collected.mock.calls.map(([, { videos }]) => [...videos].sort());
+    expect(reported[0]).toEqual(placedPaths(["ABC-123", "ABC-123-4K", "ABC-123-LTX"]));
+    expect(reported.at(-1)).toEqual(placedPaths(published.map((version) => version.name)));
     for (const version of published)
       expect(await readFile(join(output, `${version.name}${ext}`), "utf8")).toBe(
         placement === "move" ? version.content : `${join(root, version.source)}\n`,

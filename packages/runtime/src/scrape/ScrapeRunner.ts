@@ -143,10 +143,11 @@ export interface ScrapeRunnerDependencies {
     /** Polled downloaders; only the server has them. */
     downloaders?: Pick<DownloaderRepository, "ownsPath">;
   };
-  /** One published movie: the directories for media servers to scan and the actors its NFO lists. */
+  /** One published movie: the directories for media servers to scan, the videos they play and the actors its NFO lists. */
   onPublished?: (published: {
     runId: string;
     directories: readonly string[];
+    videos: readonly string[];
     actors: readonly string[];
     configuration: Configuration;
   }) => void;
@@ -1174,6 +1175,7 @@ export class ScrapeRunner {
           directories: output.scrape.nfo
             ? [publishedDirectory(output.scrape.nfo)]
             : [...new Set(output.files.map((file) => publishedDirectory(file.target)))],
+          videos: output.playedPaths,
           // Media servers create people from the NFO, so without one there is nobody to sync.
           actors: output.scrape.nfo ? output.scrape.crawlerData.actors : [],
           configuration,

@@ -25,9 +25,11 @@ export class PublicationFollowUp {
     /** Set by runs that end with `finished`, which then syncs the actors they published. */
     runId?: string;
     actors?: readonly string[];
+    /** The paths media servers play the published movies through. */
+    videos?: readonly string[];
   }): Promise<void> {
-    const { directories, configuration, runId, actors = [] } = input;
-    if (runId) this.deps.actorSync?.collect(runId, { actors, directories }, configuration);
+    const { directories, configuration, runId, actors = [], videos = [] } = input;
+    if (runId) this.deps.actorSync?.collect(runId, { actors, directories, videos }, configuration);
     // A new name may be a performer's new stage name, so its check runs while the run goes on.
     if (actors.length)
       this.deps.stageNames

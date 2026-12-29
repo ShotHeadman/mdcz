@@ -43,6 +43,8 @@ export interface MovieArtifacts {
   /** The folders that hold the movie's metadata. */
   folders: string[];
   files: PreparedMovieFile[];
+  /** Where media servers find each file: its link when it has one, else the video itself. */
+  playedPaths: string[];
   movieAssets: AssetRef[];
   artifacts: WriteArtifact[];
   moves: SourceMove[];
@@ -146,23 +148,24 @@ export const prepareMovieArtifacts = async (input: {
   const moves: SourceMove[] = [];
   const publishedTargets: RootFileRef[] = [];
   const files: PreparedMovieFile[] = [];
+  const playedPaths: string[] = [];
   const featureAssets = new Map<string, AssetRef>();
   const downloadedTargets = new Set<string>();
   const mapped = new Map<string, string>();
   const assetTargets = new Map<string, string>();
   const downloaded = input.downloadedAssets;
-  const sourcePathOf = (file: MovieOutputMember) => {
-    const root = input.roots.find((root) => root.id === file.source.rootId);
-    if (!root) throw new Error(`Publication root not found: ${file.source.rootId}`);
-    return resolveRootRelativePath(root, file.source.relativePath);
+  const toPath = (ref: RootFileRef) => {
+    const root = input.roots.find((root) => root.id === ref.rootId);
+    if (!root) throw new Error(`Publication root not found: ${ref.rootId}`);
+    return resolveRootRelativePath(root, ref.relativePath);
   };
-  const mediaSources = new Set(input.members.map((file) => resolve(sourcePathOf(file))));
+  const mediaSources = new Set(input.members.map((file) => resolve(toPath(file.source))));
   const linkPaths = new Set<string>();
 
   for (const file of input.members) {
     const { layout } = file;
     const transfer = layout.transfer ?? "move";
-    const sourcePath = sourcePathOf(file);
+    const sourcePath = toPath(file.source);
     const source = await input.inventory.stats(sourcePath);
     if (!source.isFile()) throw new Error("Publication source is not a file");
     const fileAssets: AssetRef[] = [...(file.retainedAssets ?? [])];
@@ -245,6 +248,8 @@ export const prepareMovieArtifacts = async (input: {
         }
       }
     }
+    const link = fileAssets.find((asset) => asset.type === "local" && asset.kind === "link");
+    playedPaths.push(link?.type === "local" ? toPath(link.file) : layout.targetVideoPath);
     files.push({
       fileId: file.fileId,
       source: file.source,
@@ -497,6 +502,7 @@ export const prepareMovieArtifacts = async (input: {
     assets,
     nfoPath,
     files,
+    playedPaths,
     movieAssets,
     artifacts,
     moves,

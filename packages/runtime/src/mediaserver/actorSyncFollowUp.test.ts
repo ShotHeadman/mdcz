@@ -240,7 +240,11 @@ describe("ActorSyncFollowUp", () => {
       },
     });
 
-    followUp.collect("run-1", { actors, directories }, configuration);
+    followUp.collect(
+      "run-1",
+      { actors, directories, videos: directories.map((path) => `${path}/NEW-1.mp4`) },
+      configuration,
+    );
     if (failingSearches) await vi.advanceTimersByTimeAsync(0);
     let settled = false;
     const startedAt = Date.now();
@@ -311,31 +315,57 @@ describe("ActorSyncFollowUp", () => {
       expect(photo?.method).toBe(noPhoto.includes(name) ? "DELETE" : "POST");
     }
 
-    // Existing-movie refresh: Jellyfin collapsed Movie item and Emby leaf Folder both use non-replacing FullRefresh.
+    // A folder refresh never rereads the NFO of a movie the server has, so each published one is refreshed by itself.
     if (directories.length === 1 && directories[0] === "/media/output") {
       const calls: string[] = [];
+      const movie = (path: string) => ({ Id: path, IsFolder: false, Path: `/media/output/${path}` });
+      const listings: Record<string, unknown[]> = {
+        // Jellyfin lists a folder's only movie in place of the folder.
+        "jellyfin.test/library": [
+          movie("FLAT-1.mp4"),
+          movie("FLAT-2.mp4"),
+          movie("OWN-1/OWN-1.mp4"),
+          movie("REN-1/old.mp4"),
+        ],
+        "emby.test/library": [
+          movie("FLAT-1.mp4"),
+          movie("FLAT-2.mp4"),
+          { Id: "own-folder", IsFolder: true, Path: "/media/output/OWN-1" },
+          { Id: "renamed-folder", IsFolder: true, Path: "/media/output/REN-1" },
+        ],
+        "emby.test/own-folder": [movie("OWN-1/OWN-1.mp4")],
+        "emby.test/renamed-folder": [movie("REN-1/old.mp4")],
+      };
       const client = {
         getJson: async (url: string) => {
           const { hostname, pathname, searchParams } = new URL(url);
-          if (pathname.endsWith("/VirtualFolders")) return [{ ItemId: "lib", Locations: ["/media/output"] }];
-          if (searchParams.get("ParentId") === "lib")
-            return hostname === "emby.test"
-              ? { Items: [{ Id: "em-dir", IsFolder: true, Path: "/media/output/EM-1" }] }
-              : { Items: [{ Id: "jf-movie", IsFolder: false, Path: "/media/output/JF-1/JF-1.mp4" }] };
-          return { Items: [] };
+          if (pathname.endsWith("/VirtualFolders")) return [{ ItemId: "library", Locations: ["/media/output"] }];
+          return { Items: listings[`${hostname}/${searchParams.get("ParentId")}`] };
         },
         postText: async (url: string) => {
-          const { hostname, pathname, search } = new URL(url);
-          calls.push(`${hostname}${pathname}${search}`);
+          const { hostname, pathname, searchParams } = new URL(url);
+          expect(searchParams.get("Recursive")).toBe("false");
+          const id = decodeURIComponent(pathname).slice("/Items/".length, -"/Refresh".length);
+          calls.push(`${hostname} ${id} ${searchParams.get("MetadataRefreshMode")}`);
           return "";
         },
       } as unknown as RuntimeNetworkClient;
-      const embyConfig = { ...configuration, emby: { ...configuration.emby, url: "http://emby.test", apiKey: "k" } };
-      await refreshPublishedFolders(client, configuration, "jellyfin", ["/media/output/JF-1"]);
-      await refreshPublishedFolders(client, embyConfig, "emby", ["/media/output/EM-1"]);
+      const servers = { ...configuration, emby: { ...configuration.emby, url: "http://emby.test", apiKey: "k" } };
+      const published = {
+        directories: ["/media/output", "/media/output/OWN-1", "/media/output/REN-1"],
+        videos: ["FLAT-1.mp4", "OWN-1/OWN-1.mp4", "REN-1/new.mp4"].map((path) => `/media/output/${path}`),
+      };
+      await refreshPublishedFolders(client, servers, "jellyfin", published);
+      await refreshPublishedFolders(client, servers, "emby", published);
       expect(calls).toEqual([
-        "jellyfin.test/Items/jf-movie/Refresh?Recursive=false&MetadataRefreshMode=FullRefresh&ImageRefreshMode=Default&ReplaceAllMetadata=false",
-        "emby.test/Items/em-dir/Refresh?Recursive=true&MetadataRefreshMode=FullRefresh&ImageRefreshMode=Default&ReplaceAllMetadata=false",
+        "jellyfin.test FLAT-1.mp4 FullRefresh",
+        "jellyfin.test OWN-1/OWN-1.mp4 FullRefresh",
+        "jellyfin.test REN-1/old.mp4 FullRefresh",
+        "jellyfin.test library Default",
+        "emby.test FLAT-1.mp4 FullRefresh",
+        "emby.test OWN-1/OWN-1.mp4 FullRefresh",
+        "emby.test REN-1/old.mp4 FullRefresh",
+        "emby.test renamed-folder Default",
       ]);
     }
   });
