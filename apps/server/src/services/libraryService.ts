@@ -2,7 +2,6 @@ import { stat } from "node:fs/promises";
 import { resolveRootRelativePath } from "@mdcz/media-store";
 import type { LibraryEntryRecord } from "@mdcz/persistence";
 import {
-  checkLibraryFiles,
   createRecentAcquisitionsFromEntries,
   LibraryAvailabilityChecker,
   type MediaLibraryService,
@@ -26,13 +25,13 @@ import type {
   LibraryAvailabilityResponse,
   LibraryDetailResponse,
   LibraryEntryDto,
-  LibraryFileCheck,
   LibraryFileDetails,
   LibraryIgnoreHealthInput,
   LibraryListInput,
   LibraryListResponse,
   LibraryRelinkInput,
   LibraryRestoreIgnoredInput,
+  LibraryScan,
   LibrarySummaryInput,
   LibrarySummaryResponse,
   MediaRootDto,
@@ -45,7 +44,6 @@ import type { ServerPersistenceService } from "./persistenceService";
 
 export class LibraryService {
   private readonly availabilityChecker = new LibraryAvailabilityChecker();
-  private readonly checks = new Map<string, LibraryFileCheck>();
   private readonly comparisons = new Map<string, Promise<VideoDetails | undefined>>();
 
   constructor(
@@ -208,65 +206,14 @@ export class LibraryService {
     return results;
   }
 
-  async fileCheck(id: string): Promise<LibraryFileCheck | null> {
-    const { mediaLibraries } = (await this.persistence.getState()).repositories;
-    const check = this.checks.get(id);
-    if (check?.status === "running") return check;
-    const json = mediaLibraries.loadFileCheck(id);
-    if (!json) return check ?? null;
-    const report = JSON.parse(json) as LibraryFileCheck;
-    return check ? { ...report, status: check.status, error: check.error } : report;
-  }
-
-  close() {
-    for (const id of this.checks.keys()) this.clearFileCheck(id);
-  }
-
-  clearFileCheck(id: string) {
-    const check = this.checks.get(id);
-    if (check) check.status = "cancelled";
-    this.checks.delete(id);
-  }
-
-  cancelFileCheck(id: string) {
-    const check = this.checks.get(id);
-    if (check?.status === "running") check.status = "cancelled";
-    return this.fileCheck(id);
-  }
-
-  async checkFiles(id: string): Promise<LibraryFileCheck> {
-    const { repositories } = await this.persistence.getState();
-    const roots = await this.loadRootMap();
-    const library = await this.libraries.get(id);
-    const active = this.checks.get(id);
-    if (active?.status === "running") return active;
-    const files = repositories.library.listFilesForCheck(library);
-    const check: LibraryFileCheck = { status: "running", current: 0, total: files.length, problems: [] };
-    this.checks.set(id, check);
-    void checkLibraryFiles(files, roots, library, check)
-      .then(() => {
-        if (check.status !== "completed" || this.checks.get(id) !== check) return;
-        repositories.mediaLibraries.saveFileCheck(id, JSON.stringify(check));
-        this.checks.delete(id);
-      })
-      .catch((error) => {
-        if (this.checks.get(id) !== check || check.status === "cancelled") return;
-        check.status = "failed";
-        check.error = toErrorMessage(error);
-        check.problems = [];
-        check.checkedAt = undefined;
-      });
-    return { ...check };
-  }
-
   async rebuildLink(input: RebuildLinkInput): Promise<{ success: true }> {
     const { library, mediaLibraries } = (await this.persistence.getState()).repositories;
     await rebuildLibraryLink(input, library, await this.loadRootMap(), await this.libraries.get(input.libraryId));
-    const json = mediaLibraries.loadFileCheck(input.libraryId);
+    const json = mediaLibraries.loadScanReport(input.libraryId);
     if (json) {
-      const report = JSON.parse(json) as LibraryFileCheck;
+      const report = JSON.parse(json) as LibraryScan;
       report.problems = report.problems.filter((problem) => problem.repairableLinkId !== input.linkId);
-      mediaLibraries.saveFileCheck(input.libraryId, JSON.stringify(report));
+      mediaLibraries.saveScanReport(input.libraryId, JSON.stringify(report));
     }
     return { success: true };
   }

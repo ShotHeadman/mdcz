@@ -27,6 +27,7 @@ import type {
 import type { PublicationTarget } from "@mdcz/shared/mediaLibrary";
 import type { RootFileRef } from "@mdcz/shared/mediaRef";
 import type { LocalScanEntry, MaintenancePresetId } from "@mdcz/shared/types";
+import { resolveLibraryIdentities } from "../library/libraryIdentity";
 import { writeCommittedMovie } from "../publication/committedMovie";
 import { PublicationConflictError } from "../publication/conflicts";
 import { DirectoryInventory } from "../scrape/DirectoryInventory";
@@ -43,6 +44,7 @@ import {
 } from "../tasks/session/MaintenanceSession";
 import { buildMaintenanceApplyData } from "./applyData";
 import type { MaintenancePublication, MaintenanceRuntime } from "./MaintenanceRuntime";
+import { getMaintenancePreset } from "./presets";
 
 export interface MaintenanceRootPort {
   get(rootId: string): Promise<MediaRoot>;
@@ -154,7 +156,9 @@ export class MaintenanceSessionCoordinator {
       this.inventory = new DirectoryInventory();
       this.sessionController.abort();
       this.sessionController = new AbortController();
-      const movies = input.directoryScope ? undefined : await this.resolveMovies(input.refs, configuration);
+      const movies = input.directoryScope
+        ? undefined
+        : await this.resolveMovies(input.refs, input.presetId, configuration);
       if (movies)
         await this.deps.roots.assertRootIntegrity([
           input.rootId,
@@ -432,6 +436,7 @@ export class MaintenanceSessionCoordinator {
   /** The movies the selected files belong to, known before any of them is read. */
   private async resolveMovies(
     selected: readonly MaintenanceSessionRef[],
+    presetId: MaintenancePresetId,
     configuration: Configuration,
   ): Promise<MaintenanceSessionMovie[]> {
     const { roots, persistence } = this.deps;
@@ -439,29 +444,69 @@ export class MaintenanceSessionCoordinator {
     const identityOf = async (ref: RootFileRef) => filesystemPathKey(await this.inventory.entryPath(await pathOf(ref)));
     const refs = await canonicalizeRootFileRefs(await roots.list(), selected);
     if (!refs.length) return [];
-    const identities = await Promise.all(refs.map(identityOf));
-    const ownership = (await persistence.get()).library.inventoryOwnership(identities);
-    const selectedPaths = new Set(identities);
+    const { library } = await persistence.get();
+    const files = await Promise.all(
+      refs.map(async (ref) => {
+        const path = await pathOf(ref);
+        const { number } = parseFileInfo(path, configuration.scrape);
+        const beside = await this.inventory.videosOfMovie(path, number, configuration.scrape);
+        return { ref, path, beside: beside.map((video) => video.filePath) };
+      }),
+    );
+    const paths = [...new Set(files.flatMap(({ path, beside }) => [path, ...beside]))];
+    const identities = await resolveLibraryIdentities(library, this.inventory, paths);
+    const ownership = library.inventoryOwnership([...new Set(identities.map(({ identity }) => identity))]);
     const videos = await Promise.all(
       ownership
         .filter((entry) => entry.kind === "video")
         .map(async (entry) => ({ ...entry, path: await identityOf(entry) })),
     );
-    const selectedMovies = new Set(
-      videos.filter((entry) => selectedPaths.has(entry.path)).map((entry) => entry.movieId),
+    const owners = new Map(videos.map((video) => [video.path, video.movieId]));
+    const media = new Map(
+      paths.map((path, index) => {
+        const { identity, playsLibraryFile } = identities[index];
+        return [path, { identity, playsLibraryFile, movieId: owners.get(identity) }];
+      }),
     );
+    const recorded = (path: string) => {
+      const file = media.get(path);
+      return file?.movieId ? [file] : [];
+    };
+    const selectedMovies = new Set<string>();
+    const onlyLinked = new Set<string>();
+    const joining = new Map<string, string>();
+    for (const { ref, path, beside } of files) {
+      const own = recorded(path);
+      const found = own.length ? own : beside.flatMap(recorded);
+      // A new version or part joins the library movie that has its number in the same folder, unless two have it.
+      const [movieId, ...others] = new Set(found.map((file) => file.movieId));
+      if (!movieId || others.length) continue;
+      selectedMovies.add(movieId);
+      if (!own.length) joining.set(await identityOf(ref), movieId);
+      for (const file of found) if (file.playsLibraryFile) onlyLinked.add(file.identity);
+    }
+    // A selected link stands for the video it plays, which takes its place.
+    const unlinked = files.filter(({ path }) => !recorded(path)[0]?.playsLibraryFile);
+    for (const { path } of unlinked) for (const { identity } of recorded(path)) onlyLinked.delete(identity);
     const groups = await admitMaintenanceGroups({
-      refs: [...refs, ...videos.filter((entry) => selectedMovies.has(entry.movieId))],
+      refs: [...unlinked.map(({ ref }) => ref), ...videos.filter((entry) => selectedMovies.has(entry.movieId))],
       ownership,
+      joining,
       resolveRoot: (id) => roots.get(id),
       inventory: this.inventory,
       configuration,
     });
     return await Promise.all(
       groups.map(async (group) => {
-        const members = group.members.toSorted((left, right) =>
-          refKey(left.source).localeCompare(refKey(right.source)),
+        // The first file speaks for the movie, and a file that joins it must not replace what the library knows.
+        const members = group.members.toSorted(
+          (left, right) =>
+            Number(joining.has(left.entryIdentity)) - Number(joining.has(right.entryIdentity)) ||
+            refKey(left.source).localeCompare(refKey(right.source)),
         );
+        const original =
+          getMaintenancePreset(presetId).output === "move" &&
+          members.find(({ entryIdentity }) => onlyLinked.has(entryIdentity));
         const { source: ref, fileId } = members[0];
         const filePath = await pathOf(ref);
         const currentDir = dirname(filePath);
@@ -480,7 +525,11 @@ export class MaintenanceSessionCoordinator {
             files: members.map((member) => ({ ...member.source, fileId: member.fileId })),
             assets: group.assets,
           },
-          error: group.error,
+          error:
+            group.error ??
+            (original
+              ? `Only a link to this video was selected, and organizing would move the video itself; select it where it lies to organize it: ${original.fileInfo.filePath}`
+              : undefined),
         };
       }),
     );
@@ -550,7 +599,7 @@ export class MaintenanceSessionCoordinator {
         );
         await progressNotification;
         if (progressError) throw progressError;
-        const movies = await this.resolveMovies(refs, setup.configuration);
+        const movies = await this.resolveMovies(refs, session.presetId, setup.configuration);
         signal.throwIfAborted();
         session.fixDiscoveredMovies(movies);
         await this.publishChanged(session);
@@ -562,8 +611,11 @@ export class MaintenanceSessionCoordinator {
         await this.publishChanged(session);
         let result: Partial<MaintenancePreviewResult> = {};
         try {
-          const files = await this.scanMovie(preview.movieGroup, context.signal);
-          const entry = files.find((file) => refKey(file.ref) === refKey(preview)) ?? files[0];
+          // The first file speaks for the movie, and a version without an NFO in a shared folder knows nothing of it.
+          const files = (await this.scanMovie(preview.movieGroup, context.signal)).toSorted(
+            (left, right) => Number(Boolean(right.nfoPath)) - Number(Boolean(left.nfoPath)),
+          );
+          const [entry] = files;
           result = { entry, files };
           result = await this.runtime.previewMovie({
             presetId: session.presetId,

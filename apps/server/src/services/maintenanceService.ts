@@ -24,6 +24,31 @@ import { decorateTaskLog } from "./runtimeLogService";
 
 const MAINTENANCE_FINISHED: ReadonlySet<string> = new Set(["completed", "failed", "stopped", "interrupted"]);
 
+/** What a maintenance session reads from the server: its roots, its library, and the videos a directory holds. */
+export const createMaintenancePorts = (persistence: ServerPersistenceService, mediaRoots: MediaRootService) =>
+  ({
+    roots: {
+      assertRootIntegrity: (ids) => mediaRoots.assertRootIntegrity(ids),
+      get: async (rootId) => await mediaRoots.get(rootId),
+      list: async () => await mediaRoots.listRoots(),
+    },
+    discoverDirectory: async (scope, configuration, signal, onProgress, inventory) =>
+      (
+        await discoverDirectoryFiles({
+          scope,
+          configuration,
+          signal,
+          onProgress,
+          inventory,
+          mediaRoots,
+          platform: "server",
+        })
+      ).refs,
+    persistence: {
+      get: async () => ({ library: (await persistence.getState()).repositories.library }),
+    },
+  }) satisfies Partial<ConstructorParameters<typeof MaintenanceSessionCoordinator>[0]>;
+
 export class MaintenanceService {
   private readonly runtime: MaintenanceRuntime;
   private readonly coordinator: MaintenanceSessionCoordinator;
@@ -40,34 +65,9 @@ export class MaintenanceService {
   ) {
     this.runtime = runtime;
     this.coordinator = new MaintenanceSessionCoordinator({
-      roots: {
-        assertRootIntegrity: (ids) => this.mediaRoots.assertRootIntegrity(ids),
-        get: async (rootId) => await this.mediaRoots.get(rootId),
-        list: async () => await this.mediaRoots.listRoots(),
-      },
+      ...createMaintenancePorts(persistence, mediaRoots),
       runtime: this.runtime,
       taskGate,
-      discoverDirectory: async (scope, configuration, signal, onProgress, inventory) => {
-        return (
-          await discoverDirectoryFiles({
-            scope,
-            configuration,
-            signal,
-            onProgress,
-            inventory,
-            mediaRoots: this.mediaRoots,
-            platform: "server",
-          })
-        ).refs;
-      },
-      persistence: {
-        get: async () => {
-          const { repositories } = await this.persistence.getState();
-          return {
-            library: repositories.library,
-          };
-        },
-      },
       events: { publish: async (event) => await this.publishCoordinatorEvent(event) },
     });
   }

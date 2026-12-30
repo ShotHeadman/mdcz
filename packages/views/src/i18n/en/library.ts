@@ -92,7 +92,7 @@ export const library = {
   checkingAvailability: "Checking availability…",
   noConfirmedEntries: (unknownCount: number) => `No confirmed entries yet; ${unknownCount} not yet checked`,
   noMatchingEntries: "No matching entries",
-  nothingIndexed: "Nothing indexed yet. Scraped and imported movies appear here.",
+  nothingIndexed: "Nothing indexed yet. Movies you scrape or add with a library scan appear here.",
   loadMore: "Load more",
 
   // Entry card

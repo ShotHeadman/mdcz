@@ -1,15 +1,13 @@
 import { toErrorMessage } from "@mdcz/shared/error";
-import type { LibraryFileCheck, LibraryHealthIssue, LibrarySummaryResponse } from "@mdcz/shared/serverDtos";
+import type { LibraryHealthIssue, LibraryScan, LibrarySummaryResponse } from "@mdcz/shared/serverDtos";
 import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, cn } from "@mdcz/ui";
 import {
   Activity,
   ChevronRight,
   Copy,
-  Download,
   Inbox,
   Layers,
   LoaderCircle,
-  RefreshCw,
   ScanLine,
   ShieldAlert,
   ShieldCheck,
@@ -21,11 +19,12 @@ import { ResourceRings } from "./ResourceRings";
 export interface LibraryHealthPanelProps {
   summary: LibrarySummaryResponse | undefined;
   pendingCount: number;
-  result?: LibraryFileCheck | null;
-  onCheckFiles: (cancel: boolean) => Promise<void>;
+  result?: LibraryScan | null;
+  onScan: (cancel: boolean) => Promise<void>;
   onViewFile: (fileId: string) => void;
   onRebuildLink: (fileId: string, linkId: string) => Promise<void>;
-  onImport: () => void;
+  /** Opens the workbench on the movies a scan left out for lack of an NFO; absent where they can't be scraped in place. */
+  onScrape?: () => void;
   onViewIssue: (issue: LibraryHealthIssue) => void;
   onViewVersions: () => void;
   onViewPending: () => void;
@@ -35,10 +34,10 @@ export function LibraryHealthPanel({
   summary,
   pendingCount,
   result,
-  onCheckFiles,
+  onScan,
   onViewFile,
   onRebuildLink,
-  onImport,
+  onScrape,
   onViewIssue,
   onViewVersions,
   onViewPending,
@@ -46,29 +45,39 @@ export function LibraryHealthPanel({
   const t = useT();
   const h = t.libraries.health;
   const [open, setOpen] = useState(false);
-  const checking = result?.status === "running";
+  const scanning = result?.status === "running";
   const [busy, setBusy] = useState<string>();
   const [actionError, setError] = useState<string>();
   const error = actionError ?? result?.error;
-  const wasChecking = useRef(false);
+  const rejected = result?.rejected ?? [];
+  const unscraped = result?.unscraped ?? 0;
+  const inaccessible = result?.inaccessible;
+  const findings = Boolean(result?.problems.length || rejected.length || inaccessible || unscraped || result?.error);
+  const wasScanning = useRef(false);
   useEffect(() => {
-    if (wasChecking.current && (result?.problems.length || result?.error)) setOpen(true);
-    wasChecking.current = checking;
-  }, [checking, result]);
+    if (wasScanning.current && !scanning && findings) setOpen(true);
+    wasScanning.current = scanning;
+  }, [scanning, findings]);
   if (!summary) return null;
-  const empty = summary.total === 0;
-  const problems = empty ? [] : (result?.problems ?? []);
+  const problems = result?.problems ?? [];
   const affected = new Set(
     problems
       .filter(({ reason }) => reason !== "customTarget" && reason !== "inaccessible" && reason !== "unregistered")
       .map(({ movieId }) => movieId),
   ).size;
-  const healthy = result?.status === "completed" && !!result.checkedAt && !error && !problems.length;
+  const healthy =
+    result?.status === "completed" &&
+    !!result.checkedAt &&
+    !error &&
+    !problems.length &&
+    !rejected.length &&
+    !inaccessible;
   const Status = healthy ? ShieldCheck : affected ? ShieldAlert : Activity;
   let status = result || error ? h.incomplete : h.unchecked;
-  if (checking) status = `${h.checking} ${result.current} / ${result.total}`;
+  if (scanning) status = h.scanning(result.total ? Math.floor((result.current / result.total) * 100) : undefined);
   else if (result?.status === "cancelled" && !result.checkedAt) status = h.cancelled;
   else if (affected) status = h.affected(affected);
+  else if (rejected.length && !error) status = h.rejectedCount(rejected.length);
   else if (healthy) status = h.healthy;
   const act = async (action: string, run: () => Promise<void>) => {
     setBusy(action);
@@ -105,19 +114,25 @@ export function LibraryHealthPanel({
     },
   ].filter((item): item is Exclude<typeof item, false> => Boolean(item));
 
-  return (
-    <Collapsible
-      open={empty || open}
-      onOpenChange={setOpen}
-      className="@container mt-4 border-t border-border/60 pt-3.5"
+  const scanButton = (
+    <Button
+      className="h-7 shrink-0 px-2.5 text-xs"
+      variant="outline"
+      size="sm"
+      onClick={() => act(scanning ? "cancel" : "scan", () => onScan(scanning))}
+      disabled={!!busy}
     >
-      {empty ? (
+      {scanning ? <LoaderCircle className="size-3.5 animate-spin" /> : <ScanLine className="size-3.5" />}
+      {scanning ? t.common.cancel : h.scan}
+    </Button>
+  );
+
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="@container mt-4 border-t border-border/60 pt-3.5">
+      {summary.total === 0 && !scanning && !findings && !actionError ? (
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-sm text-muted-foreground">{h.notImported}</span>
-          <Button onClick={onImport} size="sm" type="button" variant="secondary">
-            <Download className="size-3.5" />
-            {h.import}
-          </Button>
+          <span className="text-sm text-muted-foreground">{h.notScanned}</span>
+          {scanButton}
         </div>
       ) : (
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -147,7 +162,7 @@ export function LibraryHealthPanel({
             <span className="hidden @md:inline">{h.movies(summary.total)}</span>
             {result?.checkedAt && (
               <span className="font-numeric text-muted-foreground/80">
-                {h.lastCheck}{" "}
+                {h.lastScan}{" "}
                 {formatDateTime(result.checkedAt, {
                   year: "numeric",
                   month: "2-digit",
@@ -155,38 +170,37 @@ export function LibraryHealthPanel({
                   hour: "2-digit",
                   minute: "2-digit",
                 })}
+                {result.added ? ` · ${h.added(result.added)}` : null}
               </span>
             )}
           </CollapsibleTrigger>
-          <Button
-            className="h-7 shrink-0 px-2.5 text-xs"
-            variant="outline"
-            size="sm"
-            onClick={() => act(checking ? "cancel" : "check", () => onCheckFiles(checking))}
-            disabled={!!busy}
-          >
-            {checking ? (
-              <LoaderCircle className="size-3.5 animate-spin" />
-            ) : result ? (
-              <RefreshCw className="size-3.5" />
-            ) : (
-              <ScanLine className="size-3.5" />
-            )}
-            {checking ? t.common.cancel : result ? h.recheck : h.check}
-          </Button>
+          {scanButton}
         </div>
       )}
       <CollapsibleContent className="space-y-4 [&:not(:empty)]:pt-3.5">
-        {!empty && error && (
+        {error && (
           <p
             role="alert"
-            className="rounded-quiet-md border border-destructive/20 bg-destructive/[0.04] px-3 py-2 wrap-anywhere text-xs text-destructive"
+            className="rounded-quiet-sm border border-destructive/20 bg-destructive/[0.04] px-3 py-2 wrap-anywhere text-xs text-destructive"
           >
             {error}
           </p>
         )}
-        {problems.length > 0 && (
-          <ul className="max-h-48 divide-y divide-destructive/12 overflow-auto rounded-quiet-md border border-destructive/20 bg-destructive/[0.03] text-xs dark:bg-destructive/[0.06]">
+        {(problems.length > 0 || rejected.length > 0 || inaccessible) && (
+          <ul className="max-h-48 divide-y divide-destructive/12 overflow-auto rounded-quiet-sm border border-destructive/20 bg-destructive/[0.03] text-xs dark:bg-destructive/[0.06]">
+            {inaccessible && (
+              <li className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3.5 py-2.5">
+                <span className="inline-flex shrink-0 items-center rounded-md bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive dark:bg-destructive/15">
+                  {h.reasons.inaccessible}
+                </span>
+                <span className="text-muted-foreground">{h.skipped(inaccessible.count)}</span>
+                {inaccessible.paths.map((path) => (
+                  <span key={path} className="basis-full wrap-anywhere font-mono text-[11.5px] text-muted-foreground">
+                    {path}
+                  </span>
+                ))}
+              </li>
+            )}
             {problems.map(({ fileId, path, reason, repairableLinkId }) => (
               <li
                 key={JSON.stringify([fileId, path, reason])}
@@ -217,7 +231,26 @@ export function LibraryHealthPanel({
                 </div>
               </li>
             ))}
+            {rejected.map(({ path, error }) => (
+              <li key={path} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3.5 py-2.5">
+                <span className="inline-flex shrink-0 items-center rounded-md bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive dark:bg-destructive/15">
+                  {h.rejected}
+                </span>
+                <span className="min-w-0 wrap-anywhere font-mono text-[11.5px] text-muted-foreground">{path}</span>
+                <span className="basis-full wrap-anywhere text-muted-foreground">{error}</span>
+              </li>
+            ))}
           </ul>
+        )}
+        {unscraped > 0 && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
+            <span>{h.unscraped(unscraped)}</span>
+            {onScrape && (
+              <Button variant="secondary" size="sm" className="h-7 px-2.5 text-xs" onClick={onScrape}>
+                {h.scrape}
+              </Button>
+            )}
+          </div>
         )}
         <ResourceRings summary={summary} onSelect={onViewIssue} />
         {organizeItems.length > 0 && (

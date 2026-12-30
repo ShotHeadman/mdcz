@@ -3,6 +3,7 @@ import type { Messages } from "../en";
 export const workbench: Messages["workbench"] = {
   taskConflict: {
     edit: "媒体库批量编辑正在运行，请等待完成。",
+    scan: "媒体库正在扫描，请等待完成或取消扫描。",
     scrape: "刮削任务正在运行，请等待完成或停止后再启动其他媒体库任务。",
     maintenance: "维护任务正在运行，请等待完成或停止后再启动其他媒体库任务。",
   },

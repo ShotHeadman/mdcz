@@ -1,5 +1,5 @@
 import type { MediaLibraryDto, MediaLibrarySettingsInput } from "@mdcz/shared/mediaLibrary";
-import type { LibraryFileCheck, LibraryHealthIssue, LibrarySummaryResponse } from "@mdcz/shared/serverDtos";
+import type { LibraryHealthIssue, LibraryScan, LibrarySummaryResponse } from "@mdcz/shared/serverDtos";
 import type { NamingPreviewItem } from "@mdcz/shared/types";
 import { Badge, Button, cn, quietPanelSurfaceClass } from "@mdcz/ui";
 import { AlertCircle, Download, FolderCog, FolderInput, FolderOutput, Pencil, Plus, Trash2 } from "lucide-react";
@@ -19,15 +19,15 @@ export interface LibrariesViewProps {
   /** Per library id; absent until the summary arrives. */
   summaries?: Record<string, LibrarySummaryResponse | undefined>;
   pendingCounts?: Record<string, number>;
-  checks: Record<string, LibraryFileCheck | null | undefined>;
-  onCheckFiles: (id: string, cancel: boolean) => Promise<void>;
+  scans: Record<string, LibraryScan | null | undefined>;
+  onScan: (id: string, cancel: boolean) => Promise<void>;
   onViewFile: (fileId: string) => void;
   onRebuildLink: (libraryId: string, fileId: string, linkId: string) => Promise<void>;
   /** Server only: per library id, when a CloudDrive2 webhook last touched its cloud path. */
   cloudDriveEvents?: Record<string, string>;
-  onCreate: (settings: MediaLibrarySettingsInput) => Promise<MediaLibraryDto>;
-  /** Opens the workbench ready to read the library's directory into the index. */
-  onImport: (library: MediaLibraryDto) => void;
+  onCreate: (settings: MediaLibrarySettingsInput, scan: boolean) => Promise<void>;
+  /** Opens the workbench ready to scrape the library's folder. */
+  onScrape: (library: MediaLibraryDto) => void;
   onViewIssue: (library: MediaLibraryDto, issue: LibraryHealthIssue) => void;
   onViewVersions: (library: MediaLibraryDto) => void;
   onViewPending: (library: MediaLibraryDto) => void;
@@ -46,13 +46,13 @@ export function LibrariesView({
   showAutomation,
   summaries = {},
   pendingCounts = {},
-  checks,
-  onCheckFiles,
+  scans,
+  onScan,
   onViewFile,
   onRebuildLink,
   cloudDriveEvents = {},
   onCreate,
-  onImport,
+  onScrape,
   onViewIssue,
   onViewVersions,
   onViewPending,
@@ -184,13 +184,16 @@ export function LibrariesView({
               </div>
               <LibraryHealthPanel
                 key={JSON.stringify([library.sourcePath, library.outputPath, library.placement])}
-                result={checks[library.id]}
-                onCheckFiles={(cancel) => onCheckFiles(library.id, cancel)}
+                result={scans[library.id]}
+                onScan={(cancel) => onScan(library.id, cancel)}
                 onViewFile={onViewFile}
                 onRebuildLink={(fileId, linkId) => onRebuildLink(library.id, fileId, linkId)}
                 summary={summaries[library.id]}
                 pendingCount={pendingCounts[library.id] ?? 0}
-                onImport={() => onImport(library)}
+                // Other placements leave the video they were given in the output, or refuse one that already lies there.
+                onScrape={
+                  library.placement === "inPlace" || library.placement === "move" ? () => onScrape(library) : undefined
+                }
                 onViewIssue={(issue) => onViewIssue(library, issue)}
                 onViewVersions={() => onViewVersions(library)}
                 onViewPending={() => onViewPending(library)}
@@ -207,10 +210,7 @@ export function LibrariesView({
         onOpenChange={setEditorOpen}
         onSave={async (settings) => {
           if (editing) await onUpdate(editing.id, settings);
-          else {
-            const created = await onCreate(settings);
-            if (importing) onImport(created);
-          }
+          else await onCreate(settings, importing);
         }}
         onPreviewNaming={onPreviewNaming}
         loadDirectorySuggestions={loadDirectorySuggestions}

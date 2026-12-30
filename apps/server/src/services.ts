@@ -7,6 +7,7 @@ import type { BriefService } from "./services/briefService";
 import type { BrowserService } from "./services/browserService";
 import type { ServerConfigService } from "./services/configService";
 import type { LibraryEditService } from "./services/libraryEditService";
+import type { LibraryScanService } from "./services/libraryScanService";
 import type { LibraryService } from "./services/libraryService";
 import type { LibraryWatchService } from "./services/libraryWatchService";
 import type { MaintenanceService } from "./services/maintenanceService";
@@ -36,6 +37,7 @@ export interface ServerServices {
   libraryWatch: LibraryWatchService;
   library: LibraryService;
   libraryEdit: LibraryEditService;
+  libraryScan: LibraryScanService;
   maintenance: MaintenanceService;
   mediaRoots: MediaRootService;
   nameMappings: NameMappingService;

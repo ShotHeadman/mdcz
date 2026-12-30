@@ -94,6 +94,8 @@ const createCoordinator = (
     inventoryOwnership: vi.fn<Awaited<ReturnType<MaintenancePersistencePort["get"]>>["library"]["inventoryOwnership"]>(
       () => [],
     ),
+    knownMediaIdentities: vi.fn(() => new Set<string>()),
+    linkedIdentities: vi.fn(() => new Map<string, string>()),
     writeEntry: vi.fn(() => "test-item"),
     publicationSnapshot: vi.fn<LibraryRepository["publicationSnapshot"]>(() => ({ files: [], assets: [] })),
   };

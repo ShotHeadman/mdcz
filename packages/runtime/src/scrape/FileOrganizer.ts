@@ -122,7 +122,9 @@ export class FileOrganizer {
       throw new Error("A .strm source is already a link; use a library that places files in place or moves them");
     }
     if (isPathInside(sourceDir, outputRoot) || isPathInside(outputRoot, sourceDir)) {
-      throw new Error("The library output directory cannot be the same as or contain the video's directory");
+      throw new Error(
+        "The library output directory cannot be the same as or contain the video's directory; use a library that places files in place or moves them",
+      );
     }
     const link: MediaLink | undefined =
       target.placement === "symlink"

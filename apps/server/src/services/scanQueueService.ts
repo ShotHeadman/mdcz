@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
-  filesystemPathKey,
   listRootFiles,
   type MediaRoot,
   normalizeHostPath,
@@ -9,7 +8,13 @@ import {
   toRootRelativePath,
 } from "@mdcz/media-store";
 import type { ScanTask } from "@mdcz/persistence";
-import { createMediaWalkFilters, excludeGeneratedStrmPaths, isPrimaryVideoFile } from "@mdcz/runtime/scrape";
+import { resolveLibraryIdentities } from "@mdcz/runtime/library";
+import {
+  createMediaWalkFilters,
+  DirectoryInventory,
+  excludeGeneratedStrmPaths,
+  isPrimaryVideoFile,
+} from "@mdcz/runtime/scrape";
 import { parseFileInfo, withPartFromRun } from "@mdcz/runtime/scrape/utils/number";
 import { CandidatePreview } from "@mdcz/runtime/tasks";
 import type {
@@ -159,19 +164,23 @@ export class ScanQueueService {
       (input.supportedExtensions ?? []).map((extension) => `.${extension.replace(/^\./u, "").toLowerCase()}`),
     );
     const warnings = { count: 0, paths: [] as string[] };
+    const inventory = new DirectoryInventory();
     const files = await listRootFiles(root, toRootRelativePath(root, hostPath), input.recursive, signal, {
       warnings,
       excludeDirectoryPaths: excludeDirPaths,
       excludeFileSymlinks: true,
       deduplicateDirectories: true,
-      ...createMediaWalkFilters(configuration, supported.size ? supported : undefined),
+      ...createMediaWalkFilters(configuration, supported.size ? supported : undefined, inventory),
     });
     const { repositories } = await this.persistence.getState();
-    const fileKeys = files.map((file) => filesystemPathKey(file.absolutePath));
-    const inLibrary = repositories.library.knownMediaIdentities(fileKeys);
+    const media = await resolveLibraryIdentities(
+      repositories.library,
+      inventory,
+      files.map((file) => file.absolutePath),
+    );
     const hints = new Map<string, number>();
     if (input.libraryId) {
-      const unownedIndices = fileKeys.flatMap((key, index) => (inLibrary.has(key) ? [] : [index]));
+      const unownedIndices = media.flatMap(({ inLibrary }, index) => (inLibrary ? [] : [index]));
       if (unownedIndices.length > 0) {
         const library = repositories.mediaLibraries.get(input.libraryId);
         const parsed = files.map((file) => parseFileInfo(file.absolutePath, configuration.scrape));
@@ -200,7 +209,7 @@ export class ScanQueueService {
       warnings,
       candidates: files.map((file, index) => {
         const resolved = resolveRootFile(roots, file.absolutePath);
-        const owned = inLibrary.has(fileKeys[index]);
+        const { inLibrary } = media[index];
         return {
           path: file.absolutePath,
           name: path.basename(file.relativePath),
@@ -208,8 +217,8 @@ export class ScanQueueService {
           lastModified: file.modifiedAt?.toISOString() ?? null,
           extension: path.extname(file.relativePath).replace(/^\./u, "").toLowerCase(),
           ref: { rootId: resolved.root.id, relativePath: resolved.relativePath },
-          inLibrary: owned,
-          existingVersions: owned ? undefined : hints.get(file.absolutePath),
+          inLibrary,
+          existingVersions: inLibrary ? undefined : hints.get(file.absolutePath),
         };
       }),
     };

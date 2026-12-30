@@ -730,12 +730,21 @@ export const LIBRARY_HEALTH_ISSUES = [
 export const libraryHealthIssueSchema = z.enum(LIBRARY_HEALTH_ISSUES);
 export type LibraryHealthIssue = z.infer<typeof libraryHealthIssueSchema>;
 
-export interface LibraryFileCheck {
+/** Compares a library's folder with its records: adds the movies only the folder has, and checks the recorded files. */
+export interface LibraryScan {
   status: "running" | "cancelled" | "completed" | "failed";
   current: number;
   total: number;
   checkedAt?: number;
   error?: string;
+  /** How many movies this scan added or gave new files. */
+  added?: number;
+  /** How many movies have no NFO, so they are left for a scrape. */
+  unscraped?: number;
+  /** Movies that could not be added. */
+  rejected?: { path: string; error: string }[];
+  /** What the scan could not read, so movies there are left out of its counts. Only the first few are named. */
+  inaccessible?: { count: number; paths: string[] };
   problems: {
     movieId: string;
     fileId: string;

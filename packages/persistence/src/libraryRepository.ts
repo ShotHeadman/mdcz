@@ -416,6 +416,29 @@ export class LibraryRepository {
     );
   }
 
+  /** The identity of the library file each placed link plays, by the link's own identity. */
+  linkedIdentities(): Map<string, string> {
+    return new Map(
+      this.database.db
+        .select({
+          hostPath: mediaRoots.hostPath,
+          realPath: mediaRoots.realPath,
+          relativePath: libraryItemAssets.relativePath,
+          identity: libraryItemFiles.entryIdentity,
+        })
+        .from(libraryItemAssets)
+        .innerJoin(libraryItemFiles, eq(libraryItemFiles.id, libraryItemAssets.fileId))
+        .innerJoin(mediaRoots, eq(mediaRoots.id, libraryItemAssets.rootId))
+        .where(eq(libraryItemAssets.kind, "link"))
+        .all()
+        .flatMap(({ hostPath, realPath, relativePath, identity }) =>
+          relativePath && identity
+            ? [[filesystemPathKey(path.resolve(realPath ?? hostPath, relativePath)), identity] as const]
+            : [],
+        ),
+    );
+  }
+
   /** Entry identities among `identities` that a library file is, or was hardlinked or copied from. */
   knownMediaIdentities(identities: readonly string[]): Set<string> {
     if (!identities.length) return new Set();

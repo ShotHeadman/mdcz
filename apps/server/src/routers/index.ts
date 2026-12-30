@@ -1,4 +1,4 @@
-import { fileCheckScopeChanged } from "@mdcz/persistence";
+import { scanScopeChanged } from "@mdcz/persistence";
 import { MediaDirectoryUnavailableError, MediaLibrarySettingsError, toMediaLibraryDto } from "@mdcz/runtime/library";
 import { containsStrmFiles } from "@mdcz/runtime/scrape/utils/strm";
 import { briefCheckInputSchema, briefPlanInputSchema } from "@mdcz/shared/briefCatalog";
@@ -254,15 +254,15 @@ export const appRouter = t.router({
     availability: protectedProcedure
       .input(libraryAvailabilityInputSchema)
       .query(async ({ ctx, input }) => await ctx.services.library.availability(input)),
-    checkFiles: protectedProcedure
+    scan: protectedProcedure
       .input(mediaLibraryIdInputSchema)
-      .mutation(({ ctx, input }) => ctx.services.library.checkFiles(input.id)),
-    fileCheck: protectedProcedure
+      .mutation(({ ctx, input }) => ctx.services.libraryScan.start(input.id)),
+    scanReport: protectedProcedure
       .input(mediaLibraryIdInputSchema)
-      .query(({ ctx, input }) => ctx.services.library.fileCheck(input.id)),
-    cancelFileCheck: protectedProcedure
+      .query(({ ctx, input }) => ctx.services.libraryScan.report(input.id)),
+    cancelScan: protectedProcedure
       .input(mediaLibraryIdInputSchema)
-      .mutation(({ ctx, input }) => ctx.services.library.cancelFileCheck(input.id)),
+      .mutation(({ ctx, input }) => ctx.services.libraryScan.cancel(input.id)),
     compare: protectedProcedure
       .input(libraryDetailInputSchema)
       .query(({ ctx, input }) => ctx.services.library.compare(input.id)),
@@ -342,14 +342,14 @@ export const appRouter = t.router({
       const library = toMediaLibraryDto(
         await ctx.services.libraries.update(input.id, input.settings).catch(rejectInvalidLibrary),
       );
-      if (fileCheckScopeChanged(previous, library)) ctx.services.library.clearFileCheck(input.id);
+      if (scanScopeChanged(previous, library)) ctx.services.libraryScan.clear(input.id);
       await ctx.services.libraryWatch.refresh();
       ctx.services.qbittorrent.refresh();
       return library;
     }),
     delete: protectedProcedure.input(mediaLibraryIdInputSchema).mutation(async ({ ctx, input }) => {
       await ctx.services.libraries.delete(input.id);
-      ctx.services.library.clearFileCheck(input.id);
+      ctx.services.libraryScan.clear(input.id);
       await ctx.services.libraryWatch.refresh();
       ctx.services.qbittorrent.refresh();
       return { success: true as const };

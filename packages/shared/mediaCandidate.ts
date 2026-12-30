@@ -73,9 +73,9 @@ export const resolveMediaCandidateScanPlan = (
   config?: Configuration,
   libraryId?: string,
 ): MediaCandidateScanPlan => {
-  const defaultExcludeDirPaths =
-    mode === "scrape" ? resolveConfiguredDirs(scanDir, config?.paths?.defaultScanExcludeDirs) : [];
-  const excludeDirPaths = dedupePathsByComparableKey(defaultExcludeDirPaths);
+  const excludeDirPaths = dedupePathsByComparableKey(
+    resolveConfiguredDirs(scanDir, config?.paths?.defaultScanExcludeDirs),
+  );
   return {
     recursive,
     excludeDirPaths,

@@ -1,8 +1,9 @@
-export type LibraryTaskKind = "scrape" | "maintenance" | "edit";
+export type LibraryTaskKind = "scrape" | "maintenance" | "edit" | "scan";
 
 const CONFLICT_MESSAGES: Record<LibraryTaskKind, string> = {
   edit: "A library edit is running; wait for it to finish before starting another library task",
   maintenance: "A maintenance task is running; finish or stop it before starting another library task",
+  scan: "A library scan is running; cancel it or wait for it to finish before starting another library task",
   scrape: "A scrape task is running; finish or stop it before starting another library task",
 };
 

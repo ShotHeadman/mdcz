@@ -59,13 +59,13 @@ import type {
   LibraryDeleteInput,
   LibraryDetailInput,
   LibraryDetailResponse,
-  LibraryFileCheck,
   LibraryFileDetails,
   LibraryIgnoreHealthInput,
   LibraryListInput,
   LibraryListResponse,
   LibraryRelinkInput,
   LibraryRestoreIgnoredInput,
+  LibraryScan,
   LibrarySummaryInput,
   LibrarySummaryResponse,
   LlmTestInputDto,
@@ -215,9 +215,9 @@ export interface ServerApiContract {
     };
     removeFile(input: import("./serverDtos").LibraryFileRemoveInput): Promise<{ success: true }>;
     availability(input: LibraryAvailabilityInput): Promise<LibraryAvailabilityResponse>;
-    checkFiles(input: MediaLibraryIdInput): Promise<LibraryFileCheck>;
-    fileCheck(input: MediaLibraryIdInput): Promise<LibraryFileCheck | null>;
-    cancelFileCheck(input: MediaLibraryIdInput): Promise<LibraryFileCheck | null>;
+    scan(input: MediaLibraryIdInput): Promise<LibraryScan>;
+    scanReport(input: MediaLibraryIdInput): Promise<LibraryScan | null>;
+    cancelScan(input: MediaLibraryIdInput): Promise<LibraryScan | null>;
     compare(input: LibraryDetailInput): Promise<LibraryFileDetails[]>;
     rebuildLink(input: RebuildLinkInput): Promise<{ success: true }>;
     list(input?: LibraryListInput): Promise<LibraryListResponse>;

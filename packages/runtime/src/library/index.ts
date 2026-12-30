@@ -2,6 +2,7 @@ export * from "./availability";
 export * from "./desktopInputRoot";
 export * from "./desktopOutputRoot";
 export * from "./entryDto";
+export * from "./libraryIdentity";
 export * from "./libraryScope";
 export { rebuildLibraryLink } from "./link";
 export * from "./mediaLibraryService";

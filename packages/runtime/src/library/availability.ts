@@ -1,8 +1,8 @@
 import { stat } from "node:fs/promises";
-import { filesystemPathKey, resolveRootRelativePath } from "@mdcz/media-store";
+import { filesystemPathKey, isPathInside, resolveRootRelativePath } from "@mdcz/media-store";
 import type { LibraryRepository } from "@mdcz/persistence";
 import { libraryAvailability } from "@mdcz/shared/libraryAvailability";
-import type { LibraryAvailabilityResponse, LibraryFileCheck } from "@mdcz/shared/serverDtos";
+import type { LibraryAvailabilityResponse, LibraryScan } from "@mdcz/shared/serverDtos";
 import { canRebuildLink, readLibraryLink } from "./link";
 import type { MediaLibrary } from "./mediaLibraryService";
 
@@ -15,9 +15,9 @@ export async function checkLibraryFiles(
   files: ReturnType<LibraryRepository["listFilesForCheck"]>,
   roots: ReadonlyMap<string, Root>,
   library: MediaLibrary,
-  check: LibraryFileCheck,
-): Promise<void> {
-  const problems: LibraryFileCheck["problems"] = [];
+  { signal, onChecked }: { signal: AbortSignal; onChecked: () => void },
+): Promise<LibraryScan["problems"]> {
+  const problems: LibraryScan["problems"] = [];
   const links = new Map<string, number>();
   const paths = files.map((file) => {
     const root = roots.get(file.rootId);
@@ -32,7 +32,7 @@ export async function checkLibraryFiles(
   const accessible = new Map<string, boolean>();
   for (const { root, output } of paths) {
     for (const dir of [root, output]) {
-      if (check.status !== "running") return;
+      signal.throwIfAborted();
       if (!dir || accessible.has(dir.hostPath)) continue;
       accessible.set(
         dir.hostPath,
@@ -46,7 +46,8 @@ export async function checkLibraryFiles(
   let next = 0;
   await Promise.all(
     Array.from({ length: Math.min(2, paths.length) }, async () => {
-      while (check.status === "running" && next < paths.length) {
+      while (next < paths.length) {
+        signal.throwIfAborted();
         try {
           const { movieId, fileId, linkId, published, root, source, relativePath, output, link, linkPath, key } =
             paths[next++];
@@ -67,7 +68,11 @@ export async function checkLibraryFiles(
             });
           }
           if (!linkPath) {
-            if (library.placement === "strm" || library.placement === "symlink")
+            // A file kept in the output itself is played directly and needs no link.
+            if (
+              (library.placement === "strm" || library.placement === "symlink") &&
+              !isPathInside(library.outputPath, source)
+            )
               problems.push({ movieId, fileId, path: source, reason: "unregistered" });
             continue;
           }
@@ -98,16 +103,12 @@ export async function checkLibraryFiles(
             });
           }
         } finally {
-          if (check.status === "running") check.current++;
+          onChecked();
         }
       }
     }),
   );
-  if (check.status === "running") {
-    check.status = "completed";
-    check.checkedAt = Date.now();
-    check.problems = problems;
-  }
+  return problems;
 }
 
 export class LibraryAvailabilityChecker {

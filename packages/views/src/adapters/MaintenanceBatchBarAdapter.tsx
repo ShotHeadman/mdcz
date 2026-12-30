@@ -105,16 +105,8 @@ export function MaintenanceBatchBarAdapter({ port }: { port: MaintenanceActionPo
   const recentBatch = useMemo<MaintenanceBatchBarResults | null>(() => {
     const items = snapshot?.currentBatch?.items;
     if (!items) return null;
-    const relativePaths = new Map(snapshot.previews.map((preview) => [preview.id, preview.relativePath]));
     const count = (status: string) => items.filter((item) => item.status === status).length;
-    return {
-      success: count("success"),
-      failed: count("failed"),
-      skipped: count("skipped"),
-      errors: items.flatMap(({ id, selection, error }) =>
-        error ? [{ id, file: relativePaths.get(selection.previewId) ?? "", message: error }] : [],
-      ),
-    };
+    return { success: count("success"), failed: count("failed"), skipped: count("skipped") };
   }, [snapshot]);
 
   const handlePreview = async () => {
