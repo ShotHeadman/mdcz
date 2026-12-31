@@ -9,13 +9,14 @@ export interface DmmWork {
 
 /**
  * Representations of one work (digital `1sw00130`, mono `sw00130`, TV `sw130`) share a label stem and sequence;
- * a different stem (`h_113sw00130`) is another supplier's listing that merely reuses the number.
+ * a different stem (`h_113sw00130`) is another supplier's listing that merely reuses the number. SOD's 3DSVR label
+ * starts with a digit of its own, so `13dsvr00052` is not a listing of `dsvr00052`.
  */
 export const parseDmmContentId = (contentId: string): { stem: string; sequence: string } | undefined => {
   const match = contentId
     .toLowerCase()
     .replace(/[^a-z0-9]/gu, "")
-    .match(/^\d*([a-z][a-z0-9]*?)(\d+)$/u);
+    .match(/^\d*?(3dsvr|[a-z][a-z0-9]*?)(\d+)$/u);
   return match ? { stem: match[1], sequence: BigInt(match[2]).toString() } : undefined;
 };
 

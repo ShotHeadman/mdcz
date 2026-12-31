@@ -1,5 +1,9 @@
 export const toDmmMovieNumber = (value: string, requestedNumber: string): string => {
-  const match = value.trim().match(/^(?:h_\d+|(\d*))([a-z]+)[-_]?(\d+)$/iu);
+  // SOD's 3DSVR label starts with a digit of its own, behind DMM's supplier digit.
+  const match = value
+    .trim()
+    .replace(/^13dsvr/iu, "3dsvr")
+    .match(/^(?:h_\d+|(\d*))([a-z]+)[-_]?(\d+)$/iu);
   if (!match) return value;
   // DMM adds a supplier namespace (e.g. 118abf075, h_113sw00130); amateur codes retain their own numeric prefix.
   const prefix = /^\d/u.test(requestedNumber.trim()) ? (match[1] ?? "") : "";

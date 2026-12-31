@@ -1,4 +1,5 @@
 import { DmmCrawler } from "@mdcz/runtime/crawler/sites/dmm";
+import { toDmmMovieNumber } from "@mdcz/runtime/crawler/sites/dmm/contentId";
 import { parseDmmVideoData } from "@mdcz/runtime/crawler/sites/dmm/dmmVideo";
 import { SiteError } from "@mdcz/runtime/network";
 import { Website } from "@mdcz/shared/enums";
@@ -252,6 +253,15 @@ describe("DmmCrawler", () => {
         }),
       ).toMatchObject({ release_date: expected, genres: ["メイド"] });
     }
+    expect(
+      parseDmmVideoData({
+        ppvContent: {
+          title: "VR Title",
+          sampleVRMovie: { highestMovieUrl: "https://cc3001.dmm.co.jp/pv/token/juvr00309vruhq.mp4" },
+        },
+      }),
+    ).toMatchObject({ trailer_url: "https://cc3001.dmm.co.jp/pv/token/juvr00309vrlite.mp4" });
+    expect(toDmmMovieNumber("13dsvr01000", "3DSVR-1000")).toBe("3DSVR-1000");
     const number = "SSNI-103";
     const searchUrl = "https://www.dmm.co.jp/search/=/searchstr=ssni00103/sort=ranking/";
     const tvDetailUrl = "https://tv.dmm.co.jp/list/?content=ssni00103&i3_ref=search&i3_ord=1";
@@ -410,8 +420,6 @@ describe("DmmCrawler", () => {
   });
 
   it("reports a number listed by different makers as ambiguous and fetches only listings of other makers", async () => {
-    const number = "SW-130";
-    const searchUrl = "https://www.dmm.co.jp/search/=/searchstr=sw00130/sort=ranking/";
     const detailUrl = (cid: string) => `https://www.dmm.co.jp/digital/videoa/-/detail/=/cid=${cid}/`;
     const search = (listings: Array<[cid: string, maker?: string]>) =>
       `<html><body>${listings
@@ -420,11 +428,11 @@ describe("DmmCrawler", () => {
           return `<script>const item = {"detailUrl":"${detailUrl(cid).replaceAll("/", "\\/")}"${makers}};</script>`;
         })
         .join("")}</body></html>`;
-    const detailHtml = (title: string, maker: string, released: string) => `
+    const detailHtml = (title: string, maker: string, released: string, number = "SW-130") => `
       <html><body>
         <h1><span>${title}</span></h1>
         <table>
-          <tr><th>品番</th><td>SW-130</td></tr>
+          <tr><th>品番</th><td>${number}</td></tr>
           <tr><th>メーカー</th><td><a>${maker}</a></td></tr>
           <tr><th>配信開始日</th><td><span>${released}</span></td></tr>
         </table>
@@ -439,8 +447,35 @@ describe("DmmCrawler", () => {
           ["h_113sw00130", "Plum"],
         ] as Array<[string, string?]>,
         pages: [switchWork, plumWork],
-        expected: { success: false, reason: "ambiguous" },
+        expected: {
+          success: false,
+          reason: "ambiguous",
+          candidates: [
+            { detailUrl: detailUrl("1sw00130"), studio: "SWITCH", releaseDate: "2012-08-23" },
+            { detailUrl: detailUrl("h_113sw00130"), studio: "Plum", releaseDate: "2021-07-08" },
+          ],
+        },
         fetched: ["1sw00130", "h_113sw00130"],
+      },
+      {
+        number: "DSVR-052",
+        listings: [
+          ["dsvr00052", "Das"],
+          ["13dsvr00052", "SOD"],
+        ] as Array<[string, string?]>,
+        pages: [
+          detailHtml("Das Work", "Das", "2025/04/22", "dsvr00052"),
+          detailHtml("SOD Work", "SOD", "2017/03/22", "13dsvr00052"),
+        ],
+        expected: {
+          success: false,
+          reason: "ambiguous",
+          candidates: [
+            { detailUrl: detailUrl("dsvr00052"), studio: "Das" },
+            { detailUrl: detailUrl("13dsvr00052"), studio: "SOD" },
+          ],
+        },
+        fetched: ["dsvr00052", "13dsvr00052"],
       },
       {
         listings: [
@@ -469,7 +504,8 @@ describe("DmmCrawler", () => {
       },
     ];
 
-    for (const { listings, pages, expected, fetched } of cases) {
+    for (const { number = "SW-130", listings, pages, expected, fetched } of cases) {
+      const searchUrl = `https://www.dmm.co.jp/search/=/searchstr=${number.toLowerCase().replace("-", "00")}/sort=ranking/`;
       const fixtures = new Map<string, unknown>([
         [searchUrl, search(listings)],
         ...listings.map(([cid], index): [string, unknown] => [detailUrl(cid), pages[index]]),
@@ -480,12 +516,6 @@ describe("DmmCrawler", () => {
 
       expect(response.result).toMatchObject(expected);
       expect(networkClient.requests.map((request) => request.url)).toEqual([searchUrl, ...fetched.map(detailUrl)]);
-      if (!response.result.success) {
-        expect(response.result.candidates).toEqual([
-          expect.objectContaining({ detailUrl: detailUrl("1sw00130"), studio: "SWITCH", releaseDate: "2012-08-23" }),
-          expect.objectContaining({ detailUrl: detailUrl("h_113sw00130"), studio: "Plum", releaseDate: "2021-07-08" }),
-        ]);
-      }
     }
   });
 
