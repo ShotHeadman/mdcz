@@ -169,11 +169,15 @@ describe("ActorSourceProvider image lookup", () => {
           const avbase = createSource("avbase", {
             description: "AVBASE profile",
             birth_date: "1999-05-08",
+            bust_cm: 79,
           });
+          // Differing measurements don't make this another actress.
           const avjoho = createSource("avjoho", {
+            birth_date: "1999-05-08",
             birth_place: "神奈川県",
             blood_type: "A",
             height_cm: 166,
+            bust_cm: 82,
           });
           return {
             sources: { official, avbase, avjoho },
@@ -196,6 +200,7 @@ describe("ActorSourceProvider image lookup", () => {
             birth_place: "神奈川県",
             blood_type: "A",
             height_cm: 166,
+            bust_cm: 79,
           });
           expect(result.profileSources.description).toBe("avbase");
           expect(result.profileSources.birth_date).toBe("avbase");
@@ -237,10 +242,14 @@ describe("ActorSourceProvider image lookup", () => {
       },
       {
         registry: () => {
-          const official = createSource("official", {});
-          const avbase = createSource("avbase", { description: "AVBASE profile", birth_date: "1999-05-08" });
-          // Another actress with the same name: her birthday differs, so none of her facts fill the gaps.
-          const avjoho = createSource("avjoho", { birth_date: "1990-01-01", birth_place: "大阪府", height_cm: 150 });
+          const official = createSource("official", {
+            description: "Official profile",
+            birth_date: "1999-05-08",
+            height_cm: 166,
+          });
+          // Other actresses with the same name: one's birthday and the other's height differ, so neither fills the gaps.
+          const avbase = createSource("avbase", { birth_date: "1990-01-01", birth_place: "大阪府" });
+          const avjoho = createSource("avjoho", { height_cm: 150, birth_place: "大阪府", blood_type: "B" });
           return {
             sources: { official, avbase, avjoho },
             registry: new ActorSourceRegistry([official, avbase, avjoho]),
@@ -253,9 +262,9 @@ describe("ActorSourceProvider image lookup", () => {
           },
         }),
         assert: (result: Awaited<ReturnType<ActorSourceProvider["lookup"]>>) => {
-          expect(result.profile).toMatchObject({ description: "AVBASE profile", birth_date: "1999-05-08" });
+          expect(result.profile).toMatchObject({ description: "Official profile", birth_date: "1999-05-08" });
           expect(result.profile.birth_place).toBeUndefined();
-          expect(result.profile.height_cm).toBeUndefined();
+          expect(result.profile.blood_type).toBeUndefined();
         },
       },
     ];

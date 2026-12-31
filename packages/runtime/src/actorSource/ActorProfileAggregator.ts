@@ -52,9 +52,10 @@ const hasOverviewContent = (profile: ActorProfile): boolean => {
   return OVERVIEW_PROFILE_FIELDS.some((field) => hasActorProfileFieldValue(profile[field]));
 };
 
-// Sources search by name, so one that contradicts the primary on a fact both list found another actress of that name.
+// Sources search by name, so one that lists another birth date or height found another actress of that name. Other facts
+// differ between sources for the same actress: agencies revise measurements, and birthplaces vary in detail.
 const agreesWith = (primary: ActorProfile, other: ActorProfile): boolean =>
-  STRUCTURED_OVERVIEW_FIELDS.every(
+  (["birth_date", "height_cm"] as const).every(
     (field) =>
       !hasActorProfileFieldValue(primary[field]) ||
       !hasActorProfileFieldValue(other[field]) ||

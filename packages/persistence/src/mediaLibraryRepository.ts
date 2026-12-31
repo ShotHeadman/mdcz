@@ -7,8 +7,8 @@ import { libraryFileChecks, libraryWatchSnapshots, type MediaLibraryRow, mediaLi
 export type MediaLibraryRecord = MediaLibraryRow;
 export type MediaLibraryValues = Omit<MediaLibraryRow, "id" | "createdAt" | "updatedAt">;
 
-type FileCheckScope = Pick<MediaLibraryValues, "sourcePath" | "outputPath" | "placement">;
-export const fileCheckScopeChanged = (before: FileCheckScope, after: FileCheckScope) =>
+type ScanScope = Pick<MediaLibraryValues, "sourcePath" | "outputPath" | "placement">;
+export const scanScopeChanged = (before: ScanScope, after: ScanScope) =>
   before.sourcePath !== after.sourcePath ||
   before.outputPath !== after.outputPath ||
   before.placement !== after.placement;
@@ -40,7 +40,7 @@ export class MediaLibraryRepository {
       // A different source directory makes the old snapshot meaningless; the next scan sets a new baseline.
       if (current.sourcePath !== values.sourcePath)
         this.database.db.delete(libraryWatchSnapshots).where(eq(libraryWatchSnapshots.libraryId, id)).run();
-      if (fileCheckScopeChanged(current, values))
+      if (scanScopeChanged(current, values))
         this.database.db.delete(libraryFileChecks).where(eq(libraryFileChecks.libraryId, id)).run();
     })();
     return row;
@@ -54,7 +54,7 @@ export class MediaLibraryRepository {
     this.database.db.update(mediaLibraries).set(naming).run();
   }
 
-  loadFileCheck(libraryId: string) {
+  loadScanReport(libraryId: string) {
     return this.database.db
       .select({ reportJson: libraryFileChecks.reportJson })
       .from(libraryFileChecks)
@@ -62,7 +62,7 @@ export class MediaLibraryRepository {
       .get()?.reportJson;
   }
 
-  saveFileCheck(libraryId: string, reportJson: string) {
+  saveScanReport(libraryId: string, reportJson: string) {
     this.database.db
       .insert(libraryFileChecks)
       .values({ libraryId, reportJson })

@@ -168,6 +168,8 @@ const IN_PLACE_TARGET = {
 export interface MaintenancePublication {
   /** The folders it was written to, and those its files left. */
   directories: string[];
+  /** The paths media servers play it through. */
+  videos: string[];
   /** Actors its NFO did not name before. */
   newActors: string[];
 }
@@ -944,6 +946,7 @@ export class MaintenanceRuntime {
         status: "success",
         publication: {
           directories: [...new Set([...published.folders, ...published.moves.map((move) => dirname(move.sourcePath))])],
+          videos: published.playedPaths,
           // Media servers create people from the NFO, so without one there is nobody to sync.
           newActors: writesNfo(preset, config)
             ? preparedCrawlerData.actors.filter((actor) => !knownActors.has(actor))

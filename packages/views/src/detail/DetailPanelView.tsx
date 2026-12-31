@@ -372,6 +372,7 @@ export function DetailPanelView({
               </>
             ) : (
               <>
+                {item.errorMessage ? <DetailErrorBlock value={item.errorMessage} /> : null}
                 <section className="grid gap-6 min-[960px]:grid-cols-[minmax(0,180px)_minmax(0,1fr)] min-[960px]:items-start">
                   <DetailPoster
                     key={posterKey}
@@ -498,7 +499,6 @@ export function DetailPanelView({
                 ) : null}
 
                 {showFilePath && item.path ? <DetailPathBlock label={t.detail.filePath} value={item.path} /> : null}
-                {item.errorMessage ? <DetailErrorBlock value={item.errorMessage} /> : null}
               </>
             )}
           </div>

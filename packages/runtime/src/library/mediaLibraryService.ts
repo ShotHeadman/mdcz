@@ -6,6 +6,7 @@ import type { Configuration } from "@mdcz/shared/config";
 import {
   AUTOMATION_LEVELS,
   DISCOVERY_MODES,
+  libraryFolder,
   type MediaLibraryDto,
   type MediaLibrarySettingsInput,
   type MovieNaming,
@@ -64,7 +65,7 @@ export const resolveLibraryDirectWrite = (
   const owners = records
     .map((record) => ({
       record,
-      root: record.placement === "inPlace" ? record.sourcePath : record.outputPath,
+      root: libraryFolder(record),
     }))
     .filter(({ root }) => root && isPathInside(root, hostPath))
     .map(({ record, root }) => ({ record, root, depth: path.resolve(root).length }));

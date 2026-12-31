@@ -94,6 +94,8 @@ const createCoordinator = (
     inventoryOwnership: vi.fn<Awaited<ReturnType<MaintenancePersistencePort["get"]>>["library"]["inventoryOwnership"]>(
       () => [],
     ),
+    knownMediaIdentities: vi.fn(() => new Set<string>()),
+    linkedIdentities: vi.fn(() => new Map<string, string>()),
     writeEntry: vi.fn(() => "test-item"),
     publicationSnapshot: vi.fn<LibraryRepository["publicationSnapshot"]>(() => ({ files: [], assets: [] })),
   };
@@ -525,7 +527,7 @@ describe("MaintenanceSessionCoordinator", () => {
     const { promise: started, resolve: bothStarted } = promiseWithResolvers<void>();
     const fixture = createCoordinator();
     const { applyEntry } = fixture.runtime;
-    const publication = { directories: [root.hostPath], newActors: ["Actor"] };
+    const publication = { directories: [root.hostPath], videos: [`${root.hostPath}/one.mp4`], newActors: ["Actor"] };
     vi.mocked(applyEntry).mockImplementation(async ({ entry }) => {
       if (vi.mocked(applyEntry).mock.calls.length === 2) bothStarted();
       await blocked;

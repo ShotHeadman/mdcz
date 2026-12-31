@@ -202,7 +202,7 @@ export function MaintenanceWorkbenchFrame({ list, detail, batchBar }: Maintenanc
           </ResizablePanel>
         </ResizablePanelGroup>
       </div>
-      <FloatingWorkbenchBar contentClassName="mx-auto flex w-fit max-w-[min(92vw,42rem)] items-center gap-3 px-3 py-2.5 md:px-4">
+      <FloatingWorkbenchBar contentClassName="mx-auto flex w-fit max-w-full items-center px-3 py-2.5 md:px-4">
         {batchBar}
       </FloatingWorkbenchBar>
     </div>

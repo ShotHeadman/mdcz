@@ -16,9 +16,10 @@ export const pathExists = async (path: string): Promise<boolean> => {
   }
 };
 
-export const listFiles = async (
+export const listVideoFiles = async (
   dirPath: string,
   recursive = false,
+  extensions: Set<string> = DEFAULT_VIDEO_EXTENSIONS,
   signal?: AbortSignal,
   excludeDirectoryPaths: readonly string[] = [],
   options: FileWalkOptions = {},
@@ -28,23 +29,11 @@ export const listFiles = async (
       ...options,
       excludeDirectoryPaths,
       deduplicateDirectories: true,
+      filterFile: async (path) =>
+        extensions.has(extname(path).toLowerCase()) && (!options.filterFile || (await options.filterFile(path))),
     });
   } catch (error) {
     throwIfAborted(signal);
     throw error;
   }
 };
-
-export const listVideoFiles = async (
-  dirPath: string,
-  recursive = false,
-  extensions: Set<string> = DEFAULT_VIDEO_EXTENSIONS,
-  signal?: AbortSignal,
-  excludeDirectoryPaths: readonly string[] = [],
-  options: FileWalkOptions = {},
-): Promise<string[]> =>
-  listFiles(dirPath, recursive, signal, excludeDirectoryPaths, {
-    ...options,
-    filterFile: async (path) =>
-      extensions.has(extname(path).toLowerCase()) && (!options.filterFile || (await options.filterFile(path))),
-  });

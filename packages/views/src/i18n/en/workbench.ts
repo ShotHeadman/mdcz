@@ -2,6 +2,7 @@ export const workbench = {
   /** Keyed by the task already running. */
   taskConflict: {
     edit: "A library edit is running. Wait for it to finish.",
+    scan: "A library scan is running. Cancel it or wait for it to finish.",
     scrape: "A scrape is running. Finish or stop it before starting another library task.",
     maintenance: "Maintenance is running. Finish or stop it before starting another library task.",
   },

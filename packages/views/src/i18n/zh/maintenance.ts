@@ -49,7 +49,6 @@ export const maintenance: Messages["maintenance"] = {
   resumeMaintenance: "恢复维护操作",
   pauseMaintenance: "暂停维护操作",
   stopMaintenance: "停止维护操作",
-  recentBatchResults: "最近批次结果",
   successCount: (count: number) => `成功 ${count}`,
   failedCount: (count: number) => `失败 ${count}`,
   skippedCount: (count: number) => `跳过 ${count}`,

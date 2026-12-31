@@ -21,7 +21,7 @@ import {
   type PrepareScrapeItem,
 } from "@mdcz/runtime/scrape";
 import { runtimeLoggerService } from "@mdcz/runtime/shared";
-import { LibraryTaskGate } from "@mdcz/runtime/tasks";
+import { LibraryTaskConflictError, LibraryTaskGate } from "@mdcz/runtime/tasks";
 import type { FileTranslationMappingStore } from "@mdcz/runtime/translate";
 import { formatValidationError, NotFoundError } from "@mdcz/shared/error";
 import {
@@ -49,6 +49,7 @@ import { BriefService } from "./services/briefService";
 import { BrowserService } from "./services/browserService";
 import { ServerConfigService } from "./services/configService";
 import { LibraryEditService } from "./services/libraryEditService";
+import { LibraryScanService } from "./services/libraryScanService";
 import { LibraryService } from "./services/libraryService";
 import { LibraryWatchService } from "./services/libraryWatchService";
 import { MaintenanceService } from "./services/maintenanceService";
@@ -98,7 +99,7 @@ export interface BuildServerOptions {
 export interface ServerApp {
   fastify: FastifyInstance;
   services: ServerServices;
-  /** A scrape (running or paused), an analysing or applying maintenance session, a scan, a batch edit or a person sync. */
+  /** A scrape (running or paused), an analysing or applying maintenance session, a scan, a library scan adding movies, a batch edit or a person sync. */
   taskRunning: () => boolean;
 }
 
@@ -168,8 +169,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
     createServerActorSourceProvider(
       networkClient,
       actorImageService,
-      async () =>
-        (await libraries.list()).flatMap((library) => [library.sourcePath, library.outputPath].filter(Boolean)),
+      async () => (await persistence.getState()).repositories.library,
       options.resources?.avjohoCookieResolver,
     );
   const stageNames = new StageNameChecker({
@@ -228,6 +228,9 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
   const maintenance =
     options.services?.maintenance ??
     new MaintenanceService(persistence, mediaRoots, taskEvents, maintenanceRuntime, taskGate, followUp, library);
+  const libraryScan =
+    options.services?.libraryScan ??
+    new LibraryScanService(persistence, mediaRoots, libraries, maintenanceRuntime, taskGate, taskEvents);
   const scans = options.services?.scans ?? new ScanQueueService(persistence, mediaRoots, taskEvents, config);
   const system = options.services?.system ?? new SystemService();
   const notePending = (count: number) => {
@@ -289,6 +292,7 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
     libraryWatch,
     library,
     libraryEdit,
+    libraryScan,
     maintenance,
     mediaRoots,
     nameMappings:
@@ -339,6 +343,9 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
     if (error instanceof NotFoundError) {
       return reply.code(404).send({ statusCode: 404, error: "Not Found", message: error.message });
     }
+    if (error instanceof LibraryTaskConflictError) {
+      return reply.code(409).send({ statusCode: 409, error: "Conflict", message: error.message });
+    }
     const validationMessage = formatValidationError(error);
     if (validationMessage) {
       return reply.code(400).send({ statusCode: 400, error: "Bad Request", message: validationMessage });
@@ -377,12 +384,16 @@ export const buildServer = (options: BuildServerOptions = {}): ServerApp => {
     publicationPolicy.reset(publicationPolicyHooks);
     services.automation.close();
     services.actorSync.close();
-    services.library.close();
     // An in-flight poll submits through library watch, so it ends first.
     const results = await Promise.allSettled([services.qbittorrent.close()]);
     results.push(...(await Promise.allSettled([services.libraryWatch.close()])));
     results.push(
-      ...(await Promise.allSettled([services.scans.close(), services.scrape.close(), services.maintenance.close()])),
+      ...(await Promise.allSettled([
+        services.scans.close(),
+        services.scrape.close(),
+        services.maintenance.close(),
+        services.libraryScan.close(),
+      ])),
     );
     results.push(...(await Promise.allSettled([stageNames.close()])));
     results.push(...(await Promise.allSettled([imageHostCooldownStore.flush()])));

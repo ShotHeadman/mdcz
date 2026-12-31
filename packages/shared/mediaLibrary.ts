@@ -168,6 +168,10 @@ export type PublicationTarget = Pick<
   "placement" | "outputPath" | "folderTemplate" | "fileTemplate" | "assetNaming" | "nfoNaming"
 >;
 
+/** The folder a library's movies live in: only an in-place library keeps them where they arrive. */
+export const libraryFolder = (library: { placement: string; sourcePath: string; outputPath: string }): string =>
+  library.placement === "inPlace" ? library.sourcePath : library.outputPath;
+
 /** What decides a library's file names. */
 export type NamingPolicy = Pick<PublicationTarget, "placement" | "folderTemplate" | "assetNaming" | "nfoNaming">;
 

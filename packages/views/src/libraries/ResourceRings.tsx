@@ -51,7 +51,7 @@ export function ResourceRings({
               title={t.coverage(total - absent, total)}
               onClick={() => onSelect(issue)}
               className={cn(
-                "group flex items-center gap-3 rounded-quiet-md border border-border/50 bg-surface-low/50 px-3 py-2.5 text-left transition-colors",
+                "group flex items-center gap-3 rounded-quiet-sm border border-border/50 bg-surface-low/50 px-3 py-2.5 text-left transition-colors",
                 "enabled:cursor-pointer enabled:hover:border-border enabled:hover:bg-surface-raised/70 focus-visible:outline-2 focus-visible:outline-ring",
               )}
             >

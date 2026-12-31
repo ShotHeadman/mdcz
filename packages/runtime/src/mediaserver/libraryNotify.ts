@@ -37,90 +37,76 @@ export const notifyMediaServersOfPublish = async (
   );
 };
 
-interface MediaServerFolder {
+interface MediaServerItem {
   Id: string;
   Path?: string;
   IsFolder?: boolean;
 }
 
 const toComparablePath = (path: string): string => {
-  const normalized = path.replaceAll("\\", "/").replace(/\/+$/u, "");
+  // A Mac spells the same name composed or decomposed depending on the disk it reads.
+  const normalized = path.replaceAll("\\", "/").replace(/\/+$/u, "").normalize("NFC");
   // Windows paths ignore case, and a server may report a library location in another case than MDCz's.
   return /^(?:[a-z]:|\/\/)/iu.test(normalized) ? normalized.toLowerCase() : normalized;
 };
 
-const DEFAULT_REFRESH = { Recursive: "false", MetadataRefreshMode: "Default", ImageRefreshMode: "Default" };
-const FULL_REFRESH = { MetadataRefreshMode: "FullRefresh", ImageRefreshMode: "Default", ReplaceAllMetadata: "false" };
+const parentPath = (path: string): string => path.replace(/\/[^/]+$/u, "");
+
+const FOLDER_REFRESH = { Recursive: "false", MetadataRefreshMode: "Default", ImageRefreshMode: "Default" };
+const MOVIE_REFRESH = {
+  Recursive: "false",
+  MetadataRefreshMode: "FullRefresh",
+  ImageRefreshMode: "Default",
+  ReplaceAllMetadata: "false",
+};
 
 /**
- * Asks a server to scan published directories now instead of waiting for its library monitor delay (60–90s).
- * New movie folders refresh only their nearest known parent without recursion; already-indexed movies (collapsed
- * movie items in Jellyfin, leaf folders in Emby) use a non-replacing full refresh so updated NFOs and new actors
- * appear immediately without overwriting locked fields.
+ * Asks a server to read published folders now instead of waiting for its library monitor delay (60–90s). A folder
+ * refresh finds new files but never rereads the NFO of a movie the server already has, so such a movie gets a full
+ * refresh of its own, which keeps locked fields and leaves the other movies in its folder alone.
  */
 export const refreshPublishedFolders = async (
   networkClient: Pick<RuntimeNetworkClient, "getJson" | "postText">,
   configuration: Configuration,
   server: MediaServerKey,
-  directories: readonly string[],
+  published: { directories: readonly string[]; videos: readonly string[] },
 ): Promise<number> => {
   const requestInit = buildMediaServerRequestInit(configuration, server, { accept: "application/json" });
   const libraries = await networkClient.getJson<Array<{ ItemId?: string; Locations?: string[] }>>(
     buildMediaServerUrl(configuration, server, "/Library/VirtualFolders"),
     requestInit,
   );
-  const subfolders = new Map<string, Promise<{ Items?: MediaServerFolder[] }>>();
+  const publishedVideos = published.videos.map(toComparablePath);
+  const listings = new Map<string, Promise<{ Items?: MediaServerItem[] }>>();
   const refreshes = new Map<string, Record<string, string>>();
-  for (const directory of new Set(directories.map(toComparablePath))) {
-    const contains = (folder: string) => {
-      const path = toComparablePath(folder);
-      return directory === path || directory.startsWith(`${path}/`);
-    };
-    const library = libraries.find((candidate) => candidate.Locations?.some(contains));
-    let folderId = library?.ItemId;
-    let folderPath = toComparablePath(library?.Locations?.find(contains) ?? "");
-    const libraryRoot = folderPath;
+  for (const directory of new Set(published.directories.map(toComparablePath))) {
+    const contains = (folder: string) => `${directory}/`.startsWith(`${toComparablePath(folder)}/`);
+    let folderId = libraries.find((library) => library.Locations?.some(contains))?.ItemId;
     while (folderId) {
-      const parentId = folderId;
-      const parentPath = folderPath;
-      let request = subfolders.get(parentId);
-      if (!request) {
-        const url = buildMediaServerUrl(configuration, server, "/Items", {
-          ParentId: parentId,
-          IsFolder: "true",
-          Fields: "Path",
-        });
-        request = networkClient.getJson(url, requestInit);
-        subfolders.set(parentId, request);
+      let listing = listings.get(folderId);
+      if (!listing) {
+        listing = networkClient.getJson(
+          buildMediaServerUrl(configuration, server, "/Items", { ParentId: folderId, Fields: "Path" }),
+          requestInit,
+        );
+        listings.set(folderId, listing);
       }
-      const children = (await request)?.Items ?? [];
+      const children = (await listing)?.Items ?? [];
       const next = children.find((item) => item.IsFolder !== false && item.Path && contains(item.Path));
-      if (next?.Path) {
+      if (next) {
         folderId = next.Id;
-        folderPath = toComparablePath(next.Path);
         continue;
       }
-      // Jellyfin collapses single-movie folders into Movie items; Emby keeps leaf Folder nodes.
-      const collapsed =
-        directory !== parentPath
-          ? children.filter(
-              (item) =>
-                item.IsFolder === false &&
-                item.Path &&
-                toComparablePath(item.Path).replace(/\/[^/]+$/u, "") === directory,
-            )
-          : [];
-      if (collapsed.length) {
-        for (const movie of collapsed) refreshes.set(movie.Id, { Recursive: "false", ...FULL_REFRESH });
-      } else if (
-        parentPath === directory &&
-        parentPath !== libraryRoot &&
-        !children.some((item) => item.IsFolder !== false)
-      ) {
-        refreshes.set(parentId, { Recursive: "true", ...FULL_REFRESH });
-      } else {
-        refreshes.set(parentId, DEFAULT_REFRESH);
-      }
+      // Jellyfin lists the movie of a single-movie folder in place of the folder; Emby lists it inside.
+      const movies = children.flatMap((item) => {
+        const path = item.IsFolder === false && item.Path ? toComparablePath(item.Path) : "";
+        return parentPath(path) === directory ? [{ id: item.Id, path }] : [];
+      });
+      const videos = publishedVideos.filter((video) => parentPath(video) === directory);
+      const known = movies.filter(({ path }) => videos.includes(path));
+      // Versions and parts are listed under one of their files, which may not be the published one.
+      for (const { id } of known.length || movies.length > 1 ? known : movies) refreshes.set(id, MOVIE_REFRESH);
+      if (!known.length || known.length < videos.length) refreshes.set(folderId, FOLDER_REFRESH);
       break;
     }
   }

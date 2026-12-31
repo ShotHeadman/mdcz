@@ -51,7 +51,6 @@ export const maintenance = {
   resumeMaintenance: "Resume maintenance",
   pauseMaintenance: "Pause maintenance",
   stopMaintenance: "Stop maintenance",
-  recentBatchResults: "Recent batch results",
   successCount: (count: number) => `Success ${count}`,
   failedCount: (count: number) => `Failed ${count}`,
   skippedCount: (count: number) => `Skipped ${count}`,

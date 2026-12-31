@@ -1,6 +1,4 @@
 import { readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import {
   ActorSourceProvider,
   ActorSourceRegistry,
@@ -8,20 +6,9 @@ import {
   OfficialActorSource,
 } from "@mdcz/runtime/actorSource";
 import type { NetworkClient } from "@mdcz/runtime/network";
-import { NfoGenerator } from "@mdcz/runtime/scrape";
 import { configurationSchema, defaultConfiguration } from "@mdcz/shared/config";
 import { Website } from "@mdcz/shared/enums";
-import type { CrawlerData } from "@mdcz/shared/types";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createTempDirectory, type TempDirectoryHarness } from "../../../harness/tempDirectory";
-
-const tempDirs: TempDirectoryHarness[] = [];
-
-const createTempDir = async (): Promise<string> => {
-  const directory = await createTempDirectory("actor-source-official");
-  tempDirs.push(directory);
-  return directory.path;
-};
 
 const createConfig = (overrides: Record<string, unknown> = {}) =>
   configurationSchema.parse({
@@ -44,18 +31,6 @@ class FakeNetworkClient {
   readonly setDomainLimit = vi.fn();
 }
 
-const createCrawlerData = (overrides: Partial<CrawlerData> = {}): CrawlerData => ({
-  title: "Sample",
-  number: "ABF-300",
-  actors: ["中森 ななみ"],
-  genres: [],
-  studio: "プレステージ",
-  publisher: "ABSOLUTELY FANTASIA",
-  scene_images: [],
-  website: Website.DMM,
-  ...overrides,
-});
-
 const createOfficialSource = (networkClient: FakeNetworkClient) =>
   new OfficialActorSource({
     networkClient: networkClient as unknown as NetworkClient,
@@ -76,9 +51,8 @@ const mockOfficialPages = (
 };
 
 describe("OfficialActorSource", () => {
-  afterEach(async () => {
+  afterEach(() => {
     vi.restoreAllMocks();
-    await Promise.all(tempDirs.splice(0, tempDirs.length).map((directory) => directory.cleanup()));
   });
 
   it("checks the agency rosters by stage name when no source hint is available, loading each roster once", async () => {
@@ -109,20 +83,7 @@ describe("OfficialActorSource", () => {
     expect(networkClient.probe).not.toHaveBeenCalled();
   });
 
-  it("routes local prestige hints into the official source and returns the official profile", async () => {
-    const root = await createTempDir();
-    const movieDir = join(root, "Prestige", "ABF-300");
-    await mkdir(movieDir, { recursive: true });
-    await writeFile(
-      join(movieDir, "ABF-300.nfo"),
-      new NfoGenerator().buildXml(
-        createCrawlerData({
-          actor_profiles: undefined,
-        }),
-      ),
-      "utf8",
-    );
-
+  it("routes prestige hints from the library into the official source and returns the official profile", async () => {
     const networkClient = new FakeNetworkClient();
     networkClient.getJson.mockImplementation(async (url: string) => {
       if (url === "https://www.prestige-av.com/api/actress") {
@@ -166,7 +127,9 @@ describe("OfficialActorSource", () => {
 
     const provider = new ActorSourceProvider({
       registry: new ActorSourceRegistry([
-        new LocalActorSource({ listLibraryDirectories: async () => [root] }),
+        new LocalActorSource({
+          findLibraryActor: async () => ({ photoPaths: [], sourceHints: [{ studio: "プレステージ" }] }),
+        }),
         createOfficialSource(networkClient),
       ]),
     });
@@ -457,25 +420,7 @@ describe("OfficialActorSource", () => {
     }
   });
 
-  it("uses MGStage official photo fallback for 神木麗 when local hints point to MGStage", async () => {
-    const root = await createTempDir();
-    const movieDir = join(root, "MGStage", "MGS-001");
-    await mkdir(movieDir, { recursive: true });
-    await writeFile(
-      join(movieDir, "MGS-001.nfo"),
-      new NfoGenerator().buildXml(
-        createCrawlerData({
-          number: "MGS-001",
-          actors: ["神木麗"],
-          actor_profiles: undefined,
-          studio: "プレステージ",
-          publisher: "PRESTIGE PREMIUM",
-          website: Website.MGSTAGE,
-        }),
-      ),
-      "utf8",
-    );
-
+  it("uses MGStage official photo fallback for 神木麗 when library hints point to MGStage", async () => {
     const networkClient = new FakeNetworkClient();
     networkClient.getText.mockResolvedValue("<div id='actress_list'></div>");
     networkClient.probe.mockImplementation(async (url: string) => ({
@@ -487,7 +432,9 @@ describe("OfficialActorSource", () => {
 
     const provider = new ActorSourceProvider({
       registry: new ActorSourceRegistry([
-        new LocalActorSource({ listLibraryDirectories: async () => [root] }),
+        new LocalActorSource({
+          findLibraryActor: async () => ({ photoPaths: [], sourceHints: [{ website: Website.MGSTAGE }] }),
+        }),
         createOfficialSource(networkClient),
       ]),
     });

@@ -5,7 +5,7 @@ export { AvbaseActorSource, type AvbaseActorSourceDependencies } from "./sources
 export { AvjohoActorSource, type AvjohoActorSourceDependencies } from "./sources/avjoho";
 export { GfriendsActorSource, type GfriendsActorSourceDependencies } from "./sources/gfriends";
 export {
-  buildLocalActorIndex,
+  type LibraryActorRecord,
   type LocalActorImageResolver,
   LocalActorSource,
   type LocalActorSourceDependencies,

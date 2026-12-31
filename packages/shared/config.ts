@@ -348,19 +348,18 @@ const fieldPrioritiesSchema = z.object({
       Website.JAVBUS,
       Website.JAV321,
     ]),
-  plot: z
-    .array(z.enum(Website))
-    .default([
-      ...MAKER_TEXT_SITES,
-      Website.AVBASE,
-      Website.MGSTAGE,
-      Website.DMM,
-      Website.DMM_TV,
-      Website.FC2,
-      Website.FC2HUB,
-      Website.JAV321,
-      Website.AVWIKIDB,
-    ]),
+  plot: z.array(z.enum(Website)).default([
+    ...MAKER_TEXT_SITES,
+    Website.MGSTAGE,
+    Website.DMM,
+    Website.DMM_TV,
+    Website.FC2,
+    Website.FC2HUB,
+    Website.JAV321,
+    Website.AVWIKIDB,
+    // AVBASE cuts descriptions to 128 characters.
+    Website.AVBASE,
+  ]),
   actors: z
     .array(z.enum(Website))
     .default([

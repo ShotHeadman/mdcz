@@ -1,14 +1,14 @@
-import { uniqueStrings } from "@mdcz/runtime/shared";
+import { normalizeText, uniqueStrings } from "@mdcz/runtime/shared";
 import { Website } from "@mdcz/shared/enums";
 import { parseRating } from "@mdcz/shared/rating";
 import type { CrawlerData } from "@mdcz/shared/types";
 import type { CheerioAPI } from "cheerio";
 import type { ContentType } from "../../scrape/utils/movieClassification";
 import { BaseCrawler } from "../base/BaseCrawler";
-import { extractText, parseDate } from "../base/parser";
+import { parseDate } from "../base/parser";
 import type { Context, CrawlerInput, SearchPageResolution } from "../base/types";
 import type { CrawlerRegistration } from "../registration";
-import { pickSearchResultDetailUrl, toAbsoluteUrl } from "./helpers";
+import { pageIdentityUrl, pickSearchResultDetailUrl } from "./helpers";
 
 const JAV321_BASE_URL = "https://www.jav321.com";
 
@@ -25,70 +25,8 @@ const splitActorText = (value: string | undefined): string[] =>
     (value ?? "").split(/&nbsp;|[、,，/&＆]/iu).map((name) => name.replace(/[♀♂]/gu, " ").replace(/\s+/gu, " ")),
   );
 
-const extractOnErrorFallbackUrl = (value: string | undefined): string | undefined => {
-  if (!value) {
-    return undefined;
-  }
-
-  const match = value.match(/this\.src\s*=\s*['"]([^'"]+)['"]/iu);
-  return match?.[1];
-};
-
-const normalizeJav321Url = (value: string | undefined): string | undefined => {
-  if (!value) {
-    return undefined;
-  }
-
-  return value.replace(/^(https?:\/\/[^/]+)\/{2,}/iu, "$1/");
-};
-
-const JAV321_SCENE_IMAGE_PATTERN = /jp-\d+\.(?:jpe?g|png|webp)$/iu;
-
-const isJav321SnapshotImageUrl = (value: string): boolean => JAV321_SCENE_IMAGE_PATTERN.test(value);
-
-const isJav321SameOriginUrl = (value: string): boolean => value.startsWith(`${JAV321_BASE_URL}/`);
-
-const buildSnapshotImageUrl = (href: string | undefined): string | undefined => {
-  if (!href) {
-    return undefined;
-  }
-
-  const match = href.match(/^\/snapshot\/([^/]+)\/\d+\/(\d+)$/iu);
-  if (!match) {
-    return undefined;
-  }
-
-  const [, contentId, index] = match;
-  return `${JAV321_BASE_URL}/digital/video/${contentId}/${contentId}jp-${index}.jpg`;
-};
-
-const resolveSnapshotImageUrl = (
-  href: string | undefined,
-  ...candidates: Array<string | undefined>
-): string | undefined => {
-  const normalizedCandidates = candidates
-    .map((candidate) => normalizeJav321Url(candidate))
-    .filter((candidate): candidate is string => Boolean(candidate));
-
-  const directSceneImage = normalizedCandidates.find(
-    (candidate) => !isJav321SameOriginUrl(candidate) && isJav321SnapshotImageUrl(candidate),
-  );
-  if (directSceneImage) {
-    return directSceneImage;
-  }
-
-  const mirroredSceneImage = normalizedCandidates.find((candidate) => isJav321SnapshotImageUrl(candidate));
-  if (mirroredSceneImage) {
-    return mirroredSceneImage;
-  }
-
-  const sameOriginCandidate = normalizedCandidates.find((candidate) => isJav321SameOriginUrl(candidate));
-  if (sameOriginCandidate) {
-    return buildSnapshotImageUrl(href) ?? sameOriginCandidate;
-  }
-
-  return normalizedCandidates[0] ?? buildSnapshotImageUrl(href);
-};
+const normalizeImageUrl = (value: string | undefined): string | undefined =>
+  value?.replace(/^(https:\/\/[^/]+)\/{2,}/iu, "$1/");
 
 export class Jav321Crawler extends BaseCrawler {
   static readonly contentTypes: readonly ContentType[] = ["censored"];
@@ -123,13 +61,11 @@ export class Jav321Crawler extends BaseCrawler {
   protected async parseSearchPage(
     context: Jav321Context,
     $: CheerioAPI,
-    _searchUrl: string,
+    searchUrl: string,
   ): Promise<string | SearchPageResolution | null> {
-    // JAV321 search redirects to detail page or shows results
-    // Check if we're already on a detail page
-    const panelHeading = $("div.panel-heading h3").first().text().trim();
-    if (panelHeading) {
-      return this.reuseSearchDocument(_searchUrl);
+    // A search with one match redirects to its detail page.
+    if ($("div.panel-heading h1").length > 0) {
+      return this.reuseSearchDocument(searchUrl);
     }
 
     const candidates = $("a[href*='/video/']")
@@ -141,16 +77,14 @@ export class Jav321Crawler extends BaseCrawler {
   }
 
   protected async parseDetailPage(
-    _context: Jav321Context,
+    context: Jav321Context,
     $: CheerioAPI,
     _detailUrl: string,
   ): Promise<CrawlerData | null> {
-    const titleRaw = extractText($, "div.panel-heading h3");
-    if (!titleRaw) {
-      return null;
-    }
-
-    const title = titleRaw.trim();
+    const heading = $("div.panel-heading h1").first().clone();
+    // The number and the performers follow the title in small print.
+    heading.find("small").remove();
+    const title = normalizeText(heading.text());
     if (!title) {
       return null;
     }
@@ -181,7 +115,13 @@ export class Jav321Crawler extends BaseCrawler {
         .filter((v): v is string => Boolean(v) && v.length > 0);
     };
 
-    const number = (extractField("品番") ?? "").toUpperCase();
+    // JAV321 lists 3DSVR-2055 as dsvr-2055 and 300MIUM-1000 as mium-1000; only the page address keeps the digits.
+    const listedNumber = (extractField("品番") ?? "").toUpperCase();
+    const [, digits = "", label = ""] = context.number.match(/^(\d+)([A-Z]+)/iu) ?? [];
+    const number =
+      digits && pageIdentityUrl($).toLowerCase().includes(`${digits}${label}`.toLowerCase())
+        ? `${digits}${listedNumber}`
+        : listedNumber;
     const releaseDate = parseDate(extractField("配信開始日") ?? extractField("発売日")) ?? undefined;
     const studio = extractFieldLinks("メーカー")[0];
     const publisher = extractFieldLinks("レーベル")[0] ?? studio;
@@ -202,32 +142,32 @@ export class Jav321Crawler extends BaseCrawler {
     const actors =
       linkedActors.length > 0 ? linkedActors : splitActorText(extractField("出演者") ?? extractField("女優"));
 
-    // The page leads with DMM's portrait thumbnail (ps.jpg) over http. DMM names the landscape cover pl.jpg, and other
-    // sites report it over https, so both are normalized to keep the same image from being fetched twice.
-    const thumbUrl = $("img.img-responsive")
+    // Snapshot 0 is the landscape cover and the others are stills; the page itself leads with a portrait thumbnail.
+    const snapshots = $("a[href*='/snapshot/'] img")
+      .toArray()
+      .map((element: CheerioInput) => ({
+        isCover: /\/0$/u.test($(element).closest("a").attr("href") ?? ""),
+        url: normalizeImageUrl($(element).attr("src")),
+      }));
+    const cover =
+      snapshots.find(({ isCover }) => isCover)?.url ??
+      normalizeImageUrl($("img.img-responsive").first().attr("src"))?.replace(/ps\.jpg$/iu, "pl.jpg");
+
+    const plot = $("div.panel-body")
       .first()
-      .attr("src")
-      ?.replace(/^http:\/\/pics\.dmm\.co\.jp\//iu, "https://pics.dmm.co.jp/")
-      .replace(/ps\.jpg$/iu, "pl.jpg");
-    const thumbUrlAbsolute = thumbUrl ? toAbsoluteUrl(JAV321_BASE_URL, thumbUrl) : undefined;
-
-    const sceneImages = uniqueStrings(
-      $("a[href*='/snapshot/']")
-        .toArray()
-        .map((element: CheerioInput) => {
-          const href = $(element).attr("href");
-          const image = $(element).find("img").first();
-          return resolveSnapshotImageUrl(
-            href,
-            toAbsoluteUrl(JAV321_BASE_URL, image.attr("data-original")),
-            toAbsoluteUrl(JAV321_BASE_URL, image.attr("src")),
-            toAbsoluteUrl(JAV321_BASE_URL, extractOnErrorFallbackUrl(image.attr("onerror"))),
-          );
-        }),
-    );
-
-    // Extract plot - typically in a multi-level div after the info section
-    const plot = extractText($, "div.panel-body div.row div.col-md-12") ?? undefined;
+      .find("div.col-md-12")
+      .toArray()
+      .map((element: CheerioInput) => {
+        const cell = $(element).clone();
+        // The trailer player has a cell of its own; DMM's delivery note and campaign links share the plot's.
+        cell.find("script, a, p.mg-t6, h2, ul").remove();
+        cell.find("br").replaceWith("\n");
+        return cell
+          .text()
+          .replace(/\s*\n\s*/gu, "\n")
+          .trim();
+      })
+      .find(Boolean);
 
     return {
       title,
@@ -241,10 +181,10 @@ export class Jav321Crawler extends BaseCrawler {
       plot,
       release_date: releaseDate,
       rating: parseRating(extractField("平均評価")),
-      thumb_url: thumbUrlAbsolute,
+      thumb_url: cover,
       poster_url: undefined,
       fanart_url: undefined,
-      scene_images: sceneImages,
+      scene_images: uniqueStrings(snapshots.filter(({ isCover }) => !isCover).map(({ url }) => url)),
       trailer_url: undefined,
       website: Website.JAV321,
     };

@@ -15,6 +15,7 @@ export interface MovieMember {
   fileInfo: FileInfo;
   entryIdentity: string;
   canonicalDirectory: string;
+  /** The library movie it is recorded in or joins. */
   ownerId?: string;
   manualScrape?: ManualScrapeOptions;
   uncensoredChoice?: UncensoredChoice;
@@ -216,6 +217,8 @@ export const admitScrapeGroups = async (input: {
 export const admitMaintenanceGroups = async (input: {
   refs: readonly MovieMemberInput[];
   ownership: readonly MovieOwnership[];
+  /** The library movie each unrecorded file joins, by its entry identity. */
+  joining: ReadonlyMap<string, string>;
   resolveRoot: ResolveRoot;
   inventory: DirectoryInventory;
   configuration: Configuration;
@@ -246,8 +249,8 @@ export const admitMaintenanceGroups = async (input: {
     owned: new Set(owners.keys()),
     attach: async (member) => {
       const owner = owners.get(member.entryIdentity);
+      member.ownerId = owner?.movieId ?? input.joining.get(member.entryIdentity);
       if (!owner) return;
-      member.ownerId = owner.movieId;
       member.fileId = owner.fileId ?? member.fileId;
       const nfos = locations.filter(
         (entry) =>

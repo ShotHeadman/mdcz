@@ -1,6 +1,5 @@
 import { toErrorMessage } from "@mdcz/shared/error";
 import type { MaintenanceStartInput } from "@mdcz/shared/serverDtos";
-import type { MaintenancePresetId } from "@mdcz/shared/types";
 import {
   changeMaintenancePreset,
   resetMaintenanceSession,
@@ -123,16 +122,12 @@ export const openNewWorkbenchTask = async (
   useUIStore.getState().setWorkbenchMode(mode);
 };
 
-/** Points the workbench setup at a directory and preset; the setup then scans the directory by itself. */
-export const prepareMaintenanceSetup = (input: {
-  scanDir: string;
-  libraryId: string;
-  presetId: MaintenancePresetId;
-}): void => {
-  useWorkbenchSetupStore.getState().setScanDir(input.scanDir);
-  useWorkbenchSetupStore.getState().setLibraryId(input.libraryId);
-  changeMaintenancePreset(input.presetId);
-  useUIStore.getState().setWorkbenchMode("maintenance");
+/** Points the workbench setup at a library's folder, ready to scrape what is in it. */
+export const prepareScrapeSetup = (input: { scanDir: string; libraryId: string }): void => {
+  const setup = useWorkbenchSetupStore.getState();
+  setup.setScanDir(input.scanDir);
+  setup.setRecursive(true);
+  setup.setLibraryId(input.libraryId);
 };
 
 type MaintenancePreviewInput = Exclude<MaintenanceStartInput, { rerunSessionId: string }>;

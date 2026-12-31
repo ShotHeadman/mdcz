@@ -43,7 +43,6 @@ export interface MaintenanceBatchBarResults {
   success: number;
   failed: number;
   skipped: number;
-  errors: Array<{ id: string; file: string; message: string }>;
 }
 
 export interface MaintenanceBatchBarViewProps {
@@ -126,6 +125,13 @@ export function MaintenanceBatchBarView({
       <div className="flex w-fit max-w-full flex-wrap items-center justify-center gap-2">
         {!activeExecution ? (
           <>
+            {recentBatch ? (
+              <span className="flex gap-3 px-1 text-xs text-muted-foreground">
+                <span>{t.maintenance.successCount(recentBatch.success)}</span>
+                <span>{t.maintenance.failedCount(recentBatch.failed)}</span>
+                <span>{t.maintenance.skippedCount(recentBatch.skipped)}</span>
+              </span>
+            ) : null}
             {onRerunDirectory ? (
               <Button variant="ghost" onClick={onRerunDirectory}>
                 {t.maintenance.reexecuteMaintenance}
@@ -208,26 +214,6 @@ export function MaintenanceBatchBarView({
           </>
         )}
       </div>
-
-      {!activeExecution && recentBatch ? (
-        <div className="max-w-xl rounded-lg border bg-muted/20 px-3 py-2 text-xs">
-          <div className="mb-1 font-medium">{t.maintenance.recentBatchResults}</div>
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
-            <span>{t.maintenance.successCount(recentBatch.success)}</span>
-            <span>{t.maintenance.failedCount(recentBatch.failed)}</span>
-            <span>{t.maintenance.skippedCount(recentBatch.skipped)}</span>
-          </div>
-          {recentBatch.errors.length > 0 ? (
-            <div className="mt-2 max-h-24 space-y-1 overflow-y-auto">
-              {recentBatch.errors.map(({ id, file, message }) => (
-                <div key={id} className="wrap-anywhere text-destructive">
-                  {file}: {message}
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
 
       <Dialog open={usesDiffView && executeDialogOpen} onOpenChange={onExecuteDialogOpenChange}>
         <DialogContent className="max-w-xl min-w-0 overflow-x-hidden">

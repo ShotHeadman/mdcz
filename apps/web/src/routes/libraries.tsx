@@ -1,8 +1,8 @@
 import { toErrorMessage } from "@mdcz/shared/error";
-import type { LibraryFileCheck } from "@mdcz/shared/serverDtos";
-import { openNewWorkbenchTask, prepareMaintenanceSetup } from "@mdcz/views/adapters";
+import { libraryFolder } from "@mdcz/shared/mediaLibrary";
+import type { LibraryScan } from "@mdcz/shared/serverDtos";
+import { openNewWorkbenchTask, prepareScrapeSetup } from "@mdcz/views/adapters";
 import { LibrariesView } from "@mdcz/views/libraries";
-import { useMaintenanceStore } from "@mdcz/views/state/maintenanceStore";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
@@ -24,11 +24,11 @@ export function LibrariesPage() {
       queryFn: () => api.library.summary({ libraryId: library.id }),
     })),
   });
-  const checks = useQueries({
+  const scans = useQueries({
     queries: libraries.map(({ id }) => ({
-      queryKey: queryKeys.libraries.fileCheck(id),
-      queryFn: () => api.library.fileCheck({ id }),
-      refetchInterval: (query: { state: { data?: LibraryFileCheck | null } }) =>
+      queryKey: queryKeys.libraries.scan(id),
+      queryFn: () => api.library.scanReport({ id }),
+      refetchInterval: (query: { state: { data?: LibraryScan | null } }) =>
         query.state.data?.status === "running" ? 1000 : false,
     })),
   });
@@ -44,42 +44,33 @@ export function LibrariesPage() {
   for (const item of pendingQ.data?.items ?? [])
     if (item.libraryId) pendingCounts[item.libraryId] = (pendingCounts[item.libraryId] ?? 0) + 1;
   const refresh = async () => await queryClient.invalidateQueries({ queryKey: queryKeys.libraries.all });
+  const scan = async (id: string, cancel: boolean) => {
+    const queryKey = queryKeys.libraries.scan(id);
+    const report = await (cancel ? api.library.cancelScan({ id }) : api.library.scan({ id }));
+    await queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData(queryKey, report);
+  };
 
   return (
     <LibrariesView
       libraries={libraries}
       summaries={Object.fromEntries(libraries.map((library, index) => [library.id, summaryQs[index]?.data]))}
       pendingCounts={pendingCounts}
-      checks={Object.fromEntries(libraries.map(({ id }, i) => [id, checks[i]?.data]))}
-      onCheckFiles={async (id, cancel) => {
-        const queryKey = queryKeys.libraries.fileCheck(id);
-        const report = await (cancel ? api.library.cancelFileCheck({ id }) : api.library.checkFiles({ id }));
-        await queryClient.cancelQueries({ queryKey });
-        queryClient.setQueryData(queryKey, report);
-      }}
+      scans={Object.fromEntries(libraries.map(({ id }, i) => [id, scans[i]?.data]))}
+      onScan={scan}
       onViewFile={(resultId) => void navigate({ to: "/scrape/$resultId", params: { resultId } })}
       onRebuildLink={async (libraryId, fileId, linkId) => {
         await api.library.rebuildLink({ libraryId, fileId, linkId });
-        await queryClient.invalidateQueries({ queryKey: queryKeys.libraries.fileCheck(libraryId) });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.libraries.scan(libraryId) });
       }}
       cloudDriveEvents={integrationsQ.data?.cloudDrive.libraries}
-      onImport={async (library) => {
-        // The library's movies live in its output; only an in-place library keeps them where they arrive.
-        const scanDir = library.outputPath || library.sourcePath;
+      onScrape={async (library) => {
         try {
-          await openNewWorkbenchTask("maintenance", () => maintenancePort.discardSession());
-          prepareMaintenanceSetup({ scanDir, libraryId: library.id, presetId: "import_local" });
-          void navigate({ to: "/workbench", search: { intent: "maintenance" } });
-          // Importing only reads the directory, and its preview still waits for confirmation, so it starts at once.
-          useMaintenanceStore.getState().setPending(true);
-          await maintenancePort.start({
-            source: { kind: "directory", scanDir, recursive: true },
-            libraryId: library.id,
-            presetId: "import_local",
-          });
+          await openNewWorkbenchTask("scrape", () => maintenancePort.discardSession());
+          prepareScrapeSetup({ scanDir: libraryFolder(library), libraryId: library.id });
+          void navigate({ to: "/workbench" });
         } catch (error) {
-          useMaintenanceStore.getState().setPending(false);
-          toast.error(toErrorMessage(error), { id: "library-import" });
+          toast.error(toErrorMessage(error), { id: "workbench-open" });
         }
       }}
       onViewIssue={(library, health) => void navigate({ to: "/library", search: { libraryId: library.id, health } })}
@@ -90,10 +81,11 @@ export function LibrariesPage() {
       loading={librariesQ.isLoading}
       errorMessage={librariesQ.error ? toErrorMessage(librariesQ.error) : null}
       showAutomation={!desktop}
-      onCreate={async (settings) => {
-        const created = await api.libraries.create(settings);
+      onCreate={async (settings, scanNow) => {
+        const { id } = await api.libraries.create(settings);
         await refresh();
-        return created;
+        // The library exists by now, so a scan that can't start must not keep the dialog open to create it again.
+        if (scanNow) await scan(id, false).catch((error) => toast.error(toErrorMessage(error), { id: "library-scan" }));
       }}
       onUpdate={async (id, settings) => {
         await api.libraries.update({ id, settings });
